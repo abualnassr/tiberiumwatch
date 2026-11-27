@@ -93,6 +93,7 @@ const STR_AR = {
   'BOX:ON': 'تحديد:نعم',
   'MOVE': 'تحرك',
   'ATK-MOVE': 'هجوم',
+  'ATK-MV': 'هجوم',
   'STOP': 'توقف',
   'RETREAT': 'انسحاب',
   'REV': 'تراجع',
@@ -103,14 +104,51 @@ const STR_AR = {
   'PACK MCV': 'طي المقر',
   'PRIMARY': 'رئيسي',
   '★ PRIMARY': '★ رئيسي',
+  '★ PRI': '★ رئيسي',
+  'DEFENSE': 'دفاع',
+  'TRAIN': 'تدريب',
+  'HARVESTER': 'الحصّادة',
+  'HARVEST': 'حصاد',
+  'RETURN': 'عودة',
+  'FIRE ION': 'إطلاق الأيون',
+  'OPEN RIFT': 'فتح الصدع',
+  'LAUNCH': 'إطلاق',
   'EVACUATE': 'إخلاء',
   'CONFIRM SELL': 'تأكيد البيع',
   'REPAIRING': 'جاري الإصلاح',
+  'LOW PWR': 'طاقة منخفضة',
   'STEALTH': 'متخفّي',
   'CAPTURING': 'جاري السيطرة',
   'GARRISONABLE': 'قابل للتحصين',
+  'URBAN BUILDING': 'مبنى مدني',
+  'TACTICAL BUNKER': 'مخبأ تكتيكي',
+  'EMPTY': 'فارغ',
+  'SEND INFANTRY TO GARRISON': 'أرسل مشاة للتحصين',
   'ENEMY SPIKE': 'برج العدو',
   'SPIKE +$18/s': 'برج +$18/ث',
+  'MINING': 'يحصد',
+  'RETURNING': 'عائد',
+  'UNLOADING': 'تفريغ',
+  'SEEKING': 'يبحث',
+  'MOVING': 'يتحرك',
+  'HOLD': 'ثابت',
+  'REVERSING': 'يتراجع',
+  'ENGAGING': 'يشتبك',
+  'CLOAKED': 'متخفّي',
+  'READY': 'جاهز',
+  'ACTIVE': 'نشط',
+
+  // World Popups & Cinema Tag
+  'CAPTURED!': 'تمت السيطرة!',
+  'GARRISON CLEARED!': 'تم تطهير المبنى!',
+  'FLANK!': 'التفاف!',
+  'REPAIRED 100%!': 'إصلاح كامل!',
+  'SPIKE CAPTURED!': 'السيطرة على البرج!',
+  'SPIKE LOST!': 'فقدنا البرج!',
+  '★★★ HEROIC!': '★★★ بطل!',
+  '★★ ELITE!': '★★ نخبة!',
+  '★ VETERAN!': '★ مخضرم!',
+  'TIBERIUM WATCH · 100% EDITION': 'تايبيريوم ووتش · النسخة الكاملة',
 
   // Targeting Banners
   'MOVE · Tap destination on map': 'تحرك · اضغط الوجهة على الخريطة',
@@ -211,6 +249,111 @@ const POW_AR = {
   scrin_storm:  { name: 'عاصفة أيونية', short: 'عاصفة' },
   scrin_phase:  { name: 'حقل الطور', short: 'طور' },
 };
+
+const ALERT_AR = {
+  'Harvester mining Tiberium': 'الحصّادة تحصد التايبيريوم',
+  'Returning to Refinery': 'العائد إلى المصفاة لتفريغ التايبيريوم',
+  'No active Refinery available': 'لا توجد مصفاة تايبيريوم نشطة',
+  'Units reversing back to base': 'الوحدات تتراجع نحو القاعدة',
+  'Cannot deploy here · Needs flat base ground': 'لا يمكن البناء هنا · يلزم أرض مسطحة قرب القاعدة',
+  'Cannot deploy here — move to clear flat ground': 'لا يمكن النشر هنا · تحرك إلى أرض مسطحة',
+  'Tap valid flat ground near your base first': 'اضغط أرضاً مسطحة صالحة قرب قاعدتك أولاً',
+  'Repair paused': 'تم إيقاف الإصلاح مؤقتاً',
+  'Rally point set': 'تم تحديد نقطة التجمع',
+  'No combat units · Train from Barracks or War Factory': 'لا توجد وحدات قتالية · درّب من الثكنة أو المصنع',
+  'Train a Harvester in War Factory': 'درّب حصّادة من مصنع المدرعات',
+  'Build a War Factory first': 'ابنِ مصنع المدرعات أولاً',
+  'LOW POWER · Build Power Plant': 'طاقة منخفضة! ابنِ محطة طاقة',
+  'MCV packed — relocate & DEPLOY': 'تم طي المقر المتنقل — انقله ثم اضغط نشر',
+  'Infantry moving to garrison': 'المشاة يتجهون لتحصين المبنى',
+  'Garrison evacuated': 'تم إخلاء المبنى المحصّن',
+  'Zone Troopers jumpjetting!': 'جنود الزون يقفزون بالمحركات النفاثة!',
+  'Radar Scan active · Stealth revealed': 'المسح الراداري نشط · تم كشف الوحدات المتخفية',
+  'Zone Trooper Drop Pods deployed!': 'تم إنزال كبسولات جنود الزون!',
+  'Catalyst Missile detonated!': 'انفجر صاروخ الكاتاليست!',
+  'Ion Storm unleashed!': 'انطلقت العاصفة الأيونية!',
+  'Base under attack!': 'القاعدة تتعرض للهجوم!',
+  'Units under attack!': 'وحداتنا تتعرض للهجوم!',
+  'ION CANNON ACTIVATED!': 'تم تفعيل مدفع الأيون!',
+  'RIFT GENERATOR OPENED!': 'تم فتح مولد الصدع الفضائي!',
+  'NUCLEAR MISSILE LAUNCHED!': 'تم إطلاق الصاروخ النووي!',
+  'ION CANNON READY!': 'مدفع الأيون جاهز للإطلاق!',
+  'RIFT GENERATOR READY!': 'مولد الصدع جاهز للإطلاق!',
+  'NUCLEAR MISSILE READY!': 'الصاروخ النووي جاهز للإطلاق!',
+  'Tiberium Spike captured · +$18/s': 'تمت السيطرة على برج التايبيريوم · +$18/ث',
+  'Enemy captured a Tiberium Spike!': 'سيطر العدو على برج تايبيريوم!',
+  'P2P Link Lost · Switching to local control': 'انقطع الاتصال المباشر · العودة للتحكم المحلي',
+  'BROTHER CONNECTED · 1v1 MATCH LIVE!': 'تم الاتصال بأخوك · معركة 1 ضد 1 بدأت!',
+  'BROTHER CONNECTED · 2v2 CO-OP LIVE!': 'تم الاتصال بأخوك · معركة حلفاء 2 ضد 2 بدأت!',
+  'CONNECTED TO HOST · 1v1 BATTLE!': 'تم الاتصال بالمضيف · المعركة بدأت!',
+  'CONNECTED TO HOST · 2v2 CO-OP!': 'تم الاتصال بالمضيف · اللعب التعاوني بدأ!',
+  'Fog of War: ON': 'ضباب الحرب: مفعل',
+  'Fog of War: OFF': 'ضباب الحرب: معطل',
+};
+
+let _enToArMap = null;
+function tEnNameToAr(name) {
+  if (!name) return name;
+  if (!_enToArMap) {
+    _enToArMap = Object.create(null);
+    if (typeof BDEF !== 'undefined') {
+      for (const k in BDEF) {
+        for (const f of ['gdi', 'nod', 'scrin']) {
+          if (BDEF[k][f] && BLDG_AR[f] && BLDG_AR[f][k]) {
+            _enToArMap[BDEF[k][f].name.toLowerCase()] = BLDG_AR[f][k];
+          }
+        }
+      }
+    }
+    if (typeof UDEF !== 'undefined') {
+      for (const k in UDEF) {
+        if (UNIT_AR[k]) _enToArMap[UDEF[k].name.toLowerCase()] = UNIT_AR[k];
+      }
+    }
+    if (typeof UPGDEF !== 'undefined') {
+      for (const k in UPGDEF) {
+        if (UPG_AR[k]) _enToArMap[UPGDEF[k].name.toLowerCase()] = UPG_AR[k].name;
+      }
+    }
+    if (typeof POWDEF !== 'undefined') {
+      for (const k in POWDEF) {
+        if (POW_AR[k]) _enToArMap[POWDEF[k].name.toLowerCase()] = POW_AR[k].name;
+      }
+    }
+  }
+  const hit = _enToArMap[String(name).toLowerCase()];
+  if (hit) return hit;
+  return STR_AR[name] || name;
+}
+
+function tAlert(msg) {
+  if (!isAr() || !msg) return msg;
+  if (/[\u0600-\u06FF]/.test(msg)) return msg;
+  if (ALERT_AR[msg]) return ALERT_AR[msg];
+  let m;
+  if ((m = msg.match(/^(.+?) ready — place in base$/))) return 'اكتمل بناء ' + tEnNameToAr(m[1]) + ' — ضعه في القاعدة';
+  if ((m = msg.match(/^(.+?) ready$/))) return 'تم تدريب ' + tEnNameToAr(m[1]) + '!';
+  if ((m = msg.match(/^(.+?) deployed · Build radius expanded!$/))) return 'تم نشر ' + tEnNameToAr(m[1]) + ' · توسّع نطاق البناء!';
+  if ((m = msg.match(/^(.+?) deployed$/))) return 'تم بناء ' + tEnNameToAr(m[1]);
+  if ((m = msg.match(/^(.+?) lost!$/))) return 'تم تدمير ' + tEnNameToAr(m[1]) + '!';
+  if ((m = msg.match(/^(.+?) set as PRIMARY$/))) return 'تم تعيين ' + tEnNameToAr(m[1]) + ' كمبنى رئيسي';
+  if ((m = msg.match(/^(.+?) is at full health$/))) return tEnNameToAr(m[1]) + ' بصحة كاملة بالفعل';
+  if ((m = msg.match(/^Repairing (.+)$/))) return 'جاري إصلاح ' + tEnNameToAr(m[1]);
+  if ((m = msg.match(/^Sold \+(\d+) cr$/))) return 'تم البيع +$' + m[1];
+  if ((m = msg.match(/^Captured enemy (.+?)!$/))) return 'تمت السيطرة على ' + tEnNameToAr(m[1]) + ' للعدو!';
+  if ((m = msg.match(/^Enemy captured our (.+?)!$/))) return 'سيطر العدو على ' + tEnNameToAr(m[1]) + '!';
+  if ((m = msg.match(/^Researching (.+?)\.\.\.$/))) return 'جاري تطوير ' + tEnNameToAr(m[1]) + '...';
+  if ((m = msg.match(/^UPGRADE COMPLETE · (.+)$/))) return 'اكتمل التطوير · ' + tEnNameToAr(m[1]);
+  if ((m = msg.match(/^Cloaking Field engaged \((\d+) units\)$/))) return 'تم تفعيل حقل التخفي (' + m[1] + ' وحدات)';
+  if ((m = msg.match(/^Phase Field active \((\d+) units shielded\)$/))) return 'حقل الطور نشط (' + m[1] + ' وحدات محمية)';
+  if ((m = msg.match(/^Structure garrisoned \((\d+)\/2\)$/))) return 'تم تحصين المبنى (' + m[1] + '/2)';
+  if ((m = msg.match(/^Group (\d+) assigned$/))) return 'تم حفظ المجموعة ' + m[1];
+  if ((m = msg.match(/^(.+?) · EPIC CLASH ONLINE$/))) return tMapName(m[1]) + ' · المعركة الشاملة بدأت!';
+  if ((m = msg.match(/^(.+?) \(2v2\) · Battle Control Online$/))) return tMapName(m[1]) + ' (2 ضد 2) · التحكم بالمعركة جاهز';
+  if ((m = msg.match(/^(.+?) · Battle Control Online$/))) return tMapName(m[1]) + ' · التحكم بالمعركة جاهز';
+  if ((m = msg.match(/^Custom 3D model loaded: (.+)$/))) return 'تم تحميل مجسم 3D مخصص: ' + m[1];
+  return STR_AR[msg] || msg;
+}
 
 function T(s) {
   if (!isAr()) return s;

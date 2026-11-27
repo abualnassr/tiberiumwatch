@@ -980,7 +980,7 @@ function drawUI() {
       if (g.squads.length > 0 || G.sel.includes(g.id)) {
         const p = worldToScreen(g.x, g.y + (g.urban ? 2.8 : 2.1), g.z);
         const col = g.owner < 0 ? '#a8c0b4' : isAlly(g.owner, G.myTeam) ? '#56ff88' : '#ff4848';
-        txt(g.squads.length ? ('GARRISON ' + g.squads.length + '/2') : 'GARRISONABLE', p.x, p.y, 8, col, 'center');
+        txt(g.squads.length ? (isAr() ? ('حامية ' + g.squads.length + '/2') : ('GARRISON ' + g.squads.length + '/2')) : 'GARRISONABLE', p.x, p.y, 8, col, 'center');
       }
     }
 
@@ -1065,10 +1065,12 @@ function drawUI() {
 
   const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
   const ctrlRight = (UI.sidebarOpen && !compact) ? (W - sR - sbW - pad * 1.5) : (W - sR - pad);
+  const tutNeedsBuild = (typeof TUT !== 'undefined' && TUT.active && !!TUT.getHighlight() && !UI.sidebarOpen);
+  const tutBtnPulse = 0.55 + 0.45 * Math.sin(G.t * 7.5);
   if (narrow) {
     const bW = 56 * d, mW = 54 * d;
     let rx = ctrlRight - bW;
-    box(rx, topY, bW, barH, accentDim, accent);
+    box(rx, topY, bW, barH, tutNeedsBuild ? 'rgba(110,86,16,0.94)' : accentDim, tutNeedsBuild ? '#ffd84a' : accent, tutNeedsBuild ? (1.8 + tutBtnPulse * 1.2) * d : 1.1 * d);
     txt(UI.sidebarOpen ? 'CLOSE' : 'BUILD', rx + bW * 0.5, topY + barH * 0.5, 10, '#fff', 'center');
     addBtn(rx, topY, bW, barH, () => { UI.sidebarOpen = !UI.sidebarOpen; sfx('click', CAM.x, CAM.z, 0.5); });
     rx -= mW + 5 * d;
@@ -1103,27 +1105,31 @@ function drawUI() {
       { label: G.paused ? 'PLAY' : 'II', w: 30 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: AU.muted ? 'MUTE' : 'SFX', w: 34 * d, fn: () => { AU.setMuted(!AU.muted); } },
     ];
-    if (compact) qBtns.unshift({ label: UI.sidebarOpen ? 'CLOSE' : 'BUILD', w: 54 * d, hi: true, fn: () => { UI.sidebarOpen = !UI.sidebarOpen; sfx('click', CAM.x, CAM.z, 0.5); } });
+    if (compact) qBtns.unshift({ label: UI.sidebarOpen ? 'CLOSE' : 'BUILD', w: 54 * d, hi: true, tut: tutNeedsBuild, fn: () => { UI.sidebarOpen = !UI.sidebarOpen; sfx('click', CAM.x, CAM.z, 0.5); } });
     let qx = ctrlRight;
     for (const qb of qBtns) {
       qx -= qb.w;
-      const bg = qb.hi ? accentDim : qb.lang ? 'rgba(28,88,54,0.88)' : qb.hd ? 'rgba(26,74,98,0.88)' : panelBg;
-      const bd = qb.hi ? accent : qb.lang ? '#56ff88' : qb.hd ? '#58d8ff' : 'rgba(130,170,150,0.45)';
-      box(qx, topY, qb.w, barH, bg, bd);
-      txt(qb.label, qx + qb.w * 0.5, topY + barH * 0.5, 9.0, (qb.hi || qb.hd || qb.lang) ? '#ffffff' : '#dce8e0', 'center');
+      const bg = qb.tut ? 'rgba(110,86,16,0.94)' : qb.hi ? accentDim : qb.lang ? 'rgba(28,88,54,0.88)' : qb.hd ? 'rgba(26,74,98,0.88)' : panelBg;
+      const bd = qb.tut ? '#ffd84a' : qb.hi ? accent : qb.lang ? '#56ff88' : qb.hd ? '#58d8ff' : 'rgba(130,170,150,0.45)';
+      box(qx, topY, qb.w, barH, bg, bd, qb.tut ? (1.8 + tutBtnPulse * 1.2) * d : 1.1 * d);
+      txt(qb.label, qx + qb.w * 0.5, topY + barH * 0.5, 9.0, (qb.hi || qb.hd || qb.lang || qb.tut) ? '#ffffff' : '#dce8e0', 'center');
       addBtn(qx, topY, qb.w, barH, qb.fn);
       qx -= 3.5 * d;
     }
   }
 
-  // 4. EVA Tactical Alerts Feed
-  let ay = topY + barH + 16 * d;
+  // 4. EVA Tactical Alerts Feed (localized + auto-clear of Tutorial Coach Panel on compact screens!)
+  const tutOverlap = (typeof TUT !== 'undefined' && TUT.active && G.phase === 'play' && !UI.menuOpen && compact);
+  let ay = topY + barH + (tutOverlap ? (TUT.current().isFinal ? 150 : 136) : 16) * d;
   for (const al of G.alerts) {
     const a = sat(al.t * 1.5);
+    const msg = isAr() ? tAlert(al.msg) : al.msg;
+    const hasAr = isAr() && /[\u0600-\u06FF]/.test(msg);
+    ctx.font = '700 ' + Math.round(10 * (hasAr ? 1.04 : 1.0) * d) + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    const tw = Math.min(W - pad * 2, Math.max(96 * d, ctx.measureText(msg).width + 22 * d));
     ctx.globalAlpha = a;
-    const tw = Math.min(W - pad * 2, (al.msg.length * 7.2 + 24) * d);
-    box(sL + pad, ay - 11 * d, tw, 22 * d, 'rgba(6,10,9,0.82)', al.col, 1 * d);
-    txt(al.msg, sL + pad + 10 * d, ay, 10, al.col, 'left');
+    box(sL + pad, ay - 11 * d, tw, 22 * d, 'rgba(6,10,9,0.84)', al.col, 1 * d);
+    txt(msg, hasAr ? (sL + pad + tw - 10 * d) : (sL + pad + 10 * d), ay, 10, al.col, hasAr ? 'right' : 'left');
     ctx.globalAlpha = 1;
     ay += 26 * d;
   }
@@ -1215,7 +1221,8 @@ function drawUI() {
       ctx.fillStyle = isGdi ? 'rgba(72,212,255,0.28)' : isScrin ? 'rgba(192,120,255,0.28)' : 'rgba(72,255,108,0.28)';
       ctx.fillRect(sx + 7 * d + 1, curY + 1, (swW - 2) * pct, swH - 2);
       const rem = Math.ceil(team.superMax - team.superCharge);
-      const label = team.superReady ? (isGdi ? 'FIRE ION CANNON!' : isScrin ? 'OPEN RIFT!' : 'LAUNCH NUKE!') : ((isGdi ? 'ION ' : isScrin ? 'RIFT ' : 'NUKE ') + rem + 's');
+      const swName = isAr() ? (isGdi ? 'أيون ' : isScrin ? 'صدع ' : 'نووي ') : (isGdi ? 'ION ' : isScrin ? 'RIFT ' : 'NUKE ');
+      const label = team.superReady ? (isGdi ? 'FIRE ION CANNON!' : isScrin ? 'OPEN RIFT!' : 'LAUNCH NUKE!') : (swName + rem + (isAr() ? 'ث' : 's'));
       txt(label, sx + sbW * 0.5, curY + swH * 0.5, 9.5, team.superReady ? '#ffffff' : swCol, 'center');
       if (team.superReady) addBtn(sx + 7 * d, curY, swW, swH, () => { G.mode = G.mode === 'super' ? null : 'super'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.7); });
       curY += swH + 4 * d;
@@ -1232,7 +1239,7 @@ function drawUI() {
         const rdy = canUsePower(team, pid);
         const on = G.mode === ('pow:' + pid);
         box(px, curY, pW, pH, on ? 'rgba(50,120,140,0.6)' : rdy ? 'rgba(18,32,28,0.92)' : 'rgba(10,14,13,0.75)', on ? '#fff' : rdy ? pd.col : 'rgba(90,110,100,0.35)');
-        const lbl = cd > 0 ? (tPowShort(pid) + ' ' + Math.ceil(cd) + 's') : (tPowShort(pid) + ' $' + pd.cost);
+        const lbl = cd > 0 ? (tPowShort(pid) + ' ' + Math.ceil(cd) + (isAr() ? 'ث' : 's')) : (tPowShort(pid) + ' $' + pd.cost);
         txt(lbl, px + pW * 0.5, curY + pH * 0.5, 7.8, on ? '#fff' : rdy ? pd.col : '#607468', 'center');
         if (rdy) addBtn(px, curY, pW, pH, () => { G.mode = on ? null : ('pow:' + pid); G.placing = null; sfx('click', CAM.x, CAM.z, 0.6); });
       }
@@ -1355,7 +1362,7 @@ function drawUI() {
         }
         if (ready) { ctx.fillStyle = 'rgba(56,240,116,0.24)'; ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2); }
         const shortName = isAr() ? it.name : it.name.replace('Tiberium ', '').replace('Operations', 'Ops').replace('Control', 'Ctrl').replace('Turret', '').replace('Squad', '').trim();
-        txt(shortName.slice(0, 14), cx + cellW * 0.5, cy + cellH - 18.5 * d, 8.2, it.avail ? '#f6fff8' : '#687870', 'center');
+        txt(shortName.slice(0, isAr() ? 18 : 14), cx + cellW * 0.5, cy + cellH - 18.5 * d, 8.2, it.avail ? '#f6fff8' : '#687870', 'center');
         txt(ready ? 'PLACE' : ('$' + it.cost), cx + cellW * 0.5, cy + cellH - 8 * d, 8.4, ready ? '#56ff88' : (it.avail ? '#96f0b0' : '#4e5e56'), 'center');
         if (count > 0) {
           ctx.fillStyle = accent; ctx.fillRect(cx + cellW - 17 * d, cy + 2 * d, 15 * d, 13 * d);
@@ -1480,7 +1487,9 @@ function drawUI() {
     addBtn(bx + bw + 8 * d, by, 84 * d, bh, () => { G.placing = null; UI.ghostPos = null; });
     const ph = 28 * d, py = by - ph - 6 * d;
     box(cardX, py, cardW, ph, 'rgba(8,14,12,0.9)', '#56ff88', 1.2 * d);
-    txt('DEPLOY ' + (BDEF[G.placing][fac] || BDEF[G.placing].gdi).name.toUpperCase() + ' · Tap flat base ground', cardX + 10 * d, py + ph * 0.5, 9.5, '#d8ffe4', 'left');
+    const plName = tBldgName(G.placing, fac);
+    const plMsg = isAr() ? ('نشر ' + plName + ' · اضغط أرضاً مسطحة قرب القاعدة') : ('DEPLOY ' + plName.toUpperCase() + ' · Tap flat base ground');
+    txt(plMsg, isAr() ? (cardX + cardW - 10 * d) : (cardX + 10 * d), py + ph * 0.5, 9.5, '#d8ffe4', isAr() ? 'right' : 'left');
     stackTopY = py;
   } else {
     const uCmds = [
@@ -1516,13 +1525,15 @@ function drawUI() {
         box(cardX, cy, cardW, ch, isAl ? 'rgba(10,18,22,0.92)' : 'rgba(14,8,9,0.92)', col, 1.4 * d);
         ctx.fillStyle = col; ctx.fillRect(cardX + 1, cy + 1, 3.5 * d, ch - 2);
         addBtn(cardX, cy, cardW, ch, () => {});
-        const eName = (selE.isBldg ? selE.name : selE.def.name).toUpperCase();
-        txt((isAl ? 'ALLY · ' : 'HOSTILE · ') + eName, cardX + 11 * d, cy + 14 * d, 10, isAl ? '#88e8ff' : '#ff8888', 'left');
+        const eFac = selE.faction || (G.teams[selE.team] ? G.teams[selE.team].faction : 'gdi');
+        const eName = selE.isBldg ? tBldgName(selE.type, eFac) : tUnitName(selE.type);
+        const eLabel = isAr() ? ((isAl ? 'حليف · ' : 'عدو · ') + eName) : ((isAl ? 'ALLY · ' : 'HOSTILE · ') + eName.toUpperCase());
+        txt(eLabel, cardX + 11 * d, cy + 14 * d, 10, isAl ? '#88e8ff' : '#ff8888', 'left');
         const pct = sat(selE.hp / selE.maxHp);
         const hbw = Math.min(130 * d, cardW * 0.42), hbh = 5 * d;
         ctx.fillStyle = '#261416'; ctx.fillRect(cardX + 11 * d, cy + 25 * d, hbw, hbh);
         ctx.fillStyle = col; ctx.fillRect(cardX + 11 * d, cy + 25 * d, hbw * pct, hbh);
-        txt(Math.ceil(selE.hp) + '/' + selE.maxHp + ' HP', cardX + 17 * d + hbw, cy + 27.5 * d, 8.5, '#d8b4b4', 'left', false);
+        txt(Math.ceil(selE.hp) + '/' + selE.maxHp + (isAr() ? ' صحة' : ' HP'), cardX + 17 * d + hbw, cy + 27.5 * d, 8.5, '#d8b4b4', 'left', false);
         const xb = cardX + cardW - 28 * d, yb = cy + 8 * d;
         box(xb, yb, 22 * d, 22 * d, 'rgba(40,18,20,0.85)', col);
         txt('×', xb + 11 * d, yb + 11 * d, 12, '#ffb0b0', 'center');
@@ -1540,7 +1551,7 @@ function drawUI() {
         if (selG) {
           title = (selG.urban ? 'URBAN BUILDING' : 'TACTICAL BUNKER');
           hpCur = selG.hp; hpMax = selG.maxHp;
-          sub = selG.squads.length ? ('GARRISON ' + selG.squads.length + '/2') : 'EMPTY';
+          sub = selG.squads.length ? (isAr() ? ('حامية ' + selG.squads.length + '/2') : ('GARRISON ' + selG.squads.length + '/2')) : 'EMPTY';
           subCol = selG.owner === G.myTeam ? '#56ff88' : selG.owner >= 0 ? '#ff6248' : '#a8c0b4';
           if (selG.owner === G.myTeam && selG.squads.length) {
             actions.push({ l: 'EVACUATE', hi: true, col: '#58d8ff', fn: () => {
@@ -1552,12 +1563,12 @@ function drawUI() {
           }
         } else if (selB) {
           const b = selB, def = BDEF[b.type];
-          title = b.name.toUpperCase();
+          title = isAr() ? tBldgName(b.type, b.faction || fac) : b.name.toUpperCase();
           hpCur = b.hp; hpMax = b.maxHp;
           if (b.repair) { sub = 'REPAIRING'; subCol = '#58d8ff'; }
           else if (b.lowPow && def.pow < 0) { sub = 'LOW PWR'; subCol = '#ff5444'; }
-          else if (def.pow > 0) { sub = '+' + def.pow + ' PWR'; subCol = '#56f088'; }
-          else if (def.pow < 0) { sub = def.pow + ' PWR'; subCol = '#9cb4a6'; }
+          else if (def.pow > 0) { sub = '+' + def.pow + ' ' + T('PWR'); subCol = '#56f088'; }
+          else if (def.pow < 0) { sub = def.pow + ' ' + T('PWR'); subCol = '#9cb4a6'; }
 
           if (b.type === 'cyard') {
             actions.push({ l: 'BUILD', hi: true, fn: () => { UI.tab = 0; UI.sidebarOpen = true; sfx('click', CAM.x, CAM.z, 0.55); } });
@@ -1586,7 +1597,7 @@ function drawUI() {
           } else if (b.type === 'super') {
             const rem = Math.ceil(team.superMax - team.superCharge);
             actions.push({
-              l: team.superReady ? (isGdi ? 'FIRE ION' : isScrin ? 'OPEN RIFT' : 'LAUNCH') : ('WAIT ' + rem + 's'),
+              l: team.superReady ? (isGdi ? 'FIRE ION' : isScrin ? 'OPEN RIFT' : 'LAUNCH') : (isAr() ? ('انتظار ' + rem + 'ث') : ('WAIT ' + rem + 's')),
               hi: team.superReady, on: G.mode === 'super', dis: !team.superReady,
               col: isGdi ? '#48d4ff' : isScrin ? '#c078ff' : '#48ff6c',
               fn: () => { if (team.superReady) { G.mode = G.mode === 'super' ? null : 'super'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.7); } },
@@ -1625,7 +1636,7 @@ function drawUI() {
           for (const u of selU) { hpCur += u.hp; hpMax += u.maxHp; }
           if (selU.length === 1) {
             const u = selU[0];
-            title = u.def.name.toUpperCase();
+            title = isAr() ? tUnitName(u.type) : u.def.name.toUpperCase();
             if (u.def.harv) {
               const st = u.harvState === 'mining' ? 'MINING' : u.harvState === 'toRef' ? 'RETURNING' : u.harvState === 'unload' ? 'UNLOADING' : u.harvState === 'toNode' ? 'SEEKING' : u.order === 'move' ? 'MOVING' : 'HOLD';
               sub = st; subCol = u.harvState === 'mining' || u.harvState === 'unload' ? '#56f088' : (st === 'HOLD' ? '#f0c450' : '#74e0ff');
@@ -1635,7 +1646,7 @@ function drawUI() {
               subCol = u.order === 'attack' || u.order === 'attackMove' ? '#ff8854' : (u.order === 'move' || u.reverse ? '#74e0ff' : '#56f088');
             }
           } else {
-            title = selU.length + ' UNITS SELECTED';
+            title = isAr() ? (selU.length + ' وحدات محددة') : (selU.length + ' UNITS SELECTED');
             const moving = selU.some(u => u.order === 'move' || u.order === 'attackMove' || u.order === 'attack');
             sub = moving ? 'ACTIVE' : 'READY'; subCol = moving ? '#74e0ff' : '#56f088';
           }
@@ -1659,7 +1670,7 @@ function drawUI() {
             actions.push({ l: 'ATK-MV', on: G.mode === 'attackMove', col: '#ff9644', fn: () => { G.mode = G.mode === 'attackMove' ? null : 'attackMove'; G.placing = null; } });
             if (canJump) {
               const cd = Math.ceil(Math.min(...selU.filter(u => u.def.jumpjet).map(u => u.jumpCD || 0)));
-              actions.push({ l: cd > 0 ? ('JMP ' + cd + 's') : 'JUMP', hi: cd <= 0, on: G.mode === 'jump', dis: cd > 0, col: '#58e4ff', fn: () => { if (cd <= 0) { G.mode = G.mode === 'jump' ? null : 'jump'; G.placing = null; } } });
+              actions.push({ l: cd > 0 ? ((isAr() ? 'قفز ' : 'JMP ') + cd + (isAr() ? 'ث' : 's')) : 'JUMP', hi: cd <= 0, on: G.mode === 'jump', dis: cd > 0, col: '#58e4ff', fn: () => { if (cd <= 0) { G.mode = G.mode === 'jump' ? null : 'jump'; G.placing = null; } } });
             } else if (canRev) {
               actions.push({ l: 'REV', on: G.mode === 'reverse', col: '#58d8ff', fn: () => { G.mode = G.mode === 'reverse' ? null : 'reverse'; G.placing = null; } });
             }
@@ -1667,7 +1678,7 @@ function drawUI() {
             const singleType = selU.every(u => u.type === selU[0].type);
             const sameType = singleType ? G.units.filter(u => !u.dead && u.team === G.myTeam && u.type === selU[0].type) : [];
             if (singleType && sameType.length > selU.length) {
-              actions.push({ l: 'ALL x' + sameType.length, hi: true, fn: () => { G.sel = sameType.map(u => u.id); sfx('click', CAM.x, CAM.z, 0.55); } });
+              actions.push({ l: (isAr() ? 'الكل ×' : 'ALL x') + sameType.length, hi: true, fn: () => { G.sel = sameType.map(u => u.id); sfx('click', CAM.x, CAM.z, 0.55); } });
             } else {
               actions.push({ l: 'RETREAT', fn: () => { G.mode = null; retreatUnitsToBase(selU); } });
             }
@@ -1680,7 +1691,7 @@ function drawUI() {
         ctx.fillStyle = '#15201a'; ctx.fillRect(cardX + 11 * d, hby, hbw, hbh);
         ctx.fillStyle = pct > 0.5 ? '#48f084' : pct > 0.25 ? '#f0c440' : '#ff4040';
         ctx.fillRect(cardX + 11 * d, hby, hbw * pct, hbh);
-        const hpLabel = selU.length > 1 ? (Math.round(pct * 100) + '% HP') : (Math.ceil(hpCur) + '/' + hpMax);
+        const hpLabel = selU.length > 1 ? (Math.round(pct * 100) + (isAr() ? '% صحة' : '% HP')) : (Math.ceil(hpCur) + '/' + hpMax);
         txt(hpLabel, cardX + 16 * d + hbw, hby + hbh * 0.5, 8.5, '#b6cec0', 'left', false);
         if (extraBar) {
           const ebx = cardX + 74 * d + hbw, ebw = Math.min(46 * d, cardW * 0.14);
@@ -1719,11 +1730,11 @@ function drawUI() {
         rally:      { msg: 'RALLY POINT · Tap spawn destination', col: '#58d8ff' },
         repair:     { msg: 'REPAIR · Tap a friendly structure', col: '#58d8ff' },
         sell:       { msg: 'SELL · Tap a friendly structure', col: '#ff5448' },
-        super:      { msg: (isGdi ? 'ION CANNON' : isScrin ? 'RIFT GENERATOR' : 'NUCLEAR STRIKE') + ' · Tap target zone', col: isGdi ? '#48d4ff' : isScrin ? '#c078ff' : '#48ff6c' },
+        super:      { msg: isAr() ? ((isGdi ? 'مدفع الأيون' : isScrin ? 'مولد الصدع' : 'ضربة نووية') + ' · اضغط منطقة الهدف') : ((isGdi ? 'ION CANNON' : isScrin ? 'RIFT GENERATOR' : 'NUCLEAR STRIKE') + ' · Tap target zone'), col: isGdi ? '#48d4ff' : isScrin ? '#c078ff' : '#48ff6c' },
       }[G.mode];
       if (!modeInfo && G.mode.startsWith('pow:')) {
-        const pd = POWDEF[G.mode.slice(4)];
-        if (pd) modeInfo = { msg: pd.name.toUpperCase() + ' · Tap target zone', col: pd.col };
+        const pid = G.mode.slice(4), pd = POWDEF[pid];
+        if (pd) modeInfo = { msg: isAr() ? (tPowName(pid) + ' · اضغط منطقة الهدف') : (pd.name.toUpperCase() + ' · Tap target zone'), col: pd.col };
       }
       if (modeInfo) {
         const bh = 30 * d, by = stackTopY - bh - 6 * d;
@@ -1751,14 +1762,14 @@ function drawUI() {
       const won = G.winner === 0;
       const mm = String(Math.floor(G.t / 60)).padStart(2, '0'), ss = String(Math.floor(G.t % 60)).padStart(2, '0');
       txt(won ? 'SECTOR SECURED · VICTORY' : 'BASE LOST · DEFEAT', mx + mw * 0.5, my + 30 * d, 15.5, won ? '#56ff88' : '#ff4848', 'center');
-      txt((G.M ? G.M.zone.mapName : '') + ' · Time ' + mm + ':' + ss + ' · ' + G.matchMode.toUpperCase(), mx + mw * 0.5, my + 52 * d, 10, '#b8ccc0', 'center', false);
+      txt((G.M ? tMapName(G.M.zone.mapName) : '') + (isAr() ? ' · الوقت ' : ' · Time ') + mm + ':' + ss + ' · ' + G.matchMode.toUpperCase(), mx + mw * 0.5, my + 52 * d, 10, '#b8ccc0', 'center', false);
       // 2x2 Stats Grid
       const st = team.stats;
       const stats = [
         ['DESTROYED', String(st.kills), '#ff8868'],
         ['HARVESTED', '$' + Math.round(st.harvested).toLocaleString(), '#56f088'],
-        ['PEAK ARMY', String(st.peakArmy) + ' units', '#74e0ff'],
-        ['UPGRADES', String(st.upgrades || 0) + ' tech', '#c888ff'],
+        ['PEAK ARMY', String(st.peakArmy) + (isAr() ? ' وحدة' : ' units'), '#74e0ff'],
+        ['UPGRADES', String(st.upgrades || 0) + (isAr() ? ' تقنية' : ' tech'), '#c888ff'],
       ];
       const sw = (mw - 38 * d) * 0.5, sh2 = 34 * d;
       for (let i = 0; i < 4; i++) {

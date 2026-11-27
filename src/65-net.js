@@ -207,25 +207,76 @@ const NET = (() => {
 
   function openModal() {
     closeModal();
+    const ar = (typeof isAr === 'function') && isAr();
+    const L = ar ? {
+      title: 'لعب مباشر مع أخوك · P2P',
+      sub: 'بدون خادم (WebRTC مباشر). المضيف ينشئ رمز الدعوة، وأخوك يلصقه ويرسل لك رمز الرد!',
+      m1v1: '1 ضد 1 مع أخوك',
+      mCoop: '2 ضد 2 حلفاء ضد AI',
+      hostBtn: '1. إنشاء غرفة (مضيف)',
+      joinBtn: '2. انضمام لغرفة (ضيف)',
+      choose: 'اختر <b>إنشاء غرفة</b> أو <b>انضمام لغرفة</b> بالأعلى.',
+      genIce: 'جاري إنشاء رمز الدعوة (ICE)...',
+      stepAH: 'الخطوة أ: أرسل رمز المضيف هذا إلى أخوك:',
+      copyH: 'نسخ رمز المضيف',
+      copied: 'تم النسخ ✓',
+      stepBH: 'الخطوة ب: الصق رمز الرد من أخوك هنا واضغط اتصال:',
+      phReply: 'الصق رمز الرد هنا...',
+      connect: 'اتصال وبدء المعركة',
+      connecting: 'جاري الاتصال...',
+      badReply: 'رمز الرد غير صالح — تأكد من نسخ النص بالكامل.',
+      stepAJ: 'الخطوة أ: الصق رمز المضيف من أخوك هنا:',
+      phHost: 'الصق رمز المضيف هنا...',
+      genReply: 'توليد رمز الرد',
+      stepBJ: 'الخطوة ب: أرسل رمز الرد هذا لأخوك (تبدأ المعركة تلقائياً عند اتصاله!):',
+      copyR: 'نسخ رمز الرد',
+      copiedWait: 'تم النسخ ✓ بانتظار المضيف...',
+      badHost: 'رمز المضيف غير صالح — تأكد من نسخ النص بالكامل.',
+    } : {
+      title: 'PLAY WITH BROTHER · DIRECT P2P',
+      sub: 'Zero server required (WebRTC). Host creates a code, Brother pastes it &amp; sends back a reply code!',
+      m1v1: '1v1 VS BROTHER',
+      mCoop: '2v2 CO-OP VS AI',
+      hostBtn: '1. HOST MATCH',
+      joinBtn: '2. JOIN MATCH',
+      choose: 'Choose <b>HOST</b> or <b>JOIN</b> above.',
+      genIce: 'Generating Host Code (ICE)...',
+      stepAH: 'Step A: Send this HOST CODE to your brother:',
+      copyH: 'COPY HOST CODE',
+      copied: 'COPIED!',
+      stepBH: 'Step B: Paste his REPLY CODE here &amp; connect:',
+      phReply: 'Paste reply code here...',
+      connect: 'CONNECT &amp; LAUNCH MATCH',
+      connecting: 'CONNECTING...',
+      badReply: 'Invalid reply code — make sure you pasted the full text.',
+      stepAJ: "Step A: Paste your brother's HOST CODE here:",
+      phHost: 'Paste host code here...',
+      genReply: 'GENERATE REPLY CODE',
+      stepBJ: 'Step B: Send this REPLY CODE back to your brother (game starts automatically when he connects!):',
+      copyR: 'COPY REPLY CODE',
+      copiedWait: 'COPIED! Waiting for Host...',
+      badHost: 'Invalid host code — make sure you pasted the full text.',
+    };
     const el = modal = document.createElement('div');
     el.id = 'mpModal';
-    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.82);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#e6f4ec;user-select:text;-webkit-user-select:text;';
+    el.dir = ar ? 'rtl' : 'ltr';
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.82);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace') + ';color:#e6f4ec;user-select:text;-webkit-user-select:text;';
     el.innerHTML = `
       <div style="width:min(440px,96vw);background:#09110e;border:2px solid #56f088;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.75);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="font-size:15px;color:#56f088;letter-spacing:.08em;">PLAY WITH BROTHER · DIRECT P2P</div>
+          <div style="font-size:15px;color:#56f088;letter-spacing:${ar ? '0' : '.08em'};">${L.title}</div>
           <button id="mpClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
         </div>
-        <div style="font-size:11px;color:#9eb8aa;margin-bottom:12px;">Zero server required (WebRTC). Host creates a code, Brother pastes it &amp; sends back a reply code!</div>
+        <div style="font-size:11px;color:#9eb8aa;margin-bottom:12px;">${L.sub}</div>
         <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <button id="mpMode1v1" style="flex:1;padding:8px;background:rgba(86,240,136,0.22);color:#fff;border:1.5px solid #56f088;cursor:pointer;font:inherit;">1v1 VS BROTHER</button>
-          <button id="mpModeCoop" style="flex:1;padding:8px;background:#101916;color:#9ab2a4;border:1px solid #3c4e44;cursor:pointer;font:inherit;">2v2 CO-OP VS AI</button>
+          <button id="mpMode1v1" style="flex:1;padding:8px;background:rgba(86,240,136,0.22);color:#fff;border:1.5px solid #56f088;cursor:pointer;font:inherit;">${L.m1v1}</button>
+          <button id="mpModeCoop" style="flex:1;padding:8px;background:#101916;color:#9ab2a4;border:1px solid #3c4e44;cursor:pointer;font:inherit;">${L.mCoop}</button>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:12px;">
-          <button id="mpHostBtn" style="flex:1;padding:10px;background:#1f683a;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">1. HOST MATCH</button>
-          <button id="mpJoinBtn" style="flex:1;padding:10px;background:#1e3650;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">2. JOIN MATCH</button>
+          <button id="mpHostBtn" style="flex:1;padding:10px;background:#1f683a;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.hostBtn}</button>
+          <button id="mpJoinBtn" style="flex:1;padding:10px;background:#1e3650;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">${L.joinBtn}</button>
         </div>
-        <div id="mpBody" style="font-size:11px;color:#c2d8cc;">Choose <b>HOST</b> or <b>JOIN</b> above.</div>
+        <div id="mpBody" style="font-size:11px;color:#c2d8cc;">${L.choose}</div>
       </div>`;
     document.body.appendChild(el);
 
@@ -245,7 +296,7 @@ const NET = (() => {
     el.querySelector('#mpHostBtn').onclick = async () => {
       disconnect();
       api.isHost = true;
-      body.innerHTML = 'Generating Host Code (ICE)...';
+      body.innerHTML = L.genIce;
       const pc = api.pc = makePC();
       const dc = pc.createDataChannel('tw');
       wireChannel(dc);
@@ -254,23 +305,23 @@ const NET = (() => {
       await waitIce(pc);
       const code = encodeSignal(pc.localDescription);
       body.innerHTML = `
-        <div style="margin-bottom:6px;color:#56ff88;">Step A: Send this HOST CODE to your brother:</div>
-        <textarea id="mpOut" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
-        <button id="mpCopy" style="margin:6px 0 10px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">COPY HOST CODE</button>
-        <div style="margin-bottom:6px;color:#74e0ff;">Step B: Paste his REPLY CODE here &amp; connect:</div>
-        <textarea id="mpIn" placeholder="Paste reply code here..." style="width:100%;height:56px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
-        <button id="mpLink" style="margin-top:6px;width:100%;padding:9px;background:#267844;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">CONNECT &amp; LAUNCH MATCH</button>`;
+        <div style="margin-bottom:6px;color:#56ff88;">${L.stepAH}</div>
+        <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
+        <button id="mpCopy" style="margin:6px 0 10px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">${L.copyH}</button>
+        <div style="margin-bottom:6px;color:#74e0ff;">${L.stepBH}</div>
+        <textarea id="mpIn" dir="ltr" placeholder="${L.phReply}" style="width:100%;height:56px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
+        <button id="mpLink" style="margin-top:6px;width:100%;padding:9px;background:#267844;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.connect}</button>`;
       body.querySelector('#mpCopy').onclick = () => {
         const ta = body.querySelector('#mpOut'); ta.select();
         try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand('copy'); }
-        body.querySelector('#mpCopy').textContent = 'COPIED!';
+        body.querySelector('#mpCopy').textContent = L.copied;
       };
       body.querySelector('#mpLink').onclick = async () => {
         try {
           const ans = decodeSignal(body.querySelector('#mpIn').value);
           await pc.setRemoteDescription(ans);
-          body.querySelector('#mpLink').textContent = 'CONNECTING...';
-        } catch (e) { alert('Invalid reply code — make sure you pasted the full text.'); }
+          body.querySelector('#mpLink').textContent = L.connecting;
+        } catch (e) { alert(L.badReply); }
       };
     };
 
@@ -278,9 +329,9 @@ const NET = (() => {
       disconnect();
       api.isGuest = true;
       body.innerHTML = `
-        <div style="margin-bottom:6px;color:#74e0ff;">Step A: Paste your brother's HOST CODE here:</div>
-        <textarea id="mpIn" placeholder="Paste host code here..." style="width:100%;height:62px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
-        <button id="mpGen" style="margin:6px 0 10px;width:100%;padding:9px;background:#1e4d6c;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">GENERATE REPLY CODE</button>
+        <div style="margin-bottom:6px;color:#74e0ff;">${L.stepAJ}</div>
+        <textarea id="mpIn" dir="ltr" placeholder="${L.phHost}" style="width:100%;height:62px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
+        <button id="mpGen" style="margin:6px 0 10px;width:100%;padding:9px;background:#1e4d6c;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">${L.genReply}</button>
         <div id="mpAnsWrap"></div>`;
       body.querySelector('#mpGen').onclick = async () => {
         try {
@@ -294,15 +345,15 @@ const NET = (() => {
           const code = encodeSignal(pc.localDescription);
           const wrap = body.querySelector('#mpAnsWrap');
           wrap.innerHTML = `
-            <div style="margin-bottom:6px;color:#56ff88;">Step B: Send this REPLY CODE back to your brother (game starts automatically when he connects!):</div>
-            <textarea id="mpOut" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
-            <button id="mpCopy" style="margin-top:6px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">COPY REPLY CODE</button>`;
+            <div style="margin-bottom:6px;color:#56ff88;">${L.stepBJ}</div>
+            <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
+            <button id="mpCopy" style="margin-top:6px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">${L.copyR}</button>`;
           wrap.querySelector('#mpCopy').onclick = () => {
             const ta = wrap.querySelector('#mpOut'); ta.select();
             try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand('copy'); }
-            wrap.querySelector('#mpCopy').textContent = 'COPIED! Waiting for Host...';
+            wrap.querySelector('#mpCopy').textContent = L.copiedWait;
           };
-        } catch (e) { alert('Invalid host code — make sure you pasted the full text.'); }
+        } catch (e) { alert(L.badHost); }
       };
     };
   }
