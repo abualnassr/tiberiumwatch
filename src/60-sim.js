@@ -153,7 +153,7 @@ function makeTeam(id, faction, isPlayer, ally = 0, aiStyle = 'balanced') {
   const powCd = {};
   for (const k in POWDEF) if (POWDEF[k].faction === faction) powCd[k] = 8;
   return {
-    id, faction, isPlayer, ally, aiStyle,
+    id, faction, isPlayer, ally, aiStyle, eliminated: false,
     credits: 3000, creditsShown: 3000,
     powGen: 0, powUse: 0, lowPow: false, hasRadar: false,
     qBldg: null, qDef: null, qUpg: null,
@@ -1749,8 +1749,14 @@ function updateEnemyAI(dt, teamId = 1) {
       }
     }
 
-    // Use AI Support Powers & Superweapon!
-    const foeB = G.buildings.find(b => !b.dead && isEnemy(b.team, teamId) && (b.type === 'factory' || b.type === 'refinery' || b.type === 'cyard'));
+    // Use AI Support Powers & Superweapon (fairly alternating across all living rival factions in 1v1v1!)
+    const enemyTeams = G.teams.filter(t => isEnemy(t.id, teamId) && !t.eliminated && G.buildings.some(b => !b.dead && b.team === t.id));
+    const pickFoeTeam = (seedN) => enemyTeams.length ? enemyTeams[(seedN + teamId) % enemyTeams.length] : null;
+    const swEnemy = pickFoeTeam(ai.aiWaveN + 1);
+    const foeB = swEnemy
+      ? (G.buildings.find(b => !b.dead && b.team === swEnemy.id && (b.type === 'factory' || b.type === 'refinery' || b.type === 'cyard'))
+         || G.buildings.find(b => !b.dead && b.team === swEnemy.id))
+      : null;
     if (ai.superReady && foeB) fireSuperweapon(ai, foeB.x, foeB.z);
     if (foeB && G.t > 85) {
       const offPow = f === 'gdi' ? 'gdi_droppods' : f === 'scrin' ? 'scrin_storm' : 'nod_catalyst';
@@ -1768,17 +1774,24 @@ function updateEnemyAI(dt, teamId = 1) {
     const minWave = G.phase === 'title' ? 2 : (style === 'rusher' ? 3 : Math.min(3 + ai.aiWaveN, 8));
     if (idleArmy.length >= minWave) {
       const unownedSpike = G.spikes.find(s => s.owner !== teamId);
-      const foeHarv = style === 'guerrilla' ? G.units.find(u => !u.dead && isEnemy(u.team, teamId) && u.def.harv) : null;
-      const targetB = G.buildings.find(b => !b.dead && isEnemy(b.team, teamId));
+      const enemyTeams = G.teams.filter(t => isEnemy(t.id, teamId) && !t.eliminated && G.buildings.some(b => !b.dead && b.team === t.id));
+      const targetTeam = enemyTeams.length ? enemyTeams[(ai.aiWaveN + teamId) % enemyTeams.length] : null;
+      const foeHarv = (style === 'guerrilla' && targetTeam) ? G.units.find(u => !u.dead && u.team === targetTeam.id && u.def.harv) : null;
+      const targetB = targetTeam ? G.buildings.find(b => !b.dead && b.team === targetTeam.id) : G.buildings.find(b => !b.dead && isEnemy(b.team, teamId));
       if (foeHarv) {
         issueMove(idleArmy, foeHarv.x, foeHarv.z, true);
       } else if (unownedSpike && ai.aiWaveN % 3 === 1) {
         issueMove(idleArmy, unownedSpike.x, unownedSpike.z, true);
       } else if (targetB) {
-        const lane = ai.aiWaveN % 3;
-        const tx = lane === 1 ? -14 : (lane === 2 ? 12 : targetB.x);
-        const tz = lane === 1 ? -12 : (lane === 2 ? 14 : targetB.z);
-        issueMove(idleArmy, lane === 0 ? targetB.x : tx, lane === 0 ? targetB.z : tz, true);
+        if (G.matchMode === '1v1v1') {
+          const ox = (ai.aiWaveN % 3 === 1) ? 5 : (ai.aiWaveN % 3 === 2) ? -5 : 0;
+          issueMove(idleArmy, clamp(targetB.x + ox, -MAP_H + 3, MAP_H - 3), clamp(targetB.z, -MAP_H + 3, MAP_H - 3), true);
+        } else {
+          const lane = ai.aiWaveN % 3;
+          const tx = lane === 1 ? -14 : (lane === 2 ? 12 : targetB.x);
+          const tz = lane === 1 ? -12 : (lane === 2 ? 14 : targetB.z);
+          issueMove(idleArmy, lane === 0 ? targetB.x : tx, lane === 0 ? targetB.z : tz, true);
+        }
       }
     }
   }
@@ -1957,9 +1970,10 @@ function setupSkirmish(zoneIdx, playerFaction, diff, preset = 'classic', phase =
   if (diff) G.diff = diff;
   G.preset = preset || 'classic';
   const is2v2 = G.matchMode === '2v2' && phase !== 'title';
+  const isFFA = G.matchMode === '1v1v1' && phase !== 'title';
   if (opts && opts.seed) G.seed = opts.seed; else G.seed++;
 
-  const M = G.M = buildMap(G.seed, G.zoneIdx, is2v2);
+  const M = G.M = buildMap(G.seed, G.zoneIdx, isFFA ? '1v1v1' : is2v2 ? '2v2' : '1v1');
   R.scene.add(M.group);
   applyZoneLook(M.zone);
 
@@ -1968,7 +1982,16 @@ function setupSkirmish(zoneIdx, playerFaction, diff, preset = 'classic', phase =
   const fAlly = pickOtherFaction(ef1, G.playerFaction);
   const fEn2 = pickOtherFaction(G.playerFaction, ef1);
 
-  if (is2v2) {
+  if (isFFA) {
+    const rivals = ['gdi', 'nod', 'scrin'].filter(f => f !== G.playerFaction);
+    G.enemyFaction = rivals[0];
+    const altStyle = G.aiStyle === 'balanced' ? 'rusher' : (G.aiStyle === 'rusher' ? 'guerrilla' : 'balanced');
+    G.teams = [
+      makeTeam(0, G.playerFaction, true, 0, 'balanced'),
+      makeTeam(1, rivals[0], false, 1, G.aiStyle),
+      makeTeam(2, rivals[1], false, 2, altStyle),
+    ];
+  } else if (is2v2) {
     const guestIsAlly = NET.active && NET.coop;
     G.teams = [
       makeTeam(0, G.playerFaction, true, 0, 'balanced'),
@@ -2039,12 +2062,13 @@ function setupSkirmish(zoneIdx, playerFaction, diff, preset = 'classic', phase =
     CAM.x = CAM.tx = 0; CAM.z = CAM.tz = 0; CAM.zoom = CAM.tzoom = 1.02;
     G.teams[0].aiWaveT = 10; G.teams[1].aiWaveT = 10;
   } else if (preset === 'epic') {
-    if (forces[1] && forces[1].length) issueMove(forces[1].slice(0, 4), 2.5, -2.5, true);
+    if (forces[1] && forces[1].length) issueMove(forces[1].slice(0, 4), isFFA ? 2.5 : 2.5, isFFA ? 2.5 : -2.5, true);
+    if (isFFA && forces[2] && forces[2].length) issueMove(forces[2].slice(0, 4), 0, -2.5, true);
     CAM.x = CAM.tx = myBase.x + myBase.sx * 6.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 6.5; CAM.zoom = CAM.tzoom = 0.96;
-    evaAlert(M.zone.mapName + ' · EPIC CLASH ONLINE', '#ffd84a', 'eva', 'Battle control online.');
+    evaAlert(M.zone.mapName + (isFFA ? ' (1v1v1 FFA)' : '') + ' · EPIC CLASH ONLINE', '#ffd84a', 'eva', 'Battle control online.');
   } else {
     CAM.x = CAM.tx = myBase.x + myBase.sx * 3.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 3.5; CAM.zoom = CAM.tzoom = 1.05;
-    evaAlert(M.zone.mapName + (is2v2 ? ' (2v2)' : '') + ' · Battle Control Online', '#56f088', 'eva', 'Battle control online.');
+    evaAlert(M.zone.mapName + (isFFA ? ' (1v1v1 FFA)' : is2v2 ? ' (2v2)' : '') + ' · Battle Control Online', '#56f088', 'eva', 'Battle control online.');
   }
   updateFog(1);
 }
@@ -2124,7 +2148,16 @@ function updatePhase(dt) {
       G.history.push({ t: G.t, cr: myT ? myT.credits : 0, my: myUnits, en: enUnits });
       if (G.history.length > 60) G.history.shift();
     }
-    // Check victory / defeat across alliances (supports 1v1 & 2v2!)
+    // Announce individual faction eliminations in 1v1v1 FFA & 2v2!
+    for (const tm of G.teams) {
+      if (tm.eliminated || tm.id === G.myTeam) continue;
+      const alive = G.buildings.some(b => !b.dead && b.team === tm.id) || G.units.some(u => !u.dead && u.team === tm.id && u.def.deploy === 'cyard');
+      if (!alive && G.t > 5) {
+        tm.eliminated = true;
+        if (G.teams.length > 2) evaAlert(factionName(tm.faction) + ' ELIMINATED!', factionHex(tm.faction), 'upgrade');
+      }
+    }
+    // Check victory / defeat across alliances (supports 1v1, 1v1v1 FFA & 2v2!)
     const allyAlive = G.buildings.some(b => !b.dead && isAlly(b.team, G.myTeam)) || G.units.some(u => !u.dead && isAlly(u.team, G.myTeam) && u.def.deploy === 'cyard');
     const foeAlive  = G.buildings.some(b => !b.dead && isEnemy(b.team, G.myTeam)) || G.units.some(u => !u.dead && isEnemy(u.team, G.myTeam) && u.def.deploy === 'cyard');
     if (!allyAlive || !foeAlive) {

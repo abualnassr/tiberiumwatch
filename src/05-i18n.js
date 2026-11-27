@@ -19,6 +19,7 @@ function setLang(l) {
 const STR_AR = {
   // Title & Modes
   'TIBERIUM WATCH': 'تايبيريوم ووتش',
+  'GDI · NOD · SCRIN  |  1v1 · 1v1v1 · 2v2 · P2P': 'GDI · نود · سكرين  |  1×1 · ثلاثية · 2×2 · مباشر',
   'GDI · NOD · SCRIN  |  1v1 · 2v2 · DIRECT P2P': 'GDI · نود · سكرين  |  1 ضد 1 · 2 ضد 2 · لعب مباشر',
   'SPECTATE': 'مشاهدة',
   'SHOW MENU': 'إظهار القائمة',
@@ -33,15 +34,23 @@ const STR_AR = {
   'YELLOW': 'صفراء',
   'BLUE': 'زرقاء',
   'RED': 'حمراء',
-  'Dustbowl': 'وادي الغبار',
-  'Small Town': 'البلدة الصغيرة',
-  'Rampage': 'المنطقة الحمراء',
+  'INDUS': 'صناعية',
+  'CANYON': 'أخدود',
+  'Dustbowl': 'الغبار',
+  'Small Town': 'البلدة',
+  'Town': 'البلدة',
+  'Rampage': 'الحمراء',
+  'Pipeline': 'الأنابيب',
+  'Badlands': 'بارستو',
   'EPIC CLASH': 'معركة شاملة',
   'Full Tech · Superweapons': 'تقنية كاملة · أسلحة خارقة',
   'CLASSIC 1v1': 'كلاسيكي 1 ضد 1',
   'Build Base · Fog of War': 'بناء قاعدة · ضباب الحرب',
+  '1v1v1 FFA': 'ثلاثية 1×1×1',
+  '1v1v1': 'ثلاثية',
   '2v2 ALLIED SKIRMISH': 'معركة حلفاء 2 ضد 2',
   'VS BROTHER · P2P': 'ضد أخوك · مباشر',
+  'VS BROTHER': 'ضد أخوك',
   'PLAY TUTORIAL': 'تدريب تفاعلي للمبتدئين',
   'Learn Controls · Build Base · Command Army': 'تعلّم التحكم · ابنِ قاعدتك · قُد جيشك خطوة بخطوة',
   'Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers': 'مصانع متوازية · تطويرات تقنية · تحصين المباني · قدرات القيادة',
@@ -197,6 +206,8 @@ const STR_AR = {
   'Tournament Dustbowl': 'وادي الغبار',
   'Small Town USA': 'البلدة الصغيرة',
   'Redzone Rampage': 'المنطقة الحمراء',
+  'Pipeline Problems': 'مشكلة الأنابيب',
+  'Barstow Badlands': 'براري بارستو',
 
   // Bottom hint
   'Right-click: Move/Attack · V: Reverse · J: Jumpjet · F: Fog · Q/E: Orbit': 'زر أيمن: تحرك/هجوم · V: تراجع · J: قفز · F: ضباب · Q/E: تدوير',
@@ -348,7 +359,10 @@ function tAlert(msg) {
   if ((m = msg.match(/^Phase Field active \((\d+) units shielded\)$/))) return 'حقل الطور نشط (' + m[1] + ' وحدات محمية)';
   if ((m = msg.match(/^Structure garrisoned \((\d+)\/2\)$/))) return 'تم تحصين المبنى (' + m[1] + '/2)';
   if ((m = msg.match(/^Group (\d+) assigned$/))) return 'تم حفظ المجموعة ' + m[1];
+  if ((m = msg.match(/^(GDI|NOD|SCRIN) ELIMINATED!$/))) return 'تم القضاء على ' + T(m[1]) + '!';
+  if ((m = msg.match(/^(.+?) \(1v1v1 FFA\) · EPIC CLASH ONLINE$/))) return tMapName(m[1]) + ' (ثلاثية) · المعركة الشاملة بدأت!';
   if ((m = msg.match(/^(.+?) · EPIC CLASH ONLINE$/))) return tMapName(m[1]) + ' · المعركة الشاملة بدأت!';
+  if ((m = msg.match(/^(.+?) \(1v1v1 FFA\) · Battle Control Online$/))) return tMapName(m[1]) + ' (معركة ثلاثية) · التحكم بالمعركة جاهز';
   if ((m = msg.match(/^(.+?) \(2v2\) · Battle Control Online$/))) return tMapName(m[1]) + ' (2 ضد 2) · التحكم بالمعركة جاهز';
   if ((m = msg.match(/^(.+?) · Battle Control Online$/))) return tMapName(m[1]) + ' · التحكم بالمعركة جاهز';
   if ((m = msg.match(/^Custom 3D model loaded: (.+)$/))) return 'تم تحميل مجسم 3D مخصص: ' + m[1];

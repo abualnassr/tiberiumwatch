@@ -35,6 +35,30 @@ const ZONES = [
     wat: [0.95, 0.65, 1.1, 0.85], watA: [0.022, 0.075, 0.032], watB: [0.22, 1.10, 0.40],
     dustCol: [0.56, 0.62, 0.56], sporeCol: [0.4, 2.0, 0.65],
   },
+  {
+    key: 'pipeline', name: 'Industrial Zone · Pipeline', mapName: 'Pipeline Problems',
+    earth: 0x6b5c4d, earthD: 0x42382f, rock: 0x565e66, rockD: 0x353b42, road: 0x3e454e,
+    strata: [0x826c54, 0x464e56, 0x6c5442, 0x5c6670, 0x765038, 0x3c424a, 0x947a5c, 0x34302c],
+    hemi: [0xb4cce0, 0x4c3c30, 1.40], moon: [0xffd092, 2.58], fill: [0x54b4c6, 0.64], moonPos: [28, 40, -24],
+    clear: [0.036, 0.044, 0.052], bgTop: [0.15, 0.16, 0.20], bgBot: [0.052, 0.042, 0.036],
+    mistAmb: [0.20, 0.18, 0.15], mist: [-0.2, 0.54, 0.46, 0.18],
+    sky: [0.09, 0.10, 0.13], lift: [0.013, 0.013, 0.014], sat: 1.08, expo: 1.19,
+    cover: [0.34, 0.64, 0.36, 0.26], coverCol: [0.34, 0.32, 0.28], coverP: [0.86, 0.40, 0.16, 0.0],
+    wat: [0.55, 0.78, 0.92, 0.65], watA: [0.022, 0.068, 0.046], watB: [0.16, 0.78, 0.34],
+    dustCol: [0.84, 0.72, 0.56], sporeCol: [0.38, 1.85, 0.58],
+  },
+  {
+    key: 'barstow', name: 'Canyon Zone · Barstow', mapName: 'Barstow Badlands',
+    earth: 0x9c6240, earthD: 0x663a24, rock: 0x8e523a, rockD: 0x563022, road: 0x4c4644,
+    strata: [0xb8744c, 0x6e3c28, 0x9c5636, 0xc88a5e, 0x5e3424, 0x864830, 0xd09a68, 0x4c2a1e],
+    hemi: [0xe6c8a8, 0x643822, 1.44], moon: [0xffe4b8, 2.68], fill: [0x82b4d8, 0.56], moonPos: [24, 46, -24],
+    clear: [0.055, 0.036, 0.028], bgTop: [0.21, 0.14, 0.10], bgBot: [0.072, 0.042, 0.030],
+    mistAmb: [0.28, 0.18, 0.13], mist: [-0.2, 0.50, 0.44, 0.17],
+    sky: [0.13, 0.09, 0.07], lift: [0.018, 0.012, 0.009], sat: 1.12, expo: 1.17,
+    cover: [0.46, 0.62, 0.34, 0.24], coverCol: [0.58, 0.34, 0.22], coverP: [0.88, 0.44, 0.16, 0.0],
+    wat: [0.24, 0.92, 0.88, 0.45], watA: [0.028, 0.068, 0.072], watB: [0.18, 0.56, 0.54],
+    dustCol: [0.96, 0.64, 0.42], sporeCol: [0.42, 1.65, 0.52],
+  },
 ];
 
 function applyZoneLook(z) {

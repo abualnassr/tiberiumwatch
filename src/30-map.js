@@ -1,6 +1,9 @@
 const MAP_N = 56, MAP_H = 28;
 
-function buildMap(seed, zoneIdx, is2v2 = false) {
+function buildMap(seed, zoneIdx, matchMode = '1v1') {
+  const mode = matchMode === true ? '2v2' : (matchMode || '1v1');
+  const is2v2 = mode === '2v2';
+  const isFFA = mode === '1v1v1';
   const rng = makeRng(seed * 7919 + 137);
   const zIdx = ((zoneIdx % ZONES.length) + ZONES.length) % ZONES.length;
   const zone = ZONES[zIdx];
@@ -10,18 +13,22 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
   const cEarth = C(zone.earth), cEarthD = C(zone.earthD), cRock = C(zone.rock), cRockD = C(zone.rockD), cRoad = C(zone.road);
   const cConc = COL.conc, cConcD = COL.concD;
 
-  // 4-corner tactical bases: 0=SW (Player), 1=NE (Enemy 1), 2=SE (Ally in 2v2), 3=NW (Enemy 2 in 2v2)
-  const pBase = { x: -17, z: 17, sx: 1, sz: 1 };
-  const eBase = { x: 17, z: -17, sx: -1, sz: -1 };
-  const bases = [
+  // Tactical bases: 1v1 (2 corners), 1v1v1 FFA (equilateral triangle SW/SE/N), 2v2 (4 corners)
+  const pBase = isFFA ? { x: -17, z: 16, sx: 1, sz: 1 } : { x: -17, z: 17, sx: 1, sz: 1 };
+  const eBase = isFFA ? { x: 17, z: 16, sx: -1, sz: 1 } : { x: 17, z: -17, sx: -1, sz: -1 };
+  const bases = isFFA ? [
+    pBase,
+    eBase,
+    { x: 0, z: -18, sx: 1, sz: -1 },
+  ] : [
     pBase,
     eBase,
     { x: 17, z: 17, sx: -1, sz: 1 },
     { x: -17, z: -17, sx: 1, sz: -1 },
   ];
-  const activeBases = is2v2 ? bases : [pBase, eBase];
+  const activeBases = isFFA ? bases : is2v2 ? bases : [pBase, eBase];
 
-  // Layout-specific road networks (0=Dustbowl, 1=Small Town USA, 2=Redzone Rampage)
+  // Layout-specific road networks (0=Dustbowl, 1=Small Town, 2=Redzone, 3=Pipeline Problems, 4=Barstow Badlands)
   function roadFactor(x, z) {
     if (zIdx === 1) {
       // Small Town USA: orthogonal urban avenues + central square plaza
@@ -37,7 +44,24 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
       const ring = smooth(2.3, 1.0, Math.abs(rad - 11.5));
       const d1 = smooth(2.3, 1.1, Math.abs(x + z) * 0.7071) * smooth(24, 17, Math.abs((x - z) * 0.7071));
       const d2 = smooth(2.1, 1.0, Math.abs(x - z) * 0.7071) * smooth(24, 17, Math.abs((x + z) * 0.7071));
-      return sat(Math.max(ring, d1, d2 * (is2v2 ? 1 : 0.75)));
+      return sat(Math.max(ring, d1, d2 * ((is2v2 || isFFA) ? 1 : 0.75)));
+    }
+    if (zIdx === 3) {
+      // Pipeline Problems: twin industrial service roads flanking the central pipeline + wide cross-bridges
+      const dPipe = Math.abs(x - z) * 0.7071;
+      const twin = smooth(2.1, 0.95, Math.abs(dPipe - 7.8)) * smooth(24, 18, Math.abs((x + z) * 0.7071));
+      const cross = smooth(2.8, 1.3, Math.abs(x + z) * 0.7071) * smooth(24, 18, dPipe);
+      const south = smooth(1.9, 0.9, Math.abs(z - 15.5)) * smooth(20, 15, Math.abs(x));
+      return sat(Math.max(twin, cross, isFFA ? south : south * 0.45));
+    }
+    if (zIdx === 4) {
+      // Barstow Badlands: winding Mojave canyon highway + flanking ridge tracks
+      const dMain = Math.abs(x + z) * 0.7071;
+      const curve = Math.abs((x + z) * 0.7071 - Math.sin((x - z) * 0.14) * 2.2);
+      const mainHwy = smooth(2.7, 1.3, curve) * smooth(24, 17, Math.abs((x - z) * 0.7071));
+      const ridgeS = smooth(2.0, 0.95, Math.abs(z - 15.5)) * smooth(21, 16, Math.abs(x));
+      const ridgeN = smooth(1.9, 0.9, Math.abs(x)) * smooth(22, 16, Math.abs(z));
+      return sat(Math.max(mainHwy, ridgeS * (isFFA ? 0.95 : 0.65), ridgeN * (isFFA ? 0.85 : 0.55), smooth(2.2, 1.0, dMain) * 0.35));
     }
     // Tournament Dustbowl: main diagonal highway + flanking arcs
     const dMain = Math.abs(x + z) * 0.7071;
@@ -46,6 +70,7 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     const dFlank1 = Math.abs(Math.hypot(x + 14, z + 14) - 18);
     const dFlank2 = Math.abs(Math.hypot(x - 14, z - 14) - 18);
     r = Math.max(r, smooth(2.1, 1.0, Math.min(dFlank1, dFlank2)) * smooth(25, 21, Math.max(Math.abs(x), Math.abs(z))));
+    if (isFFA) r = Math.max(r, smooth(2.1, 1.0, Math.abs(z - 15.5)) * smooth(20, 15, Math.abs(x)));
     return sat(r);
   }
 
@@ -66,6 +91,26 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
       const rad = Math.hypot(x, z);
       return sat(smooth(4.8, 2.9, rad));
     }
+    if (zIdx === 3) {
+      // Pipeline Problems: central industrial Tiberium coolant canal under the twin pipelines + 3 heavy bridges
+      const dPipe = Math.abs(x - z) * 0.7071;
+      const br = Math.max(
+        smooth(4.0, 2.3, Math.abs(x + z) * 0.7071),
+        smooth(3.4, 1.9, Math.hypot(x + 14.5, z + 14.5)),
+        smooth(3.4, 1.9, Math.hypot(x - 14.5, z - 14.5))
+      );
+      return sat(smooth(2.1, 1.0, dPipe) * (1 - br));
+    }
+    if (zIdx === 4) {
+      // Barstow Badlands: winding desert oasis arroyo with 3 wide canyon crossings
+      const dWash = Math.abs(z - Math.sin(x * 0.16) * 3.2);
+      const br = Math.max(
+        smooth(4.0, 2.3, Math.abs(x)),
+        smooth(3.5, 2.0, Math.abs(x + 14.5)),
+        smooth(3.5, 2.0, Math.abs(x - 14.5))
+      );
+      return sat(smooth(2.0, 0.95, dWash) * (1 - br));
+    }
     // Dustbowl: NW-SE river with 3 bridges
     const dCenter = Math.abs(x - z) * 0.7071;
     const bridgeMain = smooth(3.6, 2.2, Math.abs(x + z) * 0.7071);
@@ -75,8 +120,8 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     return sat(smooth(2.3, 1.1, dCenter) * (1 - bridge));
   }
 
-  // Rock mesas (tactical choke points; keep clear of 2v2 bases when active)
-  const mesas = zIdx === 1 ? [
+  // Rock mesas (tactical choke points; auto-filtered clear of all active bases in 1v1, 1v1v1 & 2v2!)
+  const rawMesas = zIdx === 1 ? [
     { x: -7.5, z: -7.0, rx: 2.8, rz: 2.6, h: 2.0 },
     { x: 7.5, z: 7.0, rx: 2.8, rz: 2.6, h: 2.0 },
   ] : zIdx === 2 ? [
@@ -84,15 +129,23 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     { x: 8.5, z: 0, rx: 2.5, rz: 4.2, h: 2.6 },
     { x: 0, z: -9.5, rx: 3.6, rz: 2.2, h: 2.3 },
     { x: 0, z: 9.5, rx: 3.6, rz: 2.2, h: 2.3 },
-  ] : (is2v2 ? [
-    { x: -7.5, z: -6.5, rx: 3.4, rz: 2.9, h: 2.4 },
-    { x: 7.5, z: 6.5, rx: 3.4, rz: 2.9, h: 2.4 },
+  ] : zIdx === 3 ? [
+    { x: -11.5, z: -11.5, rx: 3.0, rz: 2.8, h: 2.2 },
+    { x: 11.5, z: 11.5, rx: 3.0, rz: 2.8, h: 2.2 },
+    { x: -24.0, z: -23.0, rx: 4.2, rz: 4.0, h: 2.8 },
+    { x: 24.0, z: 23.0, rx: 4.2, rz: 4.0, h: 2.8 },
+  ] : zIdx === 4 ? [
+    { x: -8.5, z: -4.2, rx: 3.4, rz: 2.5, h: 2.9 },
+    { x: 8.5, z: 4.2, rx: 3.4, rz: 2.5, h: 2.9 },
+    { x: -23.5, z: -12.0, rx: 4.2, rz: 3.8, h: 3.6 },
+    { x: 23.5, z: 12.0, rx: 4.2, rz: 3.8, h: 3.6 },
   ] : [
     { x: -7.5, z: -6.5, rx: 3.8, rz: 3.2, h: 2.5 },
     { x: 7.5, z: 6.5, rx: 3.8, rz: 3.2, h: 2.5 },
     { x: -24.5, z: -23.5, rx: 4.5, rz: 4.5, h: 3.2 },
     { x: 24.5, z: 23.5, rx: 4.5, rz: 4.5, h: 3.2 },
-  ]);
+  ];
+  const mesas = rawMesas.filter(m => activeBases.every(b => Math.hypot(m.x - b.x, m.z - b.z) >= 11.2));
 
   function mesaHeight(x, z) {
     let h = 0;
@@ -112,7 +165,7 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     let flatBase = 0;
     for (const b of activeBases) flatBase = Math.max(flatBase, smooth(13, 8, Math.hypot(x - b.x, z - b.z)));
     const rf = roadFactor(x, z);
-    const rv = riverFactor(x, z);
+    const rv = riverFactor(x, z) * (1 - flatBase);
     let h = n * 0.65 * (1 - flatBase * 0.9) * (1 - rf * 0.85);
     h += mesaHeight(x, z) * (1 - flatBase);
     h -= rv * 1.35;
@@ -182,9 +235,9 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     addWall(eTop, 1); addWall(eBot, -1); addWall(eLeft, -1); addWall(eRight, 1);
 
     // Rich zone-specific battlefield props baked cleanly into chunk (zero extra draw calls!)
-    const colTree = zIdx === 1 ? C(0x3a6434) : zIdx === 0 ? C(0x64623c) : C(0x2e4a38);
+    const colTree = zIdx === 1 ? C(0x3a6434) : zIdx === 4 ? C(0x6e6c38) : zIdx === 0 ? C(0x64623c) : C(0x2e4a38);
     const colTrunk = C(0x4a3828);
-    const colCont1 = C(0x7c4832), colCont2 = C(0x3a586c), colCar = C(0x88949c);
+    const colCont1 = C(0x7c4832), colCont2 = C(0x3a586c), colCar = C(0x88949c), colPipe = C(0x5c6670);
     for (let j = 0; j < res; j += 2) for (let i = 0; i < res; i += 2) {
       const wx = x0 + (i + 0.5) * du, wz = z0 + (j + 0.5) * du;
       const lx = wx - cx, lz = wz - cz;
@@ -207,10 +260,35 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
         if (Math.abs(wz) < 2.2 && (Math.abs(Math.abs(wx) - 2.4) < 0.45 || Math.abs(Math.abs(wx) - 12.2) < 0.45 || Math.abs(Math.abs(wx) - 15.8) < 0.45)) {
           S.bevel(0.28, 0.56, 1.15, lx, hy + 0.26, lz, COL.concL, { l: L_CONC });
         }
+      } else if (zIdx === 3) {
+        // Pipeline Problems: Elevated Industrial Tiberium Pipelines running NW-SE flanking the central canal!
+        const dPipe = Math.abs(wx - wz) * 0.7071;
+        const along = (wx + wz) * 0.7071;
+        if (Math.abs(dPipe - 3.6) < 0.65 && Math.abs(along) < 24 && Math.abs(along) > 3.2 && Math.abs(Math.abs(along) - 20.5) > 2.6) {
+          // Horizontal pressurized steel pipe segment + support pier + glowing Tiberium flow valve!
+          S.cyl(0.38, 2.15, lx, hy + 1.05, lz, colPipe, { n: 8, l: L_STEEL, r: [HPI, 0, -PI / 4] });
+          S.box(0.22, 1.1, 0.22, lx, hy + 0.52, lz, COL.steelD, { l: L_STEEL, r: [0, PI / 4, 0] });
+          if ((Math.floor(along + 32) % 4) === 0) {
+            S.cyl(0.46, 0.28, lx, hy + 1.05, lz, COL.tibG, { n: 8, l: L_CRYSTAL, emis: 0.85, r: [HPI, 0, -PI / 4], jit: 0 });
+          }
+        }
+        // Hazard lane dashes on cross-catwalk
+        if (Math.abs(along) < 0.45 && dPipe < 18 && ((Math.floor(dPipe + 30) % 2) === 0)) {
+          S.box(0.8, 0.04, 0.16, lx, hy + 0.03, lz, COL.hazard, { l: L_PLAIN, r: [0, -PI / 4, 0], jit: 0.04 });
+        }
+      } else if (zIdx === 4) {
+        // Barstow Badlands: Rusted desert highway barriers & canyon road dashes
+        const curve = Math.abs((wx + wz) * 0.7071 - Math.sin((wx - wz) * 0.14) * 2.2);
+        if (curve < 0.48 && Math.abs(wx - wz) < 24 && ((Math.floor(wx - wz + 40) % 3) === 0)) {
+          S.box(0.75, 0.04, 0.15, lx, hy + 0.03, lz, COL.hazard, { l: L_PLAIN, r: [0, -PI / 4, 0], jit: 0.04 });
+        }
+        if (Math.abs(wz - Math.sin(wx * 0.16) * 3.2) < 2.2 && (Math.abs(Math.abs(wx) - 2.6) < 0.5 || Math.abs(Math.abs(wx) - 12.2) < 0.5)) {
+          S.bevel(0.30, 0.52, 1.05, lx, hy + 0.24, lz, COL.rust, { l: L_STEEL });
+        }
       }
     }
 
-    // Scattered geological rocks, war-torn ruins, shipping containers, trees & crystal spires!
+    // Scattered geological rocks, war-torn ruins, shipping containers, industrial silos, trees & crystal spires!
     for (let k = 0; k < 22; k++) {
       const lx = (rng() - 0.5) * (STEP - 1.5), lz = (rng() - 0.5) * (STEP - 1.5);
       const wx = cx + lx, wz = cz + lz;
@@ -227,6 +305,24 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
         if (zIdx === 2 && rng.chance(0.45)) {
           // Redzone Rampage: glowing jagged Tiberium fissures & obsidian spires!
           S.shard(rng.range(0.18, 0.36), rng.range(1.2, 2.6), lx + rng.range(-0.4, 0.4), hy + 0.95, lz + rng.range(-0.4, 0.4), rng.chance(0.35) ? COL.tibB : COL.tibG, { emis: 0.9, r: [rng.range(-0.25, 0.25), rng() * TAU, rng.range(-0.25, 0.25)] });
+        } else if (zIdx === 3 && rng.chance(0.52)) {
+          // Pipeline Problems: Cylindrical Tiberium storage silos & industrial exhaust stacks!
+          if (rng.chance(0.55)) {
+            S.cyl(0.68, 1.35, lx, hy + 0.68, lz, colPipe, { n: 10, l: L_STEEL });
+            S.cyl(0.72, 0.16, lx, hy + 1.32, lz, COL.hazard, { n: 10, l: L_STEEL });
+            S.cyl(0.52, 0.22, lx, hy + 1.48, lz, COL.steelD, { n: 8, l: L_STEEL });
+          } else {
+            S.bevel(rng.range(1.3, 1.9), rng.range(0.72, 0.95), 0.80, lx, hy + 0.42, lz, rng.chance(0.5) ? colCont1 : colCont2, { l: L_STEEL, r: [0, rng() * PI, 0] });
+          }
+        } else if (zIdx === 4 && rng.chance(0.44)) {
+          // Barstow Badlands: Sculpted desert hoodoo sandstone spires & rusted radar relay towers!
+          if (rng.chance(0.28)) {
+            S.cyl(0.10, 2.4, lx, hy + 1.2, lz, COL.rust, { n: 6, l: L_STEEL });
+            S.cyl(0.55, 0.12, lx + 0.15, hy + 2.2, lz, COL.concL, { n: 8, l: L_STEEL, r: [0.45, rng() * TAU, 0] });
+            S.box(0.14, 0.14, 0.14, lx, hy + 2.45, lz, COL.nodGlow, { l: L_PLAIN, emis: 1.0, jit: 0 });
+          } else {
+            S.rock(rng.range(0.55, 1.05), lx, hy + 0.55, lz, cRock, { sq: 1.55 });
+          }
         } else if (zIdx === 1 && rng.chance(0.55)) {
           // Small Town USA: lush leafy trees & park clusters!
           const th = rng.range(0.65, 1.15);
@@ -255,7 +351,7 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
         }
       } else if (rng.chance(0.35)) {
         S.rock(rng.range(0.14, 0.32), lx, hy + 0.06, lz, cRockD, { sq: 0.52 });
-        if (zIdx === 0 && rng.chance(0.35)) {
+        if ((zIdx === 0 || zIdx === 4) && rng.chance(0.35)) {
           S.ico(rng.range(0.16, 0.28), lx + 0.22, hy + 0.12, lz + 0.15, colTree, { d: 0, sc: [1.1, 0.6, 1.1], sway: 0.25, l: L_PLAIN });
         }
       }
@@ -283,6 +379,8 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
   const envLights = [];
   const lampSpots = zIdx === 1
     ? [[-4.5, -4.5], [4.5, 4.5], [-4.5, 4.5], [4.5, -4.5]]
+    : zIdx === 3
+    ? [[-5.5, -5.5], [5.5, 5.5], [-2.8, 2.8], [2.8, -2.8]]
     : [[-9, 11], [9, -11], [-3.8, -0.8], [3.8, 0.8]];
   {
     const LS = new Soup();
@@ -291,8 +389,8 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
       if (ly < -0.3) continue;
       LS.cyl(0.09, 2.5, lx, ly + 1.25, lz, COL.steelD, { l: L_STEEL, n: 6 });
       LS.box(0.7, 0.12, 0.16, lx + 0.28, ly + 2.45, lz, COL.steelD, { l: L_STEEL });
-      LS.box(0.28, 0.12, 0.22, lx + 0.52, ly + 2.38, lz, zIdx === 1 ? COL.gdiGlow : COL.gdiWarm, { l: L_PLAIN, emis: 1.0, jit: 0 });
-      envLights.push({ x: lx + 0.52, y: ly + 2.2, z: lz, c: zIdx === 1 ? 0x80c8ff : 0xffaa48, I: 42, d: 11, flick: true });
+      LS.box(0.28, 0.12, 0.22, lx + 0.52, ly + 2.38, lz, zIdx === 1 ? COL.gdiGlow : zIdx === 3 ? COL.tibG : COL.gdiWarm, { l: L_PLAIN, emis: 1.0, jit: 0 });
+      envLights.push({ x: lx + 0.52, y: ly + 2.2, z: lz, c: zIdx === 1 ? 0x80c8ff : zIdx === 3 ? 0x58ff92 : 0xffaa48, I: 42, d: 11, flick: true });
     }
     const lMesh = new THREE.Mesh(LS.build(), MAT.world);
     lMesh.castShadow = true; lMesh.receiveShadow = true;
@@ -300,8 +398,15 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     pieces.push({ kind: 'prop', mesh: lMesh, cx: 0, cy: 0, cz: 0, spin: new THREE.Vector3(0.5, 0.2, 0.5), delay: 0 });
   }
 
-  // Tiberium Fields (layout-aware + extra home fields in 2v2!)
-  const fields = is2v2 ? [
+  // Tiberium Fields (balanced for 1v1, 1v1v1 3-way FFA, and 2v2!)
+  const fields = isFFA ? [
+    { x: -19, z: 4.5, blue: false, r: 4.3, count: 22 },
+    { x: 19, z: 4.5, blue: false, r: 4.3, count: 22 },
+    { x: -10.5, z: -17.5, blue: false, r: 4.2, count: 22 },
+    { x: 0, z: 15.0, blue: true, r: 4.1, count: 18 },
+    { x: -15.0, z: -5.5, blue: true, r: 4.1, count: 18 },
+    { x: 15.0, z: -5.5, blue: true, r: 4.1, count: 18 },
+  ] : is2v2 ? [
     { x: -19, z: 4.5, blue: false, r: 4.3, count: 20 },
     { x: 19, z: -4.5, blue: false, r: 4.3, count: 20 },
     { x: 19, z: 4.5, blue: false, r: 4.3, count: 20 },
@@ -315,6 +420,19 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     { x: 14.5, z: 15.5, blue: true, r: 4.6, count: 22 },
     { x: -5.5, z: -5.5, blue: true, r: 3.0, count: 12 },
     { x: 5.5, z: 5.5, blue: true, r: 3.0, count: 12 },
+  ] : zIdx === 3 ? [
+    { x: -19, z: 3.5, blue: false, r: 4.6, count: 24 },
+    { x: 19, z: -3.5, blue: false, r: 4.6, count: 24 },
+    { x: -13.5, z: -14.5, blue: true, r: 4.5, count: 22 },
+    { x: 13.5, z: 14.5, blue: true, r: 4.5, count: 22 },
+    { x: -4.2, z: 4.2, blue: true, r: 2.8, count: 11 },
+    { x: 4.2, z: -4.2, blue: true, r: 2.8, count: 11 },
+  ] : zIdx === 4 ? [
+    { x: -19, z: 4.0, blue: false, r: 4.6, count: 24 },
+    { x: 19, z: -4.0, blue: false, r: 4.6, count: 24 },
+    { x: -14.5, z: -15.5, blue: true, r: 4.4, count: 20 },
+    { x: 14.5, z: 15.5, blue: true, r: 4.4, count: 20 },
+    { x: 0, z: -6.5, blue: true, r: 3.2, count: 14 },
   ] : [
     { x: -19, z: 3.5, blue: false, r: 4.6, count: 24 },
     { x: 19, z: -3.5, blue: false, r: 4.6, count: 24 },
@@ -328,6 +446,12 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     { x: 4.2, z: -4.2, urban: true },
     { x: -10.5, z: 4.5, urban: true },
     { x: 10.5, z: -4.5, urban: true },
+  ] : zIdx === 3 ? [
+    { x: -6.2, z: 6.2, urban: false },
+    { x: 6.2, z: -6.2, urban: false },
+  ] : zIdx === 4 ? [
+    { x: -5.8, z: 6.0, urban: false },
+    { x: 5.8, z: -6.0, urban: false },
   ] : zIdx === 2 ? [
     { x: -5.8, z: 5.8, urban: false },
     { x: 5.8, z: -5.8, urban: false },
@@ -335,8 +459,14 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     { x: -5.2, z: 5.2, urban: false },
     { x: 5.2, z: -5.2, urban: false },
   ];
-  const spikeSpots = zIdx === 1
+  const spikeSpots = isFFA
+    ? [[-8.0, 6.5], [6.0, 10.0], [-2.5, -9.5]]
+    : zIdx === 1
     ? [[-18, -5.5], [18, 5.5]]
+    : zIdx === 3
+    ? [[-7.5, -13.5], [7.5, 13.5], [0, 0]]
+    : zIdx === 4
+    ? [[-16.5, -6.5], [16.5, 6.5]]
     : [[-6.5, -13.0], [6.5, 13.0]];
 
   const tib = [];
@@ -566,7 +696,7 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
   }
 
   return {
-    zone, zoneIdx: zIdx, seed, is2v2, group, pieces, pBase, eBase, bases,
+    zone, zoneIdx: zIdx, seed, is2v2, isFFA, matchMode: mode, group, pieces, pBase, eBase, bases,
     garrisonSpots, spikeSpots, fogMesh, fogTex, fogData,
     heightAt, roadFactor, riverFactor, tib, fissures, envLights,
     navW, navH, staticBlock, dynBlock, isBlocked, markBuilding, canPlace, findPath, toCell,

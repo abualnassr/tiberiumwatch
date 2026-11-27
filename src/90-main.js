@@ -127,6 +127,7 @@ function boot() {
   const fac = HASH.faction === 'nod' ? 'nod' : (HASH.faction === 'scrin' ? 'scrin' : 'gdi');
   if (HASH.seed) G.seed = +HASH.seed;
   if (HASH.mode === '2v2') G.matchMode = '2v2';
+  else if (HASH.mode === '1v1v1' || HASH.mode === 'ffa') G.matchMode = '1v1v1';
   if (HASH.fog === '0') G.fogEnabled = false;
   if (HASH.ai) G.aiStyle = HASH.ai;
   const directPlay = !!(HASH.play || HASH.ff || HASH.preset);

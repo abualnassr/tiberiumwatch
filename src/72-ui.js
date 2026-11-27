@@ -833,7 +833,7 @@ function drawUI() {
     const lg = ctx.createLinearGradient(W * 0.5 - lineW * 0.5, 0, W * 0.5 + lineW * 0.5, 0);
     lg.addColorStop(0, 'rgba(86,240,136,0)'); lg.addColorStop(0.5, '#56f088'); lg.addColorStop(1, 'rgba(86,240,136,0)');
     ctx.fillStyle = lg; ctx.fillRect(W * 0.5 - lineW * 0.5, titleY + (narrow ? 19 : 24) * d, lineW, 1.5 * d);
-    txt('GDI · NOD · SCRIN  |  1v1 · 2v2 · DIRECT P2P', W * 0.5, titleY + (narrow ? 32 : 38) * d, narrow ? 8.5 : 10, '#8ee8b0', 'center', true);
+    txt('GDI · NOD · SCRIN  |  1v1 · 1v1v1 · 2v2 · P2P', W * 0.5, titleY + (narrow ? 32 : 38) * d, narrow ? 8.5 : 10, '#8ee8b0', 'center', true);
 
     if (UI.titleHide) {
       txt('LIVE AI SKIRMISH · PINCH/TWIST OR Q/E TO ORBIT', W * 0.5, H - sB - pad - 14 * d, 9.5, 'rgba(200,235,215,0.72)', 'center', false);
@@ -867,15 +867,22 @@ function drawUI() {
       });
     }
 
-    // Row 2: Live Map / Zone Switcher
-    const zy = fy + fh + 8 * d, zh = 34 * d, zw = (deckW - fPad * 2 - 12 * d) / 3;
-    const zLabels = [['YELLOW', 'Dustbowl', '#e8c458'], ['BLUE', 'Small Town', '#58b8ff'], ['RED', 'Rampage', '#48ff7c']];
-    for (let i = 0; i < 3; i++) {
+    // Row 2: Live 5-Map / Zone Switcher (Dustbowl · Small Town · Rampage · Pipeline · Badlands!)
+    const zy = fy + fh + 8 * d, zh = 34 * d, zGap = 4 * d, zw = (deckW - fPad * 2 - zGap * 4) / 5;
+    const zLabels = [
+      ['YELLOW', 'Dustbowl', '#e8c458'],
+      ['BLUE', 'Town', '#58b8ff'],
+      ['RED', 'Rampage', '#48ff7c'],
+      ['INDUS', 'Pipeline', '#f09c48'],
+      ['CANYON', 'Badlands', '#e86e48'],
+    ];
+    for (let i = 0; i < 5; i++) {
       const on = G.zoneIdx === i, zc = zLabels[i][2];
-      const zx = dx + fPad + i * (zw + 6 * d);
-      box(zx, zy, zw, zh, on ? 'rgba(32,56,42,0.82)' : 'rgba(12,18,16,0.82)', on ? zc : 'rgba(105,128,116,0.35)', on ? 1.5 * d : 1 * d);
-      txt(zLabels[i][0], zx + zw * 0.5, zy + 12 * d, 9.2, on ? '#ffffff' : '#9ab0a4', 'center');
-      txt(zLabels[i][1], zx + zw * 0.5, zy + 24.5 * d, 8, on ? zc : '#62766b', 'center', false);
+      const zx = dx + fPad + i * (zw + zGap);
+      box(zx, zy, zw, zh, on ? 'rgba(32,56,42,0.84)' : 'rgba(12,18,16,0.82)', on ? zc : 'rgba(105,128,116,0.35)', on ? 1.5 * d : 1 * d);
+      ctx.fillStyle = zc; ctx.fillRect(zx + 2, zy + 1, zw - 4, 2 * d);
+      txt(zLabels[i][0], zx + zw * 0.5, zy + 12.5 * d, narrow ? 7.3 : 8.0, on ? '#ffffff' : '#9ab0a4', 'center');
+      txt(zLabels[i][1], zx + zw * 0.5, zy + 24.5 * d, narrow ? 7.0 : 7.8, on ? zc : '#62766b', 'center', false);
       addBtn(zx, zy, zw, zh, () => {
         if (G.zoneIdx !== i) startSectorTransition(i, 'title', 'demo');
         sfx('click', CAM.x, CAM.z, 0.55);
@@ -900,17 +907,24 @@ function drawUI() {
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
 
-    // Row 4: 2v2 SKIRMISH | PLAY WITH BROTHER (P2P)!
-    const r4y = py + ph + 7 * d, r4h = 32 * d;
-    box(dx + fPad, r4y, pw, r4h, 'rgba(26,56,74,0.88)', '#58d8ff', 1.4 * d);
-    txt('2v2 ALLIED SKIRMISH', dx + fPad + pw * 0.5, r4y + r4h * 0.5, 9.5, '#e0f8ff', 'center');
-    addBtn(dx + fPad, r4y, pw, r4h, () => {
+    // Row 4: 1v1v1 THREE-WAY FFA | 2v2 ALLY | VS BROTHER (P2P)!
+    const r4y = py + ph + 7 * d, r4h = 32 * d, r4Gap = 6 * d, w3 = (deckW - fPad * 2 - r4Gap * 2) / 3;
+    const x4a = dx + fPad, x4b = x4a + w3 + r4Gap, x4c = x4b + w3 + r4Gap;
+    box(x4a, r4y, w3, r4h, 'rgba(116,56,20,0.90)', '#ffa848', 1.4 * d);
+    txt('1v1v1 FFA', x4a + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#fff0d8', 'center');
+    addBtn(x4a, r4y, w3, r4h, () => {
+      AU.unlock(); TUT.stop(); G.matchMode = '1v1v1'; CAM.tyaw = PI / 4;
+      startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
+    });
+    box(x4b, r4y, w3, r4h, 'rgba(26,56,74,0.88)', '#58d8ff', 1.4 * d);
+    txt('2v2 ALLY', x4b + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#e0f8ff', 'center');
+    addBtn(x4b, r4y, w3, r4h, () => {
       AU.unlock(); TUT.stop(); G.matchMode = '2v2'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
-    box(sx2, r4y, pw, r4h, 'rgba(72,36,112,0.9)', '#c078ff', 1.4 * d);
-    txt('VS BROTHER · P2P', sx2 + pw * 0.5, r4y + r4h * 0.5, 9.5, '#f4e4ff', 'center');
-    addBtn(sx2, r4y, pw, r4h, () => { AU.unlock(); TUT.stop(); NET.openModal(); sfx('click', 0, 0, 0.6); });
+    box(x4c, r4y, w3, r4h, 'rgba(72,36,112,0.9)', '#c078ff', 1.4 * d);
+    txt('VS BROTHER', x4c + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#f4e4ff', 'center');
+    addBtn(x4c, r4y, w3, r4h, () => { AU.unlock(); TUT.stop(); NET.openModal(); sfx('click', 0, 0, 0.6); });
 
     // Row 5: Interactive Guided Boot-Camp Tutorial for New Commanders!
     const r5y = r4y + r4h + 7 * d, r5h = 36 * d, fullW = deckW - fPad * 2;
@@ -994,7 +1008,8 @@ function drawUI() {
       ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(p.x - bw / 2, p.y - bh, bw, bh);
       const pct = sat(u.hp / u.maxHp);
       const fr = u.team === G.myTeam, al = !fr && isAlly(u.team, G.myTeam);
-      ctx.fillStyle = fr ? (pct > 0.5 ? '#48f084' : pct > 0.25 ? '#f0c440' : '#ff4040') : al ? '#48d8ff' : '#ff3844';
+      const foeCol = G.matchMode === '1v1v1' && G.teams[u.team] ? factionHex(G.teams[u.team].faction) : '#ff3844';
+      ctx.fillStyle = fr ? (pct > 0.5 ? '#48f084' : pct > 0.25 ? '#f0c440' : '#ff4040') : al ? '#48d8ff' : foeCol;
       ctx.fillRect(p.x - bw / 2 + 1, p.y - bh + 1, (bw - 2) * pct, bh - 2);
       if (u.def.harv && u.cargo > 5) {
         ctx.fillStyle = u.cargoBlue ? '#38ccff' : '#30f068';
@@ -1017,7 +1032,8 @@ function drawUI() {
         ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(p.x - bw / 2, p.y - bh, bw, bh);
         const pct = sat(b.hp / b.maxHp);
         const fr = b.team === G.myTeam, al = !fr && isAlly(b.team, G.myTeam);
-        ctx.fillStyle = fr ? (pct > 0.5 ? '#48f084' : pct > 0.25 ? '#f0c440' : '#ff4040') : al ? '#48d8ff' : '#ff3844';
+        const foeCol = G.matchMode === '1v1v1' && G.teams[b.team] ? factionHex(G.teams[b.team].faction) : '#ff3844';
+        ctx.fillStyle = fr ? (pct > 0.5 ? '#48f084' : pct > 0.25 ? '#f0c440' : '#ff4040') : al ? '#48d8ff' : foeCol;
         ctx.fillRect(p.x - bw / 2 + 1, p.y - bh + 1, (bw - 2) * pct, bh - 2);
       }
       if (b.repair) txt('REPAIRING', p.x, p.y - 10 * d, 9, '#58d8ff', 'center');
@@ -1056,11 +1072,11 @@ function drawUI() {
   txt((team.lowPow ? (T('LOW') + ' ') : (narrow ? '' : (T('PWR') + ' '))) + team.powGen + '/' + team.powUse, pwX + pwW + 5 * d, topY + barH * 0.5, narrow ? 9 : 10, team.lowPow ? '#ff5444' : '#b8d0c0', 'left');
 
   if (W > 860 * d) {
-    const midW = 216 * d, midX = Math.max(sL + pad + statW + 8 * d, (W - midW) * 0.5 - (UI.sidebarOpen ? 112 * d : 0));
-    box(midX, topY, midW, barH, panelBg, TUT.active ? '#ffd84a' : NET.active ? '#c078ff' : 'rgba(130,170,150,0.45)');
+    const midW = 224 * d, midX = Math.max(sL + pad + statW + 8 * d, (W - midW) * 0.5 - (UI.sidebarOpen ? 112 * d : 0));
+    box(midX, topY, midW, barH, panelBg, TUT.active ? '#ffd84a' : NET.active ? '#c078ff' : G.matchMode === '1v1v1' ? '#ffa848' : 'rgba(130,170,150,0.45)');
     const mm = String(Math.floor(G.t / 60)).padStart(2, '0'), ss = String(Math.floor(G.t % 60)).padStart(2, '0');
-    const tag = TUT.active ? (T('TUTORIAL') + ' · ') : NET.active ? 'P2P · ' : (G.matchMode === '2v2' ? '2v2 · ' : '');
-    txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, TUT.active ? '#ffe878' : '#d2e2d8', 'center');
+    const tag = TUT.active ? (T('TUTORIAL') + ' · ') : NET.active ? 'P2P · ' : (G.matchMode === '1v1v1' ? (T('1v1v1') + ' · ') : G.matchMode === '2v2' ? '2v2 · ' : '');
+    txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, TUT.active ? '#ffe878' : G.matchMode === '1v1v1' ? '#ffdca8' : '#d2e2d8', 'center');
   }
 
   const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
@@ -1146,7 +1162,7 @@ function drawUI() {
     const hdrName = isGdi ? 'GDI COMMAND' : isScrin ? 'SCRIN OVERLORD' : 'NOD BROTHERHOOD';
     txt(hdrName, sx + sbW * 0.5 + 6 * d, sy + hdrH * 0.5 + 2, 10, accent, 'center');
 
-    // Radar Minimap with Fog of War + Allies + Garrisons + Spikes!
+    // Radar Minimap with Fog of War + Allies + 3-Way FFA Faction Colors + Garrisons + Spikes!
     const mapSize = Math.min(sbW - 22 * d, compact ? 94 * d : 122 * d);
     const mx = sx + (sbW - mapSize) * 0.5, my = sy + hdrH + 6 * d;
     UI.mapRect = { x: mx, y: my, w: mapSize, h: mapSize };
@@ -1165,7 +1181,7 @@ function drawUI() {
       }
       for (const sp of G.spikes) {
         const [px, py] = toMap(sp.x, sp.z);
-        ctx.fillStyle = sp.owner < 0 ? '#ffffff' : isAlly(sp.owner, G.myTeam) ? '#56ff88' : '#ff4448';
+        ctx.fillStyle = sp.owner < 0 ? '#ffffff' : isAlly(sp.owner, G.myTeam) ? '#56ff88' : (G.matchMode === '1v1v1' && G.teams[sp.owner] ? factionHex(G.teams[sp.owner].faction) : '#ff4448');
         ctx.beginPath(); ctx.moveTo(px, py - 3 * d); ctx.lineTo(px + 3 * d, py); ctx.lineTo(px, py + 3 * d); ctx.lineTo(px - 3 * d, py); ctx.closePath(); ctx.fill();
       }
       for (const g of G.garrisons) if (!g.dead) {
@@ -1175,12 +1191,14 @@ function drawUI() {
       }
       for (const b of G.buildings) if (!b.dead && isEntityVisibleToPlayer(b)) {
         const [px, py] = toMap(b.x, b.z);
-        ctx.fillStyle = b.team === G.myTeam ? accent : isAlly(b.team, G.myTeam) ? '#48d8ff' : '#ff3844';
+        const foeC = G.matchMode === '1v1v1' && G.teams[b.team] ? factionHex(G.teams[b.team].faction) : '#ff3844';
+        ctx.fillStyle = b.team === G.myTeam ? accent : isAlly(b.team, G.myTeam) ? '#48d8ff' : foeC;
         ctx.fillRect(px - 2.6 * d, py - 2.6 * d, 5.2 * d, 5.2 * d);
       }
       for (const u of G.units) if (!u.dead && isEntityVisibleToPlayer(u)) {
         const [px, py] = toMap(u.x, u.z);
-        ctx.fillStyle = u.team === G.myTeam ? '#62ff9a' : isAlly(u.team, G.myTeam) ? '#48d8ff' : '#ff444c';
+        const foeC = G.matchMode === '1v1v1' && G.teams[u.team] ? factionHex(G.teams[u.team].faction) : '#ff444c';
+        ctx.fillStyle = u.team === G.myTeam ? '#62ff9a' : isAlly(u.team, G.myTeam) ? '#48d8ff' : foeC;
         ctx.fillRect(px - 1.4 * d, py - 1.4 * d, 2.8 * d, 2.8 * d);
       }
       ctx.strokeStyle = 'rgba(72,240,128,0.16)'; ctx.lineWidth = 1 * d;
@@ -1808,12 +1826,14 @@ function drawUI() {
       txt('SKIRMISH COMMAND SETUP', mx + mw * 0.5, my + 24 * d, 13.5, accent, 'center');
       const padX = 14 * d, fullW = mw - padX * 2;
 
-      // Row 1: Mode (1v1 / 2v2) + Preset (Classic / Epic) + Fog (ON / OFF)
+      // Row 1: Mode (1v1 / 1v1v1 FFA / 2v2) + Preset (Classic / Epic) + Fog (ON / OFF)
       let ry = my + 46 * d;
       txt('MODE · PRESET · FOG OF WAR', mx + padX, ry, 8.8, '#9ab2a4', 'left');
       ry += 11 * d;
+      const modeLbl = G.matchMode === '1v1v1' ? '1v1v1 FFA' : G.matchMode === '2v2' ? '2v2 ALLY' : '1v1 DUEL';
+      const modeCol = G.matchMode === '1v1v1' ? '#ffa848' : '#58d8ff';
       const mBtns = [
-        { l: G.matchMode === '2v2' ? '2v2 ALLY' : '1v1 DUEL', on: G.matchMode === '2v2', col: '#58d8ff', fn: () => { G.matchMode = G.matchMode === '2v2' ? '1v1' : '2v2'; } },
+        { l: modeLbl, on: G.matchMode !== '1v1', col: modeCol, fn: () => { G.matchMode = G.matchMode === '1v1' ? '1v1v1' : G.matchMode === '1v1v1' ? '2v2' : '1v1'; } },
         { l: G.preset === 'epic' ? 'EPIC TECH' : 'CLASSIC', on: G.preset === 'epic', col: '#56ff88', fn: () => { G.preset = G.preset === 'epic' ? 'classic' : 'epic'; } },
         { l: G.fogEnabled ? 'FOG: ON' : 'FOG: OFF', on: G.fogEnabled, col: '#f0c448', fn: () => { G.fogEnabled = !G.fogEnabled; } },
       ];
@@ -1838,16 +1858,18 @@ function drawUI() {
         addBtn(bx, ry, rw3, 30 * d, () => { G.playerFaction = f; sfx('click', CAM.x, CAM.z, 0.5); });
       }
 
-      // Row 3: 3 Handcrafted Maps
+      // Row 3: 5 Handcrafted Classic C&C 3 Maps
       ry += 44 * d;
       txt(isAr() ? 'خريطة المعركة' : 'TIBERIUM SECTOR & MAP', mx + padX, ry, 8.8, '#9ab2a4', 'left');
       ry += 11 * d;
-      const maps = ['Dustbowl', 'Small Town', 'Rampage'];
-      for (let i = 0; i < 3; i++) {
-        const on = G.zoneIdx === i, bx = mx + padX + i * (rw3 + 6 * d);
-        box(bx, ry, rw3, 28 * d, on ? 'rgba(56,220,110,0.24)' : panelBg, on ? '#56f088' : '#46544c');
-        txt(maps[i], bx + rw3 * 0.5, ry + 14 * d, 9.2, on ? '#fff' : '#a8bab0', 'center');
-        addBtn(bx, ry, rw3, 28 * d, () => { G.zoneIdx = i; sfx('click', CAM.x, CAM.z, 0.5); });
+      const maps = ['Dustbowl', 'Town', 'Rampage', 'Pipeline', 'Badlands'];
+      const mapCols = ['#e8c458', '#58b8ff', '#48ff7c', '#f09c48', '#e86e48'];
+      const rw5m = (fullW - 16 * d) / 5;
+      for (let i = 0; i < 5; i++) {
+        const on = G.zoneIdx === i, bx = mx + padX + i * (rw5m + 4 * d);
+        box(bx, ry, rw5m, 28 * d, on ? 'rgba(56,220,110,0.24)' : panelBg, on ? mapCols[i] : '#46544c');
+        txt(maps[i], bx + rw5m * 0.5, ry + 14 * d, 8.2, on ? '#fff' : '#a8bab0', 'center');
+        addBtn(bx, ry, rw5m, 28 * d, () => { G.zoneIdx = i; sfx('click', CAM.x, CAM.z, 0.5); });
       }
 
       // Row 4: AI Difficulty
