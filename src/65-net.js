@@ -1,0 +1,315 @@
+// =========================================================================
+// Zero-Server WebRTC P2P Multiplayer (1v1 VS Brother & 2v2 Co-op!)
+// Host-Authoritative Command Stream + Compact Snapshot Sync
+// =========================================================================
+const NET = (() => {
+  const api = {
+    active: false, isHost: false, isGuest: false, coop: false, guestTeam: 1,
+    status: 'OFFLINE', pc: null, dc: null, _syncT: 0,
+    openModal, closeModal, sendCmd, tickHost, disconnect,
+  };
+
+  let modal = null;
+
+  function encodeSignal(obj) {
+    return btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
+  }
+  function decodeSignal(str) {
+    return JSON.parse(decodeURIComponent(escape(atob(str.trim()))));
+  }
+
+  function makePC() {
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (api.active) {
+          evaAlert('P2P Link Lost · Switching to local control', '#ff5448', 'alert');
+          disconnect();
+        }
+      }
+    };
+    return pc;
+  }
+
+  function waitIce(pc) {
+    return new Promise(resolve => {
+      if (pc.iceGatheringState === 'complete') return resolve();
+      const done = () => { if (pc.iceGatheringState === 'complete') { pc.removeEventListener('icegatheringstatechange', done); resolve(); } };
+      pc.addEventListener('icegatheringstatechange', done);
+      setTimeout(resolve, 2600);
+    });
+  }
+
+  function wireChannel(dc) {
+    api.dc = dc;
+    dc.onopen = () => {
+      api.active = true;
+      api.status = api.isHost ? 'HOST LINKED' : 'GUEST LINKED';
+      closeModal();
+      if (api.isHost) {
+        G.myTeam = 0;
+        api.guestTeam = api.coop ? 2 : 1;
+        const cfg = {
+          k: 'init', zoneIdx: G.zoneIdx, seed: G.seed, preset: G.preset === 'epic' ? 'epic' : 'classic',
+          matchMode: api.coop ? '2v2' : '1v1', coop: api.coop,
+          hostFaction: G.playerFaction, guestFaction: G.enemyFaction, diff: G.diff, aiStyle: G.aiStyle,
+        };
+        G.matchMode = cfg.matchMode;
+        setupSkirmish(cfg.zoneIdx, cfg.hostFaction, cfg.diff, cfg.preset, 'play', {
+          matchMode: cfg.matchMode, seed: cfg.seed, enemyFaction: cfg.guestFaction, myTeam: 0,
+        });
+        dc.send(JSON.stringify(cfg));
+        evaAlert('BROTHER CONNECTED · ' + (api.coop ? '2v2 CO-OP LIVE!' : '1v1 MATCH LIVE!'), '#56ff88', 'eva', 'Battle control online.');
+      }
+    };
+    dc.onmessage = ev => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (api.isHost && msg.k === 'cmd') applyGuestCmd(msg);
+        else if (api.isGuest && msg.k === 'init') applyHostInit(msg);
+        else if (api.isGuest && msg.k === 'snap') applyHostSnapshot(msg);
+      } catch (e) {}
+    };
+  }
+
+  function sendCmd(cmd) {
+    if (!api.isGuest || !api.dc || api.dc.readyState !== 'open') return false;
+    api.dc.send(JSON.stringify(Object.assign({ k: 'cmd' }, cmd)));
+    return true;
+  }
+
+  function applyHostInit(cfg) {
+    api.coop = !!cfg.coop;
+    api.guestTeam = api.coop ? 2 : 1;
+    G.myTeam = api.guestTeam;
+    G.matchMode = cfg.matchMode;
+    G.playerFaction = cfg.guestFaction;
+    setupSkirmish(cfg.zoneIdx, cfg.hostFaction, cfg.diff, cfg.preset, 'play', {
+      matchMode: cfg.matchMode, seed: cfg.seed, enemyFaction: cfg.guestFaction, myTeam: api.guestTeam,
+    });
+    evaAlert('CONNECTED TO HOST · ' + (api.coop ? '2v2 CO-OP!' : '1v1 BATTLE!'), '#56ff88', 'eva', 'Battle control online.');
+  }
+
+  // Host executes Guest's tactical commands on api.guestTeam
+  function applyGuestCmd(c) {
+    const tid = api.guestTeam, team = G.teams[tid]; if (!team) return;
+    const pickU = ids => (ids || []).map(id => G.units.find(u => u.id === id && !u.dead && u.team === tid)).filter(Boolean);
+    if (c.a === 'move') issueMove(pickU(c.ids), c.x, c.z, !!c.atk, !!c.rev);
+    else if (c.a === 'attack') { const t = findEntityById(c.tid); if (t) issueAttack(pickU(c.ids), t); }
+    else if (c.a === 'harvest') { const n = G.M.tib[c.ni]; if (n) issueHarvest(pickU(c.ids), n); }
+    else if (c.a === 'stop') { for (const u of pickU(c.ids)) { u.path.length = 0; u.order = 'idle'; u.targetId = null; } }
+    else if (c.a === 'jump') jumpUnits(pickU(c.ids), c.x, c.z);
+    else if (c.a === 'deploy') { const u = pickU([c.id])[0]; if (u) deployUnit(u); }
+    else if (c.a === 'garrison') { const g = G.garrisons.find(x => x.id === c.gid); if (g) garrisonUnits(pickU(c.ids), g); }
+    else if (c.a === 'evac') { const g = G.garrisons.find(x => x.id === c.gid && x.owner === tid); if (g) evacuateGarrison(g); }
+    else if (c.a === 'qBldg') queueBuilding(team, c.type);
+    else if (c.a === 'cBldg') cancelBuilding(team, c.slot);
+    else if (c.a === 'place') placeReadyBuilding(team, c.type, c.x, c.z);
+    else if (c.a === 'qUnit') queueUnit(team, c.type);
+    else if (c.a === 'cUnit') cancelUnit(team, c.type);
+    else if (c.a === 'qUpg') queueUpgrade(team, c.id);
+    else if (c.a === 'cUpg') cancelUpgrade(team);
+    else if (c.a === 'power') useSupportPower(team, c.id, c.x, c.z);
+    else if (c.a === 'super') fireSuperweapon(team, c.x, c.z);
+    else if (c.a === 'sell') { const b = G.buildings.find(x => x.id === c.id && x.team === tid); if (b) sellBuilding(b); }
+    else if (c.a === 'repair') { const b = G.buildings.find(x => x.id === c.id && x.team === tid); if (b) b.repair = !b.repair; }
+    else if (c.a === 'primary') { const b = G.buildings.find(x => x.id === c.id && x.team === tid); if (b) setPrimaryBuilding(team, b); }
+    else if (c.a === 'pack') { const b = G.buildings.find(x => x.id === c.id && x.team === tid); if (b) packConstructionYard(b); }
+    else if (c.a === 'rally') { const b = G.buildings.find(x => x.id === c.id && x.team === tid); if (b) { b.rallyX = c.x; b.rallyZ = c.z; } }
+  }
+
+  // Host broadcasts lightweight 10Hz world snapshot to Guest
+  function tickHost(dt) {
+    if (!api.isHost || !api.active || !api.dc || api.dc.readyState !== 'open') return;
+    api._syncT -= dt;
+    if (api._syncT > 0) return;
+    api._syncT = 0.1;
+    const snap = {
+      k: 'snap', t: +G.t.toFixed(2), ph: G.phase, w: G.winner,
+      tm: G.teams.map(t => ({
+        cr: Math.round(t.credits), pg: t.powGen, pu: t.powUse, lp: t.lowPow ? 1 : 0, r: t.hasRadar ? 1 : 0,
+        sc: +t.superCharge.toFixed(1), sr: t.superReady ? 1 : 0,
+        qb: t.qBldg ? [t.qBldg.type, +t.qBldg.prog.toFixed(2), t.qBldg.ready ? 1 : 0] : null,
+        qd: t.qDef ? [t.qDef.type, +t.qDef.prog.toFixed(2), t.qDef.ready ? 1 : 0] : null,
+        qu: t.qUpg ? [t.qUpg.id, +t.qUpg.prog.toFixed(2)] : null,
+        qi: t.qInf.map(q => [q.type, +q.prog.toFixed(2)]),
+        qv: t.qVeh.map(q => [q.type, +q.prog.toFixed(2)]),
+        up: t.upgrades, pc: t.powCd, pri: t.primaryBldg,
+      })),
+      b: G.buildings.filter(b => !b.dead).map(b => [b.id, b.team, b.type, +b.x.toFixed(1), +b.z.toFixed(1), Math.round(b.hp), +b.unfold.toFixed(2), +b.rallyX.toFixed(1), +b.rallyZ.toFixed(1)]),
+      u: G.units.filter(u => !u.dead).map(u => [u.id, u.team, u.type, +u.x.toFixed(1), +u.y.toFixed(1), +u.z.toFixed(1), +u.yaw.toFixed(2), +u.turYaw.toFixed(2), Math.round(u.hp), u.vet, u.cloaked ? 1 : 0, u.phaseT > 0 ? 1 : 0]),
+      sp: G.spikes.map(s => [s.owner, +s.cap.toFixed(2), s.capTeam]),
+      ga: G.garrisons.map(g => [g.dead ? 1 : 0, g.owner, Math.round(g.hp), g.squads.length]),
+    };
+    try { api.dc.send(JSON.stringify(snap)); } catch (e) {}
+  }
+
+  function applyHostSnapshot(s) {
+    G.t = s.t;
+    if (s.ph === 'over' && G.phase !== 'over') { G.phase = 'over'; G.winner = isAlly(G.myTeam, s.w === 0 ? 0 : 1) ? 0 : 1; }
+    // Sync team economy & queues
+    for (let i = 0; i < s.tm.length && i < G.teams.length; i++) {
+      const src = s.tm[i], dst = G.teams[i];
+      dst.credits = src.cr; dst.powGen = src.pg; dst.powUse = src.pu; dst.lowPow = !!src.lp; dst.hasRadar = !!src.r;
+      dst.superCharge = src.sc; dst.superReady = !!src.sr;
+      dst.qBldg = src.qb ? { type: src.qb[0], prog: src.qb[1], ready: !!src.qb[2] } : null;
+      dst.qDef = src.qd ? { type: src.qd[0], prog: src.qd[1], ready: !!src.qd[2] } : null;
+      dst.qUpg = src.qu ? { id: src.qu[0], prog: src.qu[1] } : null;
+      dst.qInf = src.qi.map(q => ({ type: q[0], prog: q[1] }));
+      dst.qVeh = src.qv.map(q => ({ type: q[0], prog: q[1] }));
+      dst.upgrades = src.up || {}; dst.powCd = src.pc || {}; dst.primaryBldg = src.pri || dst.primaryBldg;
+    }
+    // Sync buildings by ID
+    const bIds = new Set(s.b.map(x => x[0]));
+    for (const b of G.buildings) if (!b.dead && !bIds.has(b.id)) destroyBuilding(b, false);
+    for (const row of s.b) {
+      let b = G.buildings.find(x => x.id === row[0] && !x.dead);
+      if (!b) {
+        b = createBuilding(row[1], row[2], row[3], row[4], true);
+        b.id = row[0];
+      }
+      b.team = row[1]; b.hp = row[5]; b.unfold = row[6]; b.rallyX = row[7]; b.rallyZ = row[8];
+    }
+    // Sync units by ID
+    const uIds = new Set(s.u.map(x => x[0]));
+    for (let i = G.units.length - 1; i >= 0; i--) {
+      if (!uIds.has(G.units[i].id)) { G.units[i].dead = true; swapRemove(G.units, i); }
+    }
+    for (const row of s.u) {
+      let u = G.units.find(x => x.id === row[0]);
+      if (!u) {
+        u = spawnUnit(row[1], row[2], row[3], row[5]);
+        if (u) u.id = row[0];
+      }
+      if (u) {
+        u.x = lerp(u.x, row[3], 0.55); u.y = row[4]; u.z = lerp(u.z, row[5], 0.55);
+        u.yaw = row[6]; u.turYaw = row[7]; u.hp = row[8]; u.vet = row[9];
+        u.cloaked = !!row[10]; u.phaseT = row[11] ? 1 : 0;
+      }
+    }
+    for (let i = 0; i < s.sp.length && i < G.spikes.length; i++) {
+      G.spikes[i].owner = s.sp[i][0]; G.spikes[i].cap = s.sp[i][1]; G.spikes[i].capTeam = s.sp[i][2];
+    }
+    for (let i = 0; i < s.ga.length && i < G.garrisons.length; i++) {
+      const g = G.garrisons[i];
+      g.owner = s.ga[i][1]; g.hp = s.ga[i][2];
+      while (g.squads.length < s.ga[i][3]) g.squads.push({ type: 'gdi_rifle', team: g.owner, hp: 100, vet: 0, kills: 0 });
+      g.squads.length = s.ga[i][3];
+    }
+  }
+
+  function disconnect() {
+    api.active = false; api.isHost = false; api.isGuest = false; api.status = 'OFFLINE';
+    if (api.dc) { try { api.dc.close(); } catch (e) {} api.dc = null; }
+    if (api.pc) { try { api.pc.close(); } catch (e) {} api.pc = null; }
+    G.myTeam = 0;
+  }
+
+  function openModal() {
+    closeModal();
+    const el = modal = document.createElement('div');
+    el.id = 'mpModal';
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.82);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#e6f4ec;user-select:text;-webkit-user-select:text;';
+    el.innerHTML = `
+      <div style="width:min(440px,96vw);background:#09110e;border:2px solid #56f088;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.75);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div style="font-size:15px;color:#56f088;letter-spacing:.08em;">PLAY WITH BROTHER · DIRECT P2P</div>
+          <button id="mpClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
+        </div>
+        <div style="font-size:11px;color:#9eb8aa;margin-bottom:12px;">Zero server required (WebRTC). Host creates a code, Brother pastes it &amp; sends back a reply code!</div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <button id="mpMode1v1" style="flex:1;padding:8px;background:rgba(86,240,136,0.22);color:#fff;border:1.5px solid #56f088;cursor:pointer;font:inherit;">1v1 VS BROTHER</button>
+          <button id="mpModeCoop" style="flex:1;padding:8px;background:#101916;color:#9ab2a4;border:1px solid #3c4e44;cursor:pointer;font:inherit;">2v2 CO-OP VS AI</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <button id="mpHostBtn" style="flex:1;padding:10px;background:#1f683a;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">1. HOST MATCH</button>
+          <button id="mpJoinBtn" style="flex:1;padding:10px;background:#1e3650;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">2. JOIN MATCH</button>
+        </div>
+        <div id="mpBody" style="font-size:11px;color:#c2d8cc;">Choose <b>HOST</b> or <b>JOIN</b> above.</div>
+      </div>`;
+    document.body.appendChild(el);
+
+    const b1 = el.querySelector('#mpMode1v1'), b2 = el.querySelector('#mpModeCoop'), body = el.querySelector('#mpBody');
+    const syncModeBtns = () => {
+      b1.style.borderColor = !api.coop ? '#56f088' : '#3c4e44';
+      b1.style.background = !api.coop ? 'rgba(86,240,136,0.22)' : '#101916';
+      b1.style.color = !api.coop ? '#fff' : '#9ab2a4';
+      b2.style.borderColor = api.coop ? '#56f088' : '#3c4e44';
+      b2.style.background = api.coop ? 'rgba(86,240,136,0.22)' : '#101916';
+      b2.style.color = api.coop ? '#fff' : '#9ab2a4';
+    };
+    b1.onclick = () => { api.coop = false; syncModeBtns(); };
+    b2.onclick = () => { api.coop = true; syncModeBtns(); };
+    el.querySelector('#mpClose').onclick = closeModal;
+
+    el.querySelector('#mpHostBtn').onclick = async () => {
+      disconnect();
+      api.isHost = true;
+      body.innerHTML = 'Generating Host Code (ICE)...';
+      const pc = api.pc = makePC();
+      const dc = pc.createDataChannel('tw');
+      wireChannel(dc);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitIce(pc);
+      const code = encodeSignal(pc.localDescription);
+      body.innerHTML = `
+        <div style="margin-bottom:6px;color:#56ff88;">Step A: Send this HOST CODE to your brother:</div>
+        <textarea id="mpOut" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
+        <button id="mpCopy" style="margin:6px 0 10px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">COPY HOST CODE</button>
+        <div style="margin-bottom:6px;color:#74e0ff;">Step B: Paste his REPLY CODE here &amp; connect:</div>
+        <textarea id="mpIn" placeholder="Paste reply code here..." style="width:100%;height:56px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
+        <button id="mpLink" style="margin-top:6px;width:100%;padding:9px;background:#267844;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">CONNECT &amp; LAUNCH MATCH</button>`;
+      body.querySelector('#mpCopy').onclick = () => {
+        const ta = body.querySelector('#mpOut'); ta.select();
+        try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand('copy'); }
+        body.querySelector('#mpCopy').textContent = 'COPIED!';
+      };
+      body.querySelector('#mpLink').onclick = async () => {
+        try {
+          const ans = decodeSignal(body.querySelector('#mpIn').value);
+          await pc.setRemoteDescription(ans);
+          body.querySelector('#mpLink').textContent = 'CONNECTING...';
+        } catch (e) { alert('Invalid reply code — make sure you pasted the full text.'); }
+      };
+    };
+
+    el.querySelector('#mpJoinBtn').onclick = () => {
+      disconnect();
+      api.isGuest = true;
+      body.innerHTML = `
+        <div style="margin-bottom:6px;color:#74e0ff;">Step A: Paste your brother's HOST CODE here:</div>
+        <textarea id="mpIn" placeholder="Paste host code here..." style="width:100%;height:62px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
+        <button id="mpGen" style="margin:6px 0 10px;width:100%;padding:9px;background:#1e4d6c;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">GENERATE REPLY CODE</button>
+        <div id="mpAnsWrap"></div>`;
+      body.querySelector('#mpGen').onclick = async () => {
+        try {
+          const offer = decodeSignal(body.querySelector('#mpIn').value);
+          const pc = api.pc = makePC();
+          pc.ondatachannel = ev => wireChannel(ev.channel);
+          await pc.setRemoteDescription(offer);
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          await waitIce(pc);
+          const code = encodeSignal(pc.localDescription);
+          const wrap = body.querySelector('#mpAnsWrap');
+          wrap.innerHTML = `
+            <div style="margin-bottom:6px;color:#56ff88;">Step B: Send this REPLY CODE back to your brother (game starts automatically when he connects!):</div>
+            <textarea id="mpOut" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
+            <button id="mpCopy" style="margin-top:6px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">COPY REPLY CODE</button>`;
+          wrap.querySelector('#mpCopy').onclick = () => {
+            const ta = wrap.querySelector('#mpOut'); ta.select();
+            try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand('copy'); }
+            wrap.querySelector('#mpCopy').textContent = 'COPIED! Waiting for Host...';
+          };
+        } catch (e) { alert('Invalid host code — make sure you pasted the full text.'); }
+      };
+    };
+  }
+
+  function closeModal() {
+    if (modal) { modal.remove(); modal = null; }
+  }
+
+  return api;
+})();

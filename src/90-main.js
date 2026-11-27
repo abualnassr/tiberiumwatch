@@ -60,16 +60,23 @@ function step(dt) {
   beginParts();
   updateFX(dt, G.t);
   if (G.phase === 'play' || G.phase === 'title') {
-    updateTiberium(dt);
-    updateProduction(G.teams[0], dt);
-    updateProduction(G.teams[1], dt);
-    updateBuildings(dt);
-    updateUnits(dt);
-    updateProjectiles(dt);
-    updateStrikes(dt);
-    updateSpikes(dt);
-    if (G.phase === 'title') updateEnemyAI(dt, 0);
-    updateEnemyAI(dt, 1);
+    if (!NET.isGuest) {
+      updateTiberium(dt);
+      for (const tm of G.teams) updateProduction(tm, dt);
+      updateBuildings(dt);
+      updateGarrisons(dt);
+      updateUnits(dt);
+      updateProjectiles(dt);
+      updateStrikes(dt);
+      updateSpikes(dt);
+      for (const tm of G.teams) {
+        if (G.phase === 'title' || !tm.isPlayer) updateEnemyAI(dt, tm.id);
+      }
+      NET.tickHost(dt);
+    } else {
+      for (const tm of G.teams) tm.creditsShown = damp(tm.creditsShown, tm.credits, 9, dt);
+    }
+    updateFog(dt);
   }
   updatePhase(dt);
   drawDynamicModels();
@@ -109,14 +116,16 @@ function boot() {
   initRenderer(); initMaterials(); resizeRenderer(); initLights(); initFX(); initKits(); initUI();
 
   const zIdx = HASH.zone !== undefined ? (ZONES.findIndex(z => z.key === HASH.zone) >= 0 ? ZONES.findIndex(z => z.key === HASH.zone) : (+HASH.zone || 0)) : 0;
-  const fac = HASH.faction === 'nod' ? 'nod' : 'gdi';
+  const fac = HASH.faction === 'nod' ? 'nod' : (HASH.faction === 'scrin' ? 'scrin' : 'gdi');
   if (HASH.seed) G.seed = +HASH.seed;
+  if (HASH.mode === '2v2') G.matchMode = '2v2';
+  if (HASH.fog === '0') G.fogEnabled = false;
+  if (HASH.ai) G.aiStyle = HASH.ai;
   const directPlay = !!(HASH.play || HASH.ff || HASH.preset);
   const startPreset = HASH.preset === 'epic' ? 'epic' : (directPlay ? 'classic' : 'demo');
   setupSkirmish(zIdx, fac, HASH.diff || 'normal', startPreset, directPlay ? 'play' : 'title');
   if (HASH.ff) { const n = Math.round(+HASH.ff * 20); for (let i = 0; i < n; i++) step(1 / 20); R.fade = 1; }
   else if (!directPlay) {
-    // Pre-warm the live title diorama so the clash is already erupting on frame 1!
     for (let i = 0; i < 65; i++) step(1 / 20);
     R.fade = 0.25;
   }
@@ -127,9 +136,10 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); if (!document.hidden) _last = performance.now(); });
 
   window.__tw = {
-    G, R, CAM, UI, ZONES, BDEF, UDEF, step, setupSkirmish, startSectorTransition,
-    createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, fireSuperweapon, issueMove,
-    triggerShockwave, fxLightning, fxPopup, createSpike,
+    G, R, CAM, UI, NET, ZONES, BDEF, UDEF, UPGDEF, POWDEF, step, setupSkirmish, startSectorTransition,
+    createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
+    fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
+    garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
   _last = performance.now();

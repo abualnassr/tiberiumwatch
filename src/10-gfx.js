@@ -348,6 +348,8 @@ const COL = {
   gdiA: C(0xc49c4c), gdiB: C(0x8d6e36), gdiTrim: C(0xeab842), gdiGlow: C(0x66c8ff), gdiWarm: C(0xffb44c),
   // Faction Nod (obsidian matte / dark gunmetal / fierce crimson)
   nodA: C(0x2d2e35), nodB: C(0x1b1c22), nodTrim: C(0xc42228), nodGlow: C(0xff2a38), nodCore: C(0xff6a2a),
+  // Faction Scrin (alien bio-indigo / obsidian violet / electric plasma cyan)
+  scrinA: C(0x523c8e), scrinB: C(0x251a48), scrinTrim: C(0xa290e0), scrinGlow: C(0xa058ff), scrinPlasma: C(0x48f2ff),
   // Tiberium
   tibG: C(0x2ef064), tibGD: C(0x168038), tibB: C(0x28b8ff), tibBD: C(0x105488),
   // Misc

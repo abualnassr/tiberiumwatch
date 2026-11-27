@@ -1,6 +1,6 @@
 const ZONES = [
   {
-    key: 'yellow', name: 'Yellow Zone · Dustbowl',
+    key: 'yellow', name: 'Yellow Zone · Dustbowl', mapName: 'Tournament Dustbowl',
     earth: 0x5c4a36, earthD: 0x382c20, rock: 0x62564a, rockD: 0x3c342e, road: 0x3b3d42,
     strata: [0x8b6f4e, 0x3f362e, 0x6c523c, 0x7c7466, 0x543c2c, 0x484440, 0x9c8260, 0x3c2e24],
     hemi: [0x7e8ba8, 0x2a2018, 1.15], moon: [0xffd8a8, 1.65], fill: [0x488068, 0.36], moonPos: [22, 46, -28],
@@ -11,7 +11,7 @@ const ZONES = [
     dustCol: [0.75, 0.65, 0.48], sporeCol: [0.3, 1.4, 0.5],
   },
   {
-    key: 'blue', name: 'Blue Zone · Dusk Metro',
+    key: 'blue', name: 'Blue Zone · Small Town', mapName: 'Small Town USA',
     earth: 0x424a44, earthD: 0x262e2a, rock: 0x5c6472, rockD: 0x38404c, road: 0x343a44,
     strata: [0x768294, 0x353d4a, 0x545d6c, 0x8a94a2, 0x3e4756, 0x606b7c, 0x9aa4b4, 0x323842],
     hemi: [0x6e94cc, 0x1e2530, 1.18], moon: [0xc0d8ff, 1.62], fill: [0x4a76a8, 0.36], moonPos: [16, 48, -32],
@@ -22,7 +22,7 @@ const ZONES = [
     dustCol: [0.65, 0.78, 0.96], sporeCol: [0.25, 1.2, 0.95],
   },
   {
-    key: 'red', name: 'Red Zone · Ion Crater',
+    key: 'red', name: 'Red Zone · Rampage', mapName: 'Redzone Rampage',
     earth: 0x322f30, earthD: 0x1c1a1c, rock: 0x424046, rockD: 0x242228, road: 0x2a2a30,
     strata: [0x3d3c44, 0x1e2620, 0x4e3c34, 0x28422c, 0x52342a, 0x222228, 0x34643a, 0x1d1b20],
     hemi: [0x588a78, 0x22201c, 1.32], moon: [0xb8e6ce, 1.75], fill: [0x2ec864, 0.52], moonPos: [20, 42, -30],
