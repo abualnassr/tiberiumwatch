@@ -132,6 +132,7 @@ function boot() {
   const startPreset = HASH.preset === 'epic' ? 'epic' : (directPlay ? 'classic' : 'demo');
   setupSkirmish(zIdx, fac, HASH.diff || 'normal', startPreset, directPlay ? 'play' : 'title');
   initPortraits();
+  if (typeof initGLBDropZone === 'function') initGLBDropZone();
   if (HASH.ff) { const n = Math.round(+HASH.ff * 20); for (let i = 0; i < n; i++) step(1 / 20); R.fade = 1; }
   else if (!directPlay) {
     for (let i = 0; i < 65; i++) step(1 / 20);
@@ -148,7 +149,7 @@ function boot() {
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
     garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
-    setVisualMode, registerCustomModel, initPortraits,
+    setVisualMode, registerCustomModel, applyCustomGLB, initPortraits,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
   _last = performance.now();

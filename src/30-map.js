@@ -181,46 +181,83 @@ function buildMap(seed, zoneIdx, is2v2 = false) {
     }
     addWall(eTop, 1); addWall(eBot, -1); addWall(eLeft, -1); addWall(eRight, 1);
 
-    // Subtle props baked into chunk for rich miniature diorama feel
+    // Rich zone-specific battlefield props baked cleanly into chunk (zero extra draw calls!)
+    const colTree = zIdx === 1 ? C(0x3a6434) : zIdx === 0 ? C(0x64623c) : C(0x2e4a38);
+    const colTrunk = C(0x4a3828);
+    const colCont1 = C(0x7c4832), colCont2 = C(0x3a586c), colCar = C(0x88949c);
     for (let j = 0; j < res; j += 2) for (let i = 0; i < res; i += 2) {
       const wx = x0 + (i + 0.5) * du, wz = z0 + (j + 0.5) * du;
       const lx = wx - cx, lz = wz - cz;
       const hy = heightAt(wx, wz);
       if (zIdx === 0) {
         const dMain = Math.abs(wx + wz) * 0.7071, along = (wx - wz) * 0.7071;
-        if (dMain < 0.45 && Math.abs(along) < 17 && ((Math.floor(along + 30) % 2) === 0)) {
-          S.box(0.8, 0.04, 0.16, lx, hy + 0.03, lz, COL.hazard, { l: L_PLAIN, r: [0, -PI / 4, 0], jit: 0.04 });
+        if (dMain < 0.45 && Math.abs(along) < 18 && ((Math.floor(along + 30) % 2) === 0)) {
+          S.box(0.85, 0.04, 0.16, lx, hy + 0.03, lz, COL.hazard, { l: L_PLAIN, r: [0, -PI / 4, 0], jit: 0.04 });
         }
-        if (Math.abs(wx - wz) < 3.4 && Math.abs(dMain - 2.3) < 0.5 && Math.abs(along) < 4.5) {
-          S.box(0.95, 0.55, 0.28, lx, hy + 0.26, lz, cConc, { l: L_CONC, r: [0, -PI / 4, 0] });
+        // Concrete bridge parapets & Jersey barriers along main highway bridge
+        if (Math.abs(wx - wz) < 3.8 && Math.abs(dMain - 2.3) < 0.5 && Math.abs(along) < 5.0) {
+          S.bevel(1.05, 0.58, 0.30, lx, hy + 0.28, lz, cConc, { l: L_CONC, r: [0, -PI / 4, 0] });
         }
       } else if (zIdx === 1) {
-        if ((Math.abs(wx) < 0.4 && Math.abs(wz) < 20 && (Math.floor(wz + 30) % 3 === 0)) ||
-            (Math.abs(wz) < 0.4 && Math.abs(wx) < 20 && (Math.floor(wx + 30) % 3 === 0))) {
-          S.box(0.6, 0.04, 0.16, lx, hy + 0.03, lz, COL.hazard, { l: L_PLAIN, r: [0, Math.abs(wx) < 0.4 ? HPI : 0, 0], jit: 0.04 });
+        if ((Math.abs(wx) < 0.4 && Math.abs(wz) < 21 && (Math.floor(wz + 30) % 3 === 0)) ||
+            (Math.abs(wz) < 0.4 && Math.abs(wx) < 21 && (Math.floor(wx + 30) % 3 === 0))) {
+          S.box(0.65, 0.04, 0.16, lx, hy + 0.03, lz, COL.hazard, { l: L_PLAIN, r: [0, Math.abs(wx) < 0.4 ? HPI : 0, 0], jit: 0.04 });
+        }
+        // Urban canal bridge guardrails
+        if (Math.abs(wz) < 2.2 && (Math.abs(Math.abs(wx) - 2.4) < 0.45 || Math.abs(Math.abs(wx) - 12.2) < 0.45 || Math.abs(Math.abs(wx) - 15.8) < 0.45)) {
+          S.bevel(0.28, 0.56, 1.15, lx, hy + 0.26, lz, COL.concL, { l: L_CONC });
         }
       }
     }
 
-    // Scattered rocks & industrial ruins on mesas and map rim
-    for (let k = 0; k < 14; k++) {
+    // Scattered geological rocks, war-torn ruins, shipping containers, trees & crystal spires!
+    for (let k = 0; k < 22; k++) {
       const lx = (rng() - 0.5) * (STEP - 1.5), lz = (rng() - 0.5) * (STEP - 1.5);
       const wx = cx + lx, wz = cz + lz;
       let nearB = false;
-      for (const b of activeBases) if (Math.hypot(wx - b.x, wz - b.z) < 11.5) nearB = true;
-      if (nearB || roadFactor(wx, wz) > 0.2 || riverFactor(wx, wz) > 0.2) continue;
+      for (const b of activeBases) if (Math.hypot(wx - b.x, wz - b.z) < 11.2) nearB = true;
+      if (nearB || roadFactor(wx, wz) > 0.18 || riverFactor(wx, wz) > 0.18) continue;
       const hy = heightAt(wx, wz);
+      if (hy < -0.25) continue;
       const mh = mesaHeight(wx, wz);
-      if (mh > 0.8 || Math.max(Math.abs(wx), Math.abs(wz)) > 23.5) {
-        const sc = rng.range(0.35, 1.05);
-        S.rock(sc, lx, hy + sc * 0.2, lz, mixC(cRockD, cRock, rng()), { sq: rng.range(0.55, 0.9) });
-        if (rng.chance(0.28)) {
+      const onRim = Math.max(Math.abs(wx), Math.abs(wz)) > 22.8;
+      if (mh > 0.7 || onRim) {
+        const sc = rng.range(0.38, 1.12);
+        S.rock(sc, lx, hy + sc * 0.2, lz, mixC(cRockD, cRock, rng()), { sq: rng.range(0.55, 0.92) });
+        if (zIdx === 2 && rng.chance(0.45)) {
+          // Redzone Rampage: glowing jagged Tiberium fissures & obsidian spires!
+          S.shard(rng.range(0.18, 0.36), rng.range(1.2, 2.6), lx + rng.range(-0.4, 0.4), hy + 0.95, lz + rng.range(-0.4, 0.4), rng.chance(0.35) ? COL.tibB : COL.tibG, { emis: 0.9, r: [rng.range(-0.25, 0.25), rng() * TAU, rng.range(-0.25, 0.25)] });
+        } else if (zIdx === 1 && rng.chance(0.55)) {
+          // Small Town USA: lush leafy trees & park clusters!
+          const th = rng.range(0.65, 1.15);
+          S.cyl(0.11, th, lx, hy + th * 0.5, lz, colTrunk, { n: 6, l: L_DIRT });
+          S.ico(rng.range(0.45, 0.78), lx, hy + th + 0.28, lz, colTree, { d: 1, sc: [1.0, 0.85, 1.0], sway: 0.35, l: L_PLAIN });
+        } else if (rng.chance(0.38)) {
+          // Yellow Zone / Rim: weathered shipping containers, ruined concrete walls & steel rebar!
           const ang = rng() * PI;
-          S.box(rng.range(1.1, 2.2), rng.range(0.8, 1.8), 0.34, lx, hy + 0.65, lz, cConcD, { l: L_CONC, r: [0, ang, 0] });
-          if (rng.chance(0.5)) S.box(0.12, 1.3, 0.12, lx + 0.4, hy + 1.3, lz, COL.rust, { l: L_STEEL, r: [0.2, ang, 0.15] });
+          if (rng.chance(0.48)) {
+            S.bevel(rng.range(1.3, 2.0), rng.range(0.68, 0.88), 0.78, lx, hy + 0.40, lz, rng.chance(0.5) ? colCont1 : colCont2, { l: L_STEEL, r: [0, ang, 0] });
+          } else {
+            S.bevel(rng.range(1.2, 2.2), rng.range(0.85, 1.85), 0.36, lx, hy + 0.65, lz, cConcD, { l: L_CONC, r: [0, ang, 0] });
+            if (rng.chance(0.6)) S.cyl(0.06, 1.35, lx + 0.35, hy + 1.32, lz, COL.rust, { n: 5, l: L_STEEL, r: [0.22, ang, 0.16] });
+          }
         }
-      } else if (rng.chance(0.3)) {
-        S.rock(rng.range(0.14, 0.28), lx, hy + 0.05, lz, cRockD, { sq: 0.5 });
+      } else if (zIdx === 1 && rng.chance(0.36)) {
+        // Small Town USA roadside trees & occasional abandoned civilian car!
+        if (rng.chance(0.24)) {
+          const ang = rng.chance(0.5) ? 0 : HPI;
+          S.bevel(0.52, 0.24, 1.05, lx, hy + 0.16, lz, colCar, { l: L_STEEL, r: [0, ang, 0] });
+          S.bevel(0.44, 0.18, 0.52, lx, hy + 0.34, lz, COL.concL, { l: L_STEEL, r: [0, ang, 0] });
+        } else {
+          const th = rng.range(0.55, 0.92);
+          S.cyl(0.09, th, lx, hy + th * 0.5, lz, colTrunk, { n: 6, l: L_DIRT });
+          S.ico(rng.range(0.38, 0.62), lx, hy + th + 0.22, lz, colTree, { d: 1, sc: [1.0, 0.82, 1.0], sway: 0.3, l: L_PLAIN });
+        }
+      } else if (rng.chance(0.35)) {
+        S.rock(rng.range(0.14, 0.32), lx, hy + 0.06, lz, cRockD, { sq: 0.52 });
+        if (zIdx === 0 && rng.chance(0.35)) {
+          S.ico(rng.range(0.16, 0.28), lx + 0.22, hy + 0.12, lz + 0.15, colTree, { d: 0, sc: [1.1, 0.6, 1.1], sway: 0.25, l: L_PLAIN });
+        }
       }
     }
 

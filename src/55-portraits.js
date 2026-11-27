@@ -11,7 +11,7 @@ function registerCustomModel(key, obj) {
 
 function initPortraits() {
   if (!R.renderer) return;
-  const PW = 96, PH = 72;
+  const PW = 128, PH = 96;
   const rt = new THREE.WebGLRenderTarget(PW, PH, {
     type: THREE.UnsignedByteType, format: THREE.RGBAFormat,
     minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true,
@@ -129,4 +129,8 @@ function initPortraits() {
   }
 
   rt.dispose();
+}
+
+function refreshPortrait(key) {
+  initPortraits();
 }

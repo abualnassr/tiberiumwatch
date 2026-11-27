@@ -733,7 +733,26 @@ function drawUI() {
 
   const box = (x, y, w, h, fill = panelBg, stroke = accent, lw = 1.2 * d) => {
     ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
+    if (h >= 16 * d) {
+      const gr = ctx.createLinearGradient(0, y, 0, y + h);
+      gr.addColorStop(0, 'rgba(255,255,255,0.07)');
+      gr.addColorStop(0.45, 'rgba(255,255,255,0.01)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.16)');
+      ctx.fillStyle = gr; ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      // Crisp C&C 3 glowing metallic top-bevel highlight & tactical corner ticks
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x + 1, y + 1, w - 2, 1 * d);
+      if (w >= 95 * d && h >= 28 * d) {
+        const ck = 6 * d, ct = 1.8 * d;
+        ctx.fillStyle = stroke;
+        ctx.fillRect(x, y, ck, ct); ctx.fillRect(x, y, ct, ck);
+        ctx.fillRect(x + w - ck, y, ck, ct); ctx.fillRect(x + w - ct, y, ct, ck);
+        ctx.fillRect(x, y + h - ct, ck, ct); ctx.fillRect(x, y + h - ck, ct, ck);
+        ctx.fillRect(x + w - ck, y + h - ct, ck, ct); ctx.fillRect(x + w - ct, y + h - ck, ct, ck);
+      }
+    }
   };
   const txt = (str, x, y, sz, col = '#e8f0ec', align = 'left', bold = true) => {
     ctx.font = (bold ? '700 ' : '500 ') + Math.round(sz * d) + 'px ui-monospace,Menlo,Consolas,monospace';
@@ -1288,7 +1307,7 @@ function drawUI() {
           ctx.fillRect(cx + 1, cy + cellH * (1 - prog), cellW - 2, 1.5 * d);
         }
         if (ready) { ctx.fillStyle = 'rgba(56,240,116,0.24)'; ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2); }
-        const shortName = it.name.replace('Tiberium ', '').replace('Control', 'Ctrl').replace('Turret', '').replace('Squad', '').trim();
+        const shortName = it.name.replace('Tiberium ', '').replace('Operations', 'Ops').replace('Control', 'Ctrl').replace('Turret', '').replace('Squad', '').trim();
         txt(shortName.slice(0, 14), cx + cellW * 0.5, cy + cellH - 18.5 * d, 8.2, it.avail ? '#f6fff8' : '#687870', 'center');
         txt(ready ? 'PLACE' : ('$' + it.cost), cx + cellW * 0.5, cy + cellH - 8 * d, 8.4, ready ? '#56ff88' : (it.avail ? '#96f0b0' : '#4e5e56'), 'center');
         if (count > 0) {

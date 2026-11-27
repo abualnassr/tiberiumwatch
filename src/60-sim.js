@@ -1233,7 +1233,17 @@ function updateBuildings(dt) {
       if (b.unfold >= 1) recalcPower(team);
       continue;
     }
-    if (b.dish && !b.lowPow) b.dish.rotation.y += dt * 1.1;
+    if (b.dish && !b.lowPow) {
+      if (b.type === 'cyard' && b.faction === 'gdi') b.dish.rotation.y = Math.sin(G.t * 0.55 + b.id) * 0.72;
+      else b.dish.rotation.y += dt * (b.type === 'factory' ? 1.45 : 1.15);
+    }
+    // GDI Power Plant rising cooling-tower steam wisps!
+    if (b.type === 'power' && b.faction === 'gdi' && !b.lowPow && rnd() < dt * 2.8) {
+      const sy = Math.sin(b.group.rotation.y), cy = Math.cos(b.group.rotation.y);
+      const side = rnd() < 0.5 ? -0.64 : 0.64;
+      const sx = b.x + cy * side, sz = b.z - sy * side;
+      fxSmoke(sx + rr(-0.15, 0.15), b.y + 2.35, sz + rr(-0.15, 0.15), rr(-0.18, 0.18), rr(0.85, 1.45), rr(-0.18, 0.18), rr(1.1, 1.8), 0.34, 1.15, 0.85, 0.90, 0.96, 0.24);
+    }
     if (b.repair) {
       if (b.hp >= b.maxHp) b.repair = false;
       else if (team.credits > 1) {
@@ -1532,6 +1542,13 @@ function updateUnits(dt) {
       const col = u.faction === 'gdi' ? [0.5, 1.8, 2.8] : u.faction === 'scrin' ? [1.3, 0.7, 2.9] : [2.6, 0.4, 0.4];
       fxPart(u.x - Math.sin(u.yaw) * 0.45 + rr(-0.25, 0.25), u.y - 0.15, u.z - Math.cos(u.yaw) * 0.45 + rr(-0.25, 0.25),
         rr(-0.3, 0.3), -1.8, rr(-0.3, 0.3), 0.24, 0.15, col[0], col[1], col[2], { grav: 0 });
+    }
+    // Critically damaged vehicles emit battle smoke & sparks!
+    if (u.def.armor !== 'inf' && u.hp < u.maxHp * 0.45 && rnd() < dt * 5.2) {
+      fxSmoke(u.x + rr(-0.28, 0.28), u.y + 0.55, u.z + rr(-0.28, 0.28), rr(-0.25, 0.25), rr(0.9, 1.8), rr(-0.25, 0.25), 0.95, 0.26, 0.92, 0.12, 0.12, 0.13, 0.52);
+      if (u.hp < u.maxHp * 0.25 && rnd() < 0.55) {
+        fxPart(u.x + rr(-0.22, 0.22), u.y + 0.62, u.z + rr(-0.22, 0.22), rr(-0.6, 0.6), rr(1.2, 2.4), rr(-0.6, 0.6), 0.32, 0.14, 2.8, 1.2, 0.25, { grav: -2.0 });
+      }
     }
 
     // Local separation steering + heavy walker/tank infantry crushing!

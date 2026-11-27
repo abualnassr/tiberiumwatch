@@ -1,5 +1,5 @@
 const L_DIRT = 0, L_ROCK = 1, L_CONC = 2, L_ASPHALT = 3, L_STEEL = 4, L_HAZARD = 5, L_CRYSTAL = 6, L_PLAIN = 7;
-const TEX_LAYERS = 8, TEX_N = 128;
+const TEX_LAYERS = 8, TEX_N = 256;
 
 function pnoise2(x, y, perX, perY, s = 0) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
@@ -21,66 +21,78 @@ function makeDetailTextures() {
   const S = N / 64;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = x / S, v = y / S;
-    // 0: Detailed desert wasteland earth, wind-swept dunes & fine pebbles
+    // 0: Detailed wasteland earth, wind-rippled dunes, dried soil cracks & fine grit
     {
-      const n = pfbm(u / 8, v / 8, 8, 1, 4), sp = h2(x, y, 3), n2 = pfbm(u / 16, v / 16, 4, 5, 2);
-      const dune = Math.sin((u * 0.22 + v * 0.14 + n2 * 4.5) * 1.5) * 0.08;
-      let m = 0.80 + 0.34 * n + (n2 - 0.5) * 0.24 + dune, h = 0.36 + 0.42 * n + dune;
-      if (sp > 0.985) { m += 0.16; h += 0.34; } else if (sp < 0.025) { m -= 0.14; h -= 0.16; }
+      const n = pfbm(u / 8, v / 8, 8, 1, 4), n2 = pfbm(u / 16, v / 16, 4, 5, 3), n3 = pfbm(u / 4, v / 4, 16, 9, 2);
+      const sp = h2(x, y, 3);
+      const dune = Math.sin((u * 0.24 + v * 0.14 + n2 * 5.0) * 1.6) * 0.085;
+      const crack = Math.abs(n2 - 0.50) < 0.014 ? 0.16 : 0;
+      let m = 0.78 + 0.32 * n + (n2 - 0.5) * 0.24 + (n3 - 0.5) * 0.10 + dune - crack;
+      let h = 0.36 + 0.40 * n + (n3 - 0.5) * 0.14 + dune - crack * 1.4;
+      if (sp > 0.986) { m += 0.18; h += 0.36; } else if (sp < 0.020) { m -= 0.14; h -= 0.18; }
       put(L_DIRT, x, y, m * 1.04, m, m * 0.94, h);
     }
-    // 1: Stratified cliff rock / basalt with crisp geological fissures
+    // 1: Stratified volcanic cliff rock / basalt with crisp geological fissures
     {
       const n = pfbm(u / 8, v / 8, 8, 21, 4), n2 = pfbm(u / 16, v / 16, 4, 23, 3), n3 = pfbm(u / 16 + 9, v / 16 + 3, 4, 27, 3);
-      const crack = (Math.abs(n2 - 0.5) < 0.022 || Math.abs(n3 - 0.52) < 0.016) ? 1 : 0;
-      const strata = Math.sin((v + n2 * 24) * TAU / 14) * 0.09;
-      const m = 0.74 + 0.40 * n + strata - crack * 0.38 + (h2(x, y, 29) - 0.5) * 0.06, h = 0.30 + 0.62 * n - crack * 0.42;
+      const crack = (Math.abs(n2 - 0.5) < 0.020 || Math.abs(n3 - 0.52) < 0.015) ? 1 : 0;
+      const strata = Math.sin((v + n2 * 26) * TAU / 13) * 0.11;
+      const micro = (pnoise2(u * 0.75, v * 0.75, 48, 48, 29) - 0.5) * 0.10;
+      const m = 0.74 + 0.40 * n + strata + micro - crack * 0.42;
+      const h = 0.30 + 0.60 * n + strata * 0.5 - crack * 0.46;
       put(L_ROCK, x, y, m, m, m * 1.03, h);
     }
-    // 2: Poured reinforced military concrete slabs with beveled joints & anchor bolts
+    // 2: Poured reinforced military concrete slabs with chamfered expansion joints & tie-down bolts
     {
-      const ps = 32, bx = Math.floor(x / ps), by = Math.floor(y / ps), lx = x % ps, ly = y % ps;
-      const id = h2(bx, by, 31), n = pfbm(u / 8, v / 8, 8, 33, 3) - 0.5;
-      let m = 0.90 + 0.14 * id + n * 0.16, h = 0.62 + n * 0.14;
-      if (lx <= 1 || ly <= 1) { m = 0.48; h = 0.14; }
-      else if (lx === 2 || ly === 2) { m += 0.10; h += 0.12; }
-      else if (lx === ps - 1 || ly === ps - 1) { m -= 0.09; h -= 0.06; }
-      if ((lx >= 5 && lx <= 7 || lx >= ps - 8 && lx <= ps - 6) && (ly >= 5 && ly <= 7 || ly >= ps - 8 && ly <= ps - 6)) { m *= 0.76; h = 0.32; }
+      const ps = 64, bx = Math.floor(x / ps), by = Math.floor(y / ps), lx = x % ps, ly = y % ps;
+      const id = h2(bx, by, 31), n = pfbm(u / 8, v / 8, 8, 33, 3) - 0.5, grain = (h2(x, y, 37) - 0.5) * 0.06;
+      let m = 0.90 + 0.13 * id + n * 0.18 + grain, h = 0.62 + n * 0.16 + grain;
+      if (lx <= 2 || ly <= 2) { m = 0.44; h = 0.12; }
+      else if (lx === 3 || ly === 3 || lx === 4 || ly === 4) { m += 0.11; h += 0.14; }
+      else if (lx >= ps - 2 || ly >= ps - 2) { m -= 0.10; h -= 0.08; }
+      if ((lx >= 10 && lx <= 13 || lx >= ps - 14 && lx <= ps - 11) && (ly >= 10 && ly <= 13 || ly >= ps - 14 && ly <= ps - 11)) { m *= 0.72; h = 0.28; }
       put(L_CONC, x, y, m, m, m * 1.02, h);
     }
-    // 3: Realistic highway asphalt aggregate with subtle cracks & wear
+    // 3: Realistic highway asphalt aggregate with tar cracks & subtle tire polish
     {
       const n = pfbm(u / 4, v / 4, 16, 41, 3), n2 = pfbm(u / 16, v / 16, 4, 43, 3);
-      const sp = h2(x, y, 45), crack = Math.abs(n2 - 0.5) < 0.015 ? 1 : 0;
-      let m = 0.78 + 0.24 * n + (sp - 0.5) * 0.14 - crack * 0.36, h = 0.45 + 0.24 * n + (sp - 0.5) * 0.16 - crack * 0.36;
+      const sp = h2(x, y, 45), crack = Math.abs(n2 - 0.5) < 0.013 ? 1 : 0;
+      const grit = (h2(x >> 1, y >> 1, 47) - 0.5) * 0.12;
+      let m = 0.76 + 0.24 * n + grit + (sp - 0.5) * 0.10 - crack * 0.38;
+      let h = 0.44 + 0.24 * n + grit + (sp - 0.5) * 0.14 - crack * 0.40;
       put(L_ASPHALT, x, y, m, m, m * 1.05, h);
     }
-    // 4: Brushed riveted armor steel (beveled armor seams + directional sheen + edge wear!)
+    // 4: Brushed riveted military armor steel (beveled panel seams, bolt rows, directional brush & edge wear!)
     {
-      const ps = 32, lx = x % ps, ly = y % ps;
-      const st = pnoise2(u / 3, v * 1.6, 21, 96, 61) - 0.5, wear = pfbm(u / 16, v / 16, 4, 63, 3);
+      const ps = 64, lx = x % ps, ly = y % ps;
+      const st = pnoise2(u / 3, v * 1.8, 21, 115, 61) - 0.5, wear = pfbm(u / 16, v / 16, 4, 63, 3);
+      const subSeam = (lx === 32 && ly > 8 && ly < 56) || (ly === 32 && lx > 8 && lx < 56);
       let m = 0.96 + st * 0.18, r = m, g = m, b = m * 1.04, h = 0.56 + st * 0.12;
-      if (lx === 0 || ly === 0) { r *= 0.52; g *= 0.52; b *= 0.56; h = 0.16; }
-      else if (lx === 1 || ly === 1) { r *= 1.18; g *= 1.18; b *= 1.20; h = 0.78; }
-      else if (lx === ps - 1 || ly === ps - 1) { r *= 0.80; g *= 0.80; b *= 0.83; h = 0.36; }
-      if (wear > 0.64) { const k = smooth(0.64, 0.80, wear); r = lerp(r, m * 1.08, k); g = lerp(g, m * 0.90, k); b = lerp(b, m * 0.78, k); }
-      if ((lx === 4 || lx === ps - 5) && (ly === 4 || ly === ps - 5)) { r *= 1.28; g *= 1.28; b *= 1.32; h = 0.96; }
+      if (lx <= 1 || ly <= 1) { r *= 0.48; g *= 0.48; b *= 0.52; h = 0.14; }
+      else if (lx === 2 || ly === 2 || lx === 3 || ly === 3) { r *= 1.18; g *= 1.18; b *= 1.22; h = 0.80; }
+      else if (lx >= ps - 2 || ly >= ps - 2) { r *= 0.78; g *= 0.78; b *= 0.82; h = 0.34; }
+      else if (subSeam) { r *= 0.72; g *= 0.72; b *= 0.76; h = 0.32; }
+      if (wear > 0.63) { const k = smooth(0.63, 0.80, wear); r = lerp(r, m * 1.10, k); g = lerp(g, m * 0.92, k); b = lerp(b, m * 0.78, k); }
+      // Crisp corner rivets + panel edge bolts
+      const rivet = ((lx >= 7 && lx <= 9) || (lx >= ps - 10 && lx <= ps - 8)) && ((ly >= 7 && ly <= 9) || (ly >= ps - 10 && ly <= ps - 8));
+      if (rivet) { r *= 1.30; g *= 1.30; b *= 1.35; h = 0.96; }
       put(L_STEEL, x, y, r, g, b, h);
     }
-    // 5: Crisp weathered industrial hazard chevrons
+    // 5: Crisp weathered industrial hazard chevrons with worn metallic paint chips
     {
-      const stripe = (((x + y) >> 4) & 1), n = pnoise2(u / 2, v / 2, 32, 32, 71) - 0.5;
-      const r = stripe ? (1.20 + n * 0.10) : (0.26 + n * 0.05);
-      const g = stripe ? (0.94 + n * 0.08) : (0.26 + n * 0.05);
-      const b = stripe ? (0.16 + n * 0.05) : (0.30 + n * 0.05);
-      put(L_HAZARD, x, y, r, g, b, 0.52 + stripe * 0.12 + n * 0.08);
+      const stripe = (((x + y) >> 5) & 1), n = pnoise2(u / 2, v / 2, 32, 32, 71) - 0.5;
+      const chip = pfbm(u / 8, v / 8, 8, 73, 2) > 0.74 ? 1 : 0;
+      const r = chip ? 0.68 : (stripe ? (1.22 + n * 0.10) : (0.24 + n * 0.05));
+      const g = chip ? 0.70 : (stripe ? (0.95 + n * 0.08) : (0.24 + n * 0.05));
+      const b = chip ? 0.74 : (stripe ? (0.14 + n * 0.05) : (0.28 + n * 0.05));
+      put(L_HAZARD, x, y, r, g, b, 0.52 + stripe * 0.12 + n * 0.08 - chip * 0.14);
     }
-    // 6: Luminous multi-faceted Tiberium crystal striations
+    // 6: Luminous multi-faceted Tiberium crystal striations & internal refraction veins
     {
       const f1 = Math.abs(Math.sin((u * 0.42 + v * 0.18) * 0.95)), f2 = pnoise2(u / 4, v / 8, 16, 8, 81);
       const f3 = Math.abs(Math.cos((u * 0.25 - v * 0.35) * 1.1));
-      const m = 0.76 + 0.55 * f1 * f2 + 0.18 * f3;
-      put(L_CRYSTAL, x, y, m * 0.96, m * 1.14, m * 1.0, 0.22 + 0.75 * f1);
+      const m = 0.76 + 0.58 * f1 * f2 + 0.20 * f3;
+      put(L_CRYSTAL, x, y, m * 0.96, m * 1.15, m * 1.0, 0.20 + 0.78 * f1);
     }
     // 7: Smooth subtle matte surface
     {
@@ -163,7 +175,7 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
   .join('if ( directLight.visible ) RE_Direct( directLight,');
 
 const SH = {
-  uTime: { value: 0 }, uTexA: { value: null }, uTexH: { value: null }, uBump: { value: 0.068 },
+  uTime: { value: 0 }, uTexA: { value: null }, uTexH: { value: null }, uBump: { value: 0.088 },
   uSky: { value: new THREE.Color(0.06, 0.08, 0.12) }, uWind: { value: 1 },
   uCover: { value: new THREE.Vector4(0, 0.55, 0.3, 0.5) },
   uCoverCol: { value: new THREE.Vector3(0.4, 0.35, 0.25) },
@@ -289,6 +301,30 @@ function baseGeo(key, make) {
   return e;
 }
 const gBox = () => baseGeo('box', () => new THREE.BoxGeometry(1, 1, 1));
+const gBevel = (ch = 0.14) => baseGeo('bev' + ch, () => {
+  const s = new THREE.Shape(), h = 0.5, c = ch;
+  s.moveTo(-h + c, -h); s.lineTo(h - c, -h); s.lineTo(h, -h + c); s.lineTo(h, h - c);
+  s.lineTo(h - c, h); s.lineTo(-h + c, h); s.lineTo(-h, h - c); s.lineTo(-h, -h + c); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1 - c * 2, bevelEnabled: true, bevelThickness: c, bevelSize: c * 0.72, bevelSegments: 1 });
+  g.center();
+  const bb = new THREE.Box3().setFromBufferAttribute(g.attributes.position);
+  const sz = new THREE.Vector3(); bb.getSize(sz);
+  g.scale(1 / (sz.x || 1), 1 / (sz.y || 1), 1 / (sz.z || 1));
+  return g;
+});
+const gWedge = () => baseGeo('wedge', () => {
+  const s = new THREE.Shape();
+  s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5); s.lineTo(-0.5, 0.5); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false });
+  g.center();
+  g.rotateY(-HPI); // Slopes downward toward +Z (front of vehicle/bunker!)
+  return g;
+});
+const gTorus = (tube = 0.16, seg = 14) => baseGeo('tor' + tube + '_' + seg, () => {
+  const g = new THREE.TorusGeometry(0.5, tube, 7, seg);
+  g.rotateX(HPI);
+  return g;
+});
 const gCyl = (n = 8, rt = 1, open = false) => baseGeo('cyl' + n + '_' + rt + (open ? 'o' : ''), () => new THREE.CylinderGeometry(rt, 1, 1, n, 1, open));
 const gIco = (d = 1) => baseGeo('ico' + d, () => new THREE.IcosahedronGeometry(1, d));
 const gSph = (w = 8, h = 6) => baseGeo('sph' + w + '_' + h, () => new THREE.SphereGeometry(1, w, h));
@@ -355,6 +391,9 @@ class Soup {
     return this;
   }
   box(w, h, d, x, y, z, c, o = {}) { o.s = [w, h, d]; o.p = [x, y, z]; o.c = c; return this.add(gBox(), o); }
+  bevel(w, h, d, x, y, z, c, o = {}) { o.s = [w, h, d]; o.p = [x, y, z]; o.c = c; return this.add(gBevel(o.ch || 0.14), o); }
+  wedge(w, h, d, x, y, z, c, o = {}) { o.s = [w, h, d]; o.p = [x, y, z]; o.c = c; return this.add(gWedge(), o); }
+  ring(r, tube, x, y, z, c, o = {}) { o.s = [r * 2, r * 2, r * 2]; o.p = [x, y, z]; o.c = c; if (o.smooth === undefined) o.smooth = true; return this.add(gTorus(tube / (r * 2 || 1), o.n || 16), o); }
   cyl(r, h, x, y, z, c, o = {}) { o.s = [r, h, o.rz === undefined ? r : o.rz]; o.p = [x, y, z]; o.c = c; return this.add(gCyl(o.n || 8, o.rt === undefined ? 1 : o.rt, o.open), o); }
   cone(r, h, x, y, z, c, o = {}) { o.s = [r, h, r]; o.p = [x, y, z]; o.c = c; return this.add(gCyl(o.n || 6, 0), o); }
   ico(r, x, y, z, c, o = {}) { o.s = o.sc ? [r * o.sc[0], r * o.sc[1], r * o.sc[2]] : r; o.p = [x, y, z]; o.c = c; return this.add(gIco(o.d === undefined ? 1 : o.d), o); }
