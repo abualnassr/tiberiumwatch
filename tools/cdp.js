@@ -72,7 +72,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       console.log('shot', out);
     } else if (k === 'eval') {
       const r = await send('Runtime.evaluate', { expression: v, returnByValue: true, awaitPromise: true });
-      console.log('eval>', JSON.stringify(r.result.result.value !== undefined ? r.result.result.value : (r.result.exceptionDetails ? r.result.exceptionDetails.exception.description : r.result.result.description)).slice(0, 1200));
+      const val = r.result.result.value !== undefined ? r.result.result.value : (r.result.exceptionDetails ? r.result.exceptionDetails.exception.description : r.result.result.description);
+      console.log('eval>', String(JSON.stringify(val)).slice(0, 1200));
     }
   }
   ws.close(); chrome.kill(); await sleep(200);

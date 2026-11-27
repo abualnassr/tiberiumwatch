@@ -768,6 +768,11 @@ function drawUI() {
     txt(UI.titleHide ? 'SHOW MENU' : 'SPECTATE', spX + spW * 0.5, topY + 15 * d, 9.5, '#d8f4e2', 'center');
     addBtn(spX, topY, spW, 30 * d, () => { UI.titleHide = !UI.titleHide; sfx('click', CAM.x, CAM.z, 0.5); });
 
+    const hdW = 68 * d, hdX = spX - hdW - 6 * d;
+    box(hdX, topY, hdW, 30 * d, R.hdMode ? 'rgba(28,84,112,0.84)' : 'rgba(18,22,20,0.82)', R.hdMode ? '#58d8ff' : '#96a89c');
+    txt(R.hdMode ? 'HD PBR' : 'RETRO', hdX + hdW * 0.5, topY + 15 * d, 9.5, R.hdMode ? '#e6fbff' : '#d0dcd4', 'center');
+    addBtn(hdX, topY, hdW, 30 * d, () => { setVisualMode(!R.hdMode); sfx('click', CAM.x, CAM.z, 0.5); });
+
     const titleY = sT + (narrow ? 56 : 52) * d;
     ctx.save();
     ctx.shadowColor = 'rgba(72,255,132,0.45)'; ctx.shadowBlur = 16 * d;
@@ -1015,6 +1020,7 @@ function drawUI() {
       { label: G.paused ? 'PLAY' : 'II', w: 30 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: G.speed + 'x', w: 28 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: G.fogEnabled ? 'FOG' : 'MAP', w: 34 * d, fn: () => { G.fogEnabled = !G.fogEnabled; updateFog(1); sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: R.hdMode ? 'HD' : 'RET', w: 32 * d, fn: () => { setVisualMode(!R.hdMode); sfx('click', CAM.x, CAM.z, 0.5); } },
     ];
     let bx = W - sR - pad;
     const by = H - sB - pad - 34 * d;
@@ -1027,19 +1033,22 @@ function drawUI() {
     }
   } else {
     const qBtns = [
-      { label: 'SKIRMISH', w: 70 * d, fn: () => { UI.menuOpen = !UI.menuOpen; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: 'SKIRMISH', w: 68 * d, fn: () => { UI.menuOpen = !UI.menuOpen; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: R.hdMode ? 'HD' : 'RETRO', w: 46 * d, hd: R.hdMode, fn: () => { setVisualMode(!R.hdMode); evaAlert('Visuals: ' + (R.hdMode ? 'FULL HD PBR' : 'RETRO DIORAMA'), '#74e0ff', 'click'); sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: G.fogEnabled ? 'FOG:ON' : 'FOG:OFF', w: 54 * d, fn: () => { G.fogEnabled = !G.fogEnabled; updateFog(1); sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: 'CAM', w: 38 * d, fn: () => { UI.cinema = true; sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: G.speed + 'x', w: 30 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: G.paused ? 'PLAY' : 'II', w: 34 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: AU.muted ? 'MUTE' : 'SFX', w: 38 * d, fn: () => { AU.setMuted(!AU.muted); } },
+      { label: 'CAM', w: 36 * d, fn: () => { UI.cinema = true; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: G.speed + 'x', w: 28 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: G.paused ? 'PLAY' : 'II', w: 32 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: AU.muted ? 'MUTE' : 'SFX', w: 36 * d, fn: () => { AU.setMuted(!AU.muted); } },
     ];
     if (compact) qBtns.unshift({ label: UI.sidebarOpen ? 'CLOSE' : 'BUILD', w: 54 * d, hi: true, fn: () => { UI.sidebarOpen = !UI.sidebarOpen; sfx('click', CAM.x, CAM.z, 0.5); } });
     let qx = ctrlRight;
     for (const qb of qBtns) {
       qx -= qb.w;
-      box(qx, topY, qb.w, barH, qb.hi ? accentDim : panelBg, qb.hi ? accent : 'rgba(130,170,150,0.45)');
-      txt(qb.label, qx + qb.w * 0.5, topY + barH * 0.5, 9.5, qb.hi ? '#ffffff' : '#dce8e0', 'center');
+      const bg = qb.hi ? accentDim : qb.hd ? 'rgba(26,74,98,0.88)' : panelBg;
+      const bd = qb.hi ? accent : qb.hd ? '#58d8ff' : 'rgba(130,170,150,0.45)';
+      box(qx, topY, qb.w, barH, bg, bd);
+      txt(qb.label, qx + qb.w * 0.5, topY + barH * 0.5, 9.2, (qb.hi || qb.hd) ? '#ffffff' : '#dce8e0', 'center');
       addBtn(qx, topY, qb.w, barH, qb.fn);
       qx -= 4 * d;
     }
@@ -1238,23 +1247,50 @@ function drawUI() {
       const placingThis = G.placing === it.id;
       const border = it.done ? '#58e4ff' : (placingThis || ready) ? '#48ff78' : (it.avail ? accent : 'rgba(90,105,98,0.3)');
       box(cx, cy, cellW, cellH, it.done ? 'rgba(20,56,64,0.85)' : it.avail ? 'rgba(18,26,23,0.92)' : 'rgba(10,13,12,0.65)', border, (placingThis || ready || it.done) ? 1.8 * d : 1 * d);
-      if (prog > 0 && !ready && !it.done) {
-        ctx.fillStyle = isGdi ? 'rgba(240,184,68,0.28)' : isScrin ? 'rgba(168,108,255,0.32)' : 'rgba(255,58,68,0.28)';
-        ctx.fillRect(cx + 1, cy + cellH * (1 - prog), cellW - 2, cellH * prog - 1);
-      }
-      if (ready) { ctx.fillStyle = 'rgba(56,240,116,0.22)'; ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2); }
 
       if (it.kind === 'upg') {
+        if (prog > 0 && !ready && !it.done) {
+          ctx.fillStyle = isGdi ? 'rgba(240,184,68,0.28)' : isScrin ? 'rgba(168,108,255,0.32)' : 'rgba(255,58,68,0.28)';
+          ctx.fillRect(cx + 1, cy + cellH * (1 - prog), cellW - 2, cellH * prog - 1);
+        }
         drawItemIcon(ctx, cx + 22 * d, cy + cellH * 0.5, 22 * d, it.id, fac, it.done ? '#58e4ff' : it.avail ? accent : '#485850');
         txt(it.name, cx + 42 * d, cy + 16 * d, 9.5, it.done ? '#58f0ff' : it.avail ? '#fff' : '#687870', 'left');
         txt(it.desc, cx + 42 * d, cy + 33 * d, 7.6, it.avail || it.done ? '#b0cec0' : '#4c5c54', 'left', false);
         txt(it.done ? 'RESEARCHED ✓' : (prog > 0 ? Math.round(prog * 100) + '%' : ('$' + it.cost + ' · Req Tech')), cx + 42 * d, cy + cellH - 12 * d, 8.2, it.done ? '#56ff88' : it.avail ? '#96e8aa' : '#586860', 'left');
       } else {
-        const iconY = cy + Math.min(18 * d, cellH * 0.31);
-        drawItemIcon(ctx, cx + cellW * 0.5, iconY, Math.min(20 * d, cellH * 0.36), it.id, fac, it.avail ? (ready ? '#56ff88' : accent) : '#3e4c45');
+        const pKey = it.kind === 'bldg' ? (fac + ':' + it.id) : it.id;
+        const cameo = (typeof PORTRAITS !== 'undefined') ? PORTRAITS[pKey] : null;
+        if (cameo) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(cx + 1, cy + 1, cellW - 2, cellH - 2); ctx.clip();
+          ctx.globalAlpha = it.avail ? 0.98 : 0.32;
+          const iw = cellW - 2, ih = iw * (cameo.height / cameo.width);
+          const drawH = Math.max(ih, cellH - 2), drawW = drawH * (cameo.width / cameo.height);
+          const ox = cx + 1 + (iw - drawW) * 0.5;
+          const oy = cy + 1 + (cellH - 2 - drawH) * 0.16;
+          ctx.drawImage(cameo, ox, oy, drawW, drawH);
+          ctx.globalAlpha = 1;
+          const scrim = ctx.createLinearGradient(0, cy + cellH * 0.54, 0, cy + cellH);
+          scrim.addColorStop(0, 'rgba(4,8,7,0.0)');
+          scrim.addColorStop(0.55, 'rgba(4,8,7,0.78)');
+          scrim.addColorStop(1, 'rgba(4,8,7,0.95)');
+          ctx.fillStyle = scrim;
+          ctx.fillRect(cx + 1, cy + cellH * 0.54, cellW - 2, cellH * 0.46 - 1);
+          ctx.restore();
+        } else {
+          const iconY = cy + Math.min(18 * d, cellH * 0.31);
+          drawItemIcon(ctx, cx + cellW * 0.5, iconY, Math.min(20 * d, cellH * 0.36), it.id, fac, it.avail ? (ready ? '#56ff88' : accent) : '#3e4c45');
+        }
+        if (prog > 0 && !ready) {
+          ctx.fillStyle = isGdi ? 'rgba(240,184,68,0.34)' : isScrin ? 'rgba(168,108,255,0.38)' : 'rgba(255,58,68,0.34)';
+          ctx.fillRect(cx + 1, cy + cellH * (1 - prog), cellW - 2, cellH * prog - 1);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(cx + 1, cy + cellH * (1 - prog), cellW - 2, 1.5 * d);
+        }
+        if (ready) { ctx.fillStyle = 'rgba(56,240,116,0.24)'; ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2); }
         const shortName = it.name.replace('Tiberium ', '').replace('Control', 'Ctrl').replace('Turret', '').replace('Squad', '').trim();
-        txt(shortName.slice(0, 14), cx + cellW * 0.5, cy + cellH - 19 * d, 8.1, it.avail ? '#eef6f0' : '#586860', 'center');
-        txt(ready ? 'PLACE' : ('$' + it.cost), cx + cellW * 0.5, cy + cellH - 8.5 * d, 8.3, ready ? '#56ff88' : (it.avail ? '#96e8aa' : '#4a5850'), 'center');
+        txt(shortName.slice(0, 14), cx + cellW * 0.5, cy + cellH - 18.5 * d, 8.2, it.avail ? '#f6fff8' : '#687870', 'center');
+        txt(ready ? 'PLACE' : ('$' + it.cost), cx + cellW * 0.5, cy + cellH - 8 * d, 8.4, ready ? '#56ff88' : (it.avail ? '#96f0b0' : '#4e5e56'), 'center');
         if (count > 0) {
           ctx.fillStyle = accent; ctx.fillRect(cx + cellW - 17 * d, cy + 2 * d, 15 * d, 13 * d);
           txt(String(count), cx + cellW - 9.5 * d, cy + 8.5 * d, 8.5, '#080c0a', 'center');

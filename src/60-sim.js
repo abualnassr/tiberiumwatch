@@ -320,7 +320,7 @@ function spawnUnit(teamId, type, x, z) {
     hp: maxHp, maxHp, rad: def.rad, armor: def.armor,
     kills: 0, vet: 0,
     path: [], order: 'idle', targetId: null, moveX: x, moveZ: z, reverse: false,
-    cd: rr(0, 0.25), flash: 0, ph: rr(0, TAU), dead: false,
+    cd: rr(0, 0.25), flash: 0, ph: rr(0, TAU), recoil: 0, bank: 0, moving: 0, dead: false,
     // Stealth / abilities
     cloaked: !!def.stealth, cloakT: 0, revealT: 0, phaseT: 0,
     jumpT: 0, jumpCD: 0, jx0: x, jz0: z, jx1: x, jz1: z,
@@ -769,8 +769,11 @@ function fireWeapon(src, target, wpn, dmg, sx, sy, sz) {
     vDmg *= 1.35;
   }
 
-  // Firing briefly reveals cloaked stealth units!
-  if (src.isUnit && (src.cloaked || src.def.stealth)) src.revealT = Math.max(src.revealT, 2.2);
+  // Firing briefly reveals cloaked stealth units & triggers turret/hull recoil!
+  if (src.isUnit) {
+    if (src.cloaked || src.def.stealth) src.revealT = Math.max(src.revealT, 2.2);
+    if (src.def.turret || src.def.armor !== 'inf') src.recoil = 1.0;
+  }
 
   const attId = src.isUnit ? src.id : 0;
   const heroic = vet >= 3;
@@ -1490,9 +1493,11 @@ function updateUnits(dt) {
       }
     }
 
-    // Movement along waypoints (supports C&C 3 Reverse Move!)
+    // Movement along waypoints (supports C&C 3 Reverse Move + realistic recoil & banking!)
+    u.recoil = Math.max(0, (u.recoil || 0) - dt * 4.6);
+    const prevYaw = u.yaw;
     const shouldMove = u.path.length > 0 && !(inRange && u.order !== 'move');
-    let mx = 0, mz = 0;
+    let mx = 0, mz = 0, isMoving = false;
     if (shouldMove) {
       const wp = u.path[0];
       const dx = wp[0] - u.x, dz = wp[1] - u.z, d = Math.hypot(dx, dz);
@@ -1500,6 +1505,7 @@ function updateUnits(dt) {
         u.path.shift();
         if (!u.path.length && (u.order === 'move' || u.order === 'attackMove')) { u.order = 'idle'; u.reverse = false; }
       } else {
+        isMoving = true;
         const effSpd = u.def.spd * (u.reverse ? 0.68 : 1.0);
         mx = (dx / d) * effSpd; mz = (dz / d) * effSpd;
         const moveAng = Math.atan2(dx, dz);
@@ -1507,15 +1513,21 @@ function updateUnits(dt) {
         u.yaw = angDamp(u.yaw, u.reverse ? moveAng + PI : moveAng, 9, dt);
         if (!inRange) u.turYaw = angDamp(u.turYaw, u.yaw, 6, dt);
         u.ph += dt * effSpd * 2.8;
-        if (!u.def.air && u.def.armor !== 'inf' && rnd() < dt * 5.5) {
+        if (!u.def.air && u.def.armor !== 'inf' && rnd() < dt * 6.0) {
           const bx = u.x - Math.sin(u.yaw) * u.rad * 0.85, bz = u.z - Math.cos(u.yaw) * u.rad * 0.85;
           const dc = G.M ? G.M.zone.dustCol : [0.6, 0.5, 0.4];
-          fxSmoke(bx + rr(-0.2, 0.2), u.y + 0.14, bz + rr(-0.2, 0.2), rr(-0.2, 0.2), rr(0.35, 0.75), rr(-0.2, 0.2), rr(0.45, 0.75), 0.24, 0.72, dc[0] * 0.55, dc[1] * 0.52, dc[2] * 0.48, 0.28);
+          fxSmoke(bx + rr(-0.22, 0.22), u.y + 0.14, bz + rr(-0.22, 0.22), rr(-0.22, 0.22), rr(0.35, 0.78), rr(-0.22, 0.22), rr(0.45, 0.78), 0.25, 0.76, dc[0] * 0.55, dc[1] * 0.52, dc[2] * 0.48, 0.30);
         }
       }
     } else if (!inRange) {
       u.turYaw = angDamp(u.turYaw, u.yaw, 4, dt);
     }
+    let dYaw = u.yaw - prevYaw;
+    while (dYaw > PI) dYaw -= TAU;
+    while (dYaw < -PI) dYaw += TAU;
+    const targetBank = isMoving ? clamp((dYaw / Math.max(0.008, dt)) * 0.16, -0.45, 0.45) : 0;
+    u.bank = damp(u.bank || 0, targetBank, 7, dt);
+    u.moving = damp(u.moving || 0, isMoving ? 1 : 0, 8, dt);
     if (u.def.air && rnd() < dt * 9) {
       const col = u.faction === 'gdi' ? [0.5, 1.8, 2.8] : u.faction === 'scrin' ? [1.3, 0.7, 2.9] : [2.6, 0.4, 0.4];
       fxPart(u.x - Math.sin(u.yaw) * 0.45 + rr(-0.25, 0.25), u.y - 0.15, u.z - Math.cos(u.yaw) * 0.45 + rr(-0.25, 0.25),
@@ -1817,29 +1829,44 @@ function drawDynamicModels() {
     const d = u.def;
     const cloakedFriendly = (u.cloaked || u.cloakT > 0) && isAlly(u.team, G.myTeam) && !isDetected(u);
     const tint = u.phaseT > 0 ? [0.55, 1.4, 1.9] : (cloakedFriendly ? [0.42, 0.52, 0.68] : null);
+    const mv = u.moving || 0, rec = u.recoil || 0, bnk = u.bank || 0;
     if (d.squad) {
       const batch = KIT[u.type];
       for (let k = 0; k < d.squad; k++) {
         const a = k * TAU / d.squad + u.yaw;
         const ox = d.squad === 1 ? 0 : Math.cos(a) * 0.34, oz = d.squad === 1 ? 0 : Math.sin(a) * 0.34;
-        const bob = Math.abs(Math.sin(u.ph + k * 1.7)) * 0.06;
-        _uq.setFromEuler(_ue.set(0, u.yaw + (u.type === 'scrin_buzzer' ? G.t * 9 : 0), 0));
+        const stepPh = u.ph + k * 1.7;
+        const bob = Math.abs(Math.sin(stepPh)) * 0.08 * mv;
+        const lean = 0.11 * mv, sway = Math.sin(stepPh) * 0.09 * mv;
+        _uq.setFromEuler(_ue.set(lean, u.yaw + (u.type === 'scrin_buzzer' ? G.t * 9 : 0), sway, 'YXZ'));
         _um.compose(_uv.set(u.x + ox, u.y + bob, u.z + oz), _uq, _us.set(1, 1, 1));
         batch.put(_um, u.flash, tint);
       }
     } else if (d.turret && TURRET_MAP[u.type]) {
       const [hk, tk, ty] = TURRET_MAP[u.type];
-      _uq.setFromEuler(_ue.set(0, u.yaw, 0));
-      _um.compose(_uv.set(u.x, u.y, u.z), _uq, _us.set(1, 1, 1));
+      const isWalker = u.type === 'gdi_jugg' || u.type === 'nod_avatar' || u.type === 'scrin_tripod';
+      const isHover = u.type === 'scrin_devourer';
+      const wBob = isWalker ? Math.abs(Math.sin(u.ph * 0.65)) * 0.11 * mv : (isHover ? Math.sin(G.t * 3.4 + u.ph) * 0.09 : 0);
+      const wRoll = isWalker ? Math.sin(u.ph * 0.65) * 0.065 * mv : (isHover ? -bnk * 0.45 : -bnk * 0.10);
+      const wPitch = isWalker ? (Math.cos(u.ph * 0.65) * 0.04 * mv - rec * 0.04) : (isHover ? 0.04 * mv : -rec * 0.03);
+      _uq.setFromEuler(_ue.set(wPitch, u.yaw, wRoll, 'YXZ'));
+      _um.compose(_uv.set(u.x, u.y + wBob, u.z), _uq, _us.set(1, 1, 1));
       KIT[hk].put(_um, u.flash, tint);
-      _uq.setFromEuler(_ue.set(0, u.turYaw, 0));
-      _um.compose(_uv.set(u.x, u.y + ty, u.z), _uq, _us.set(1, 1, 1));
+      const kick = rec * (isWalker ? 0.18 : 0.24);
+      const tx = u.x - Math.sin(u.turYaw) * kick, tz = u.z - Math.cos(u.turYaw) * kick;
+      _uq.setFromEuler(_ue.set(-rec * 0.075, u.turYaw, wRoll * 0.6, 'YXZ'));
+      _um.compose(_uv.set(tx, u.y + ty + wBob, tz), _uq, _us.set(1, 1, 1));
       KIT[tk].put(_um, u.flash, tint);
     } else {
       const batch = KIT[u.type];
       if (batch) {
-        _uq.setFromEuler(_ue.set(d.air ? 0.12 : 0, u.yaw, 0));
-        _um.compose(_uv.set(u.x, u.y, u.z), _uq, _us.set(1, 1, 1));
+        const isHover = u.type === 'scrin_seeker' || u.type === 'scrin_harv' || u.type === 'scrin_explorer' || u.type === 'scrin_mcv';
+        const hBob = isHover ? Math.sin(G.t * 3.6 + u.ph) * 0.09 : 0;
+        const pitch = d.air ? (0.10 + 0.08 * mv) : (isHover ? 0.05 * mv : -rec * 0.04);
+        const roll = d.air ? -bnk : (isHover ? -bnk * 0.55 : (u.type === 'nod_bike' ? -bnk * 0.55 : -bnk * 0.12));
+        const kick = (!d.air && rec > 0) ? rec * 0.12 : 0;
+        _uq.setFromEuler(_ue.set(pitch, u.yaw, roll, 'YXZ'));
+        _um.compose(_uv.set(u.x - Math.sin(u.yaw) * kick, u.y + hBob, u.z - Math.cos(u.yaw) * kick), _uq, _us.set(1, 1, 1));
         batch.put(_um, u.flash, tint);
       }
     }

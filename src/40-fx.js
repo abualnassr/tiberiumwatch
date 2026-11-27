@@ -83,7 +83,7 @@ function updateLights(dt, t) {
     if (b && live) {
       s.position.set(b.x, b.y + 6.5, b.z);
       s.target.position.set(b.x, b.y, b.z);
-      s.color.setHex(b.faction === 'gdi' ? 0xffbb55 : 0xff2c38);
+      s.color.setHex(b.faction === 'gdi' ? 0xffbb55 : b.faction === 'scrin' ? 0xb468ff : 0xff2c38);
       s.intensity = b.lowPow ? 25 : 155;
     } else s.intensity = 0;
   }

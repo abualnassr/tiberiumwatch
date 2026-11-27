@@ -13,11 +13,15 @@ function applyCamera() {
   R.px = vh / R.ih; R.viewW = vh * aspect; R.dofScale = base / R.viewH / CAM.zoom;
 
   _ct.set(CAM.x, CAM.y, CAM.z).addScaledVector(_cr, FX.shakeX).addScaledVector(_cu, FX.shakeY);
-  // Texel-snapped orthographic camera stabilization (prevents pixel shimmer during pan!)
-  const u = _ct.dot(_cr), v = _ct.dot(_cu), us = Math.round(u / R.px) * R.px, vs = Math.round(v / R.px) * R.px;
-  R.sub.set((u - us) / R.px, (v - vs) / R.px);
-  R.ditherOfs.set(((Math.round(us / R.px) % 8) + 8) % 8, ((Math.round(vs / R.px) % 8) + 8) % 8);
-  _ct.addScaledVector(_cr, us - u).addScaledVector(_cu, vs - v);
+  if (!R.hdMode) {
+    // Texel-snapped orthographic camera stabilization (Retro diorama pixel mode)
+    const u = _ct.dot(_cr), v = _ct.dot(_cu), us = Math.round(u / R.px) * R.px, vs = Math.round(v / R.px) * R.px;
+    R.sub.set((u - us) / R.px, (v - vs) / R.px);
+    R.ditherOfs.set(((Math.round(us / R.px) % 8) + 8) % 8, ((Math.round(vs / R.px) % 8) + 8) % 8);
+    _ct.addScaledVector(_cr, us - u).addScaledVector(_cu, vs - v);
+  } else {
+    R.sub.set(0, 0); R.ditherOfs.set(0, 0);
+  }
 
   cam.left = -vh * aspect / 2; cam.right = vh * aspect / 2;
   cam.top = vh / 2; cam.bottom = -vh / 2; cam.near = 1; cam.far = 240;
@@ -113,7 +117,10 @@ function frame(now) {
 
 function boot() {
   if (window.matchMedia && matchMedia('(pointer: coarse)').matches && !HASH.noscale) R.quality = 0.85;
-  initRenderer(); initMaterials(); resizeRenderer(); initLights(); initFX(); initKits(); initUI();
+  initRenderer(); initMaterials();
+  if (HASH.retro === '1') setVisualMode(false);
+  else resizeRenderer();
+  initLights(); initFX(); initKits(); initUI();
 
   const zIdx = HASH.zone !== undefined ? (ZONES.findIndex(z => z.key === HASH.zone) >= 0 ? ZONES.findIndex(z => z.key === HASH.zone) : (+HASH.zone || 0)) : 0;
   const fac = HASH.faction === 'nod' ? 'nod' : (HASH.faction === 'scrin' ? 'scrin' : 'gdi');
@@ -124,6 +131,7 @@ function boot() {
   const directPlay = !!(HASH.play || HASH.ff || HASH.preset);
   const startPreset = HASH.preset === 'epic' ? 'epic' : (directPlay ? 'classic' : 'demo');
   setupSkirmish(zIdx, fac, HASH.diff || 'normal', startPreset, directPlay ? 'play' : 'title');
+  initPortraits();
   if (HASH.ff) { const n = Math.round(+HASH.ff * 20); for (let i = 0; i < n; i++) step(1 / 20); R.fade = 1; }
   else if (!directPlay) {
     for (let i = 0; i < 65; i++) step(1 / 20);
@@ -136,10 +144,11 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); if (!document.hidden) _last = performance.now(); });
 
   window.__tw = {
-    G, R, CAM, UI, NET, ZONES, BDEF, UDEF, UPGDEF, POWDEF, step, setupSkirmish, startSectorTransition,
+    G, R, CAM, UI, NET, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
     garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
+    setVisualMode, registerCustomModel, initPortraits,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
   _last = performance.now();
