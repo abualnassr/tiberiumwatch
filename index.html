@@ -2420,7 +2420,7 @@ function issueMove(units, tx, tz, attackMove = false) {
     u.order = attackMove ? 'attackMove' : 'move';
     u.targetId = null; u.moveX = gx; u.moveZ = gz;
     u.path = u.def.air ? [[gx, gz]] : G.M.findPath(u.x, u.z, gx, gz);
-    if (u.def.harv) u.harvState = null;
+    if (u.def.harv) u.harvState = 'hold';
   }
 }
 
@@ -2873,14 +2873,16 @@ function drawDynamicModels() {
     }
     // Ground selection ring for selected units
     if (G.sel.includes(u.id)) {
-      fxRing(u.x, G.M.heightAt(u.x, u.z), u.z, u.rad * 2.7, 0.35, 2.4, 0.9, 0.95, 0.10, 0);
+      const fr = u.team === 0;
+      fxRing(u.x, G.M.heightAt(u.x, u.z), u.z, u.rad * 2.7, fr ? 0.35 : 2.6, fr ? 2.4 : 0.35, fr ? 0.9 : 0.3, 0.95, 0.10, 0);
     }
   }
   for (const b of G.buildings) {
     if (b.dead) continue;
     if (G.sel.includes(b.id)) {
-      fxRing(b.x, b.y, b.z, b.rad * 2.35, 0.4, 2.3, 1.0, 0.9, 0.08, 0);
-      if (b.type === 'barracks' || b.type === 'factory') {
+      const fr = b.team === 0;
+      fxRing(b.x, b.y, b.z, b.rad * 2.35, fr ? 0.4 : 2.6, fr ? 2.3 : 0.35, fr ? 1.0 : 0.3, 0.9, 0.08, 0);
+      if (fr && (b.type === 'barracks' || b.type === 'factory')) {
         fxRing(b.rallyX, G.M.heightAt(b.rallyX, b.rallyZ), b.rallyZ, 1.3, 0.4, 1.8, 2.6, 0.75, 0.12, 1);
       }
     }
@@ -3018,6 +3020,7 @@ const UI = {
   keys: {},
   lastTapT: 0, lastTapId: 0,
   cmdMarker: null, // { x, z, col, t }
+  sellConfirmId: null, // two-tap sell confirmation for selected building
 };
 
 function screenToWorld(sx, sy) {
@@ -3041,8 +3044,19 @@ function worldToScreen(x, y, z) {
   return { x: (v.x * 0.5 + 0.5) * R.dw, y: (-v.y * 0.5 + 0.5) * R.dh };
 }
 
-function pickEntityAt(wx, wz, maxDist = 2.0) {
+function pickEntityAt(wx, wz, maxDist = 2.0, sx = null, sy = null) {
   let best = null, bd = maxDist * maxDist;
+  // Screen-space pick for hovering air units first so tapping flying aircraft works reliably
+  if (sx !== null && sy !== null) {
+    let bestAir = null, bestAirD = (26 * R.dpr) * (26 * R.dpr);
+    for (const u of G.units) {
+      if (u.dead || !u.def.air) continue;
+      const p = worldToScreen(u.x, u.y, u.z);
+      const sd = dist2(sx, sy, p.x, p.y);
+      if (sd < bestAirD) { bestAirD = sd; bestAir = u; }
+    }
+    if (bestAir) return bestAir;
+  }
   for (const u of G.units) {
     if (u.dead) continue;
     const d = dist2(wx, wz, u.x, u.z);
@@ -3068,8 +3082,58 @@ function pickTibAt(wx, wz) {
 }
 
 function selectedUnits() { return G.units.filter(u => !u.dead && u.team === 0 && G.sel.includes(u.id)); }
+function selectedBuilding() { return G.buildings.find(b => !b.dead && b.team === 0 && G.sel.includes(b.id)) || null; }
+function selectedEnemy() {
+  for (const id of G.sel) {
+    const e = findEntityById(id);
+    if (e && e.team !== 0) return e;
+  }
+  return null;
+}
 
-function commandSelectedAt(wx, wz, forceAttackMove = false) {
+function stopUnits(units) {
+  for (const u of units) {
+    u.path.length = 0; u.order = 'idle'; u.targetId = null;
+    if (u.def.harv) u.harvState = 'hold';
+  }
+}
+
+function sendHarvestersToMine(harvs) {
+  for (const u of harvs) {
+    if (!u.def.harv) continue;
+    u.order = 'idle'; u.targetId = null; u.harvNode = null; u.harvState = 'seek'; u.path.length = 0;
+  }
+  if (harvs.length) evaAlert('Harvester mining Tiberium', '#56f088', 'click');
+}
+
+function sendHarvestersToRefinery(harvs) {
+  let sent = false;
+  for (const u of harvs) {
+    if (!u.def.harv) continue;
+    let best = null, bd = 1e9;
+    for (const b of G.buildings) if (!b.dead && b.team === 0 && b.type === 'refinery' && b.unfold >= 0.95) {
+      const d = dist2(u.x, u.z, b.x, b.z); if (d < bd) { bd = d; best = b; }
+    }
+    if (best) {
+      u.order = 'idle'; u.targetId = null; u.harvRef = best; u.harvState = 'toRef';
+      u.path = G.M.findPath(u.x, u.z, best.x + 2.1, best.z - 2.1);
+      sent = true;
+    }
+  }
+  if (sent) evaAlert('Returning to Refinery', '#58d8ff', 'click');
+  else evaAlert('No active Refinery available', '#ff6248', 'alert');
+}
+
+function retreatUnitsToBase(units) {
+  const cy = G.buildings.find(b => !b.dead && b.team === 0 && b.type === 'cyard') || G.buildings.find(b => !b.dead && b.team === 0);
+  if (!cy || !units.length) return;
+  const rx = clamp(cy.x + 4.2, -MAP_H + 2, MAP_H - 2), rz = clamp(cy.z - 4.2, -MAP_H + 2, MAP_H - 2);
+  issueMove(units, rx, rz, false);
+  UI.cmdMarker = { x: rx, z: rz, col: [0.4, 2.2, 1.4], t: 0.65 };
+  evaAlert('Units falling back to base', '#74e0ff', 'click');
+}
+
+function commandSelectedAt(wx, wz, forceAttackMove = false, sx = null, sy = null) {
   const units = selectedUnits();
   if (!units.length) {
     // Set rally point if a friendly Barracks / War Factory is selected
@@ -3082,11 +3146,12 @@ function commandSelectedAt(wx, wz, forceAttackMove = false) {
     }
     return false;
   }
-  const ent = pickEntityAt(wx, wz, 2.2);
+  const ent = pickEntityAt(wx, wz, 2.2, sx, sy);
   if (ent && ent.team !== 0) {
     issueAttack(units, ent);
     UI.cmdMarker = { x: ent.x, z: ent.z, col: [2.6, 0.35, 0.3], t: 0.7 };
     sfx('click', ent.x, ent.z, 0.75);
+    G.mode = null;
     return true;
   }
   const harvs = units.filter(u => u.def.harv);
@@ -3096,6 +3161,7 @@ function commandSelectedAt(wx, wz, forceAttackMove = false) {
       issueHarvest(harvs, tib);
       UI.cmdMarker = { x: tib.x, z: tib.z, col: [0.3, 2.6, 0.8], t: 0.7 };
       sfx('click', tib.x, tib.z, 0.75);
+      G.mode = null;
       return true;
     }
   }
@@ -3114,7 +3180,7 @@ function handleWorldClick(sx, sy, isRight = false) {
   // Cancel modes on right-click
   if (isRight) {
     if (G.placing || G.mode) { G.placing = null; G.mode = null; UI.ghostPos = null; sfx('cancel', w.x, w.z, 0.6); return; }
-    commandSelectedAt(w.x, w.z, false);
+    commandSelectedAt(w.x, w.z, false, sx, sy);
     return;
   }
 
@@ -3135,7 +3201,7 @@ function handleWorldClick(sx, sy, isRight = false) {
   }
   // Repair or Sell mode
   if (G.mode === 'repair' || G.mode === 'sell') {
-    const ent = pickEntityAt(w.x, w.z, 2.5);
+    const ent = pickEntityAt(w.x, w.z, 2.5, sx, sy);
     if (ent && ent.isBldg && ent.team === 0) {
       if (G.mode === 'repair') { ent.repair = !ent.repair; evaAlert(ent.repair ? 'Repairing ' + ent.name : 'Repair paused', '#58d8ff', 'click'); }
       else sellBuilding(ent);
@@ -3143,36 +3209,59 @@ function handleWorldClick(sx, sy, isRight = false) {
     G.mode = null;
     return;
   }
-  // Attack-move mode
-  if (G.mode === 'attackMove') { commandSelectedAt(w.x, w.z, true); return; }
+  // Rally-point targeting mode
+  if (G.mode === 'rally') {
+    const b = selectedBuilding();
+    if (b && (b.type === 'barracks' || b.type === 'factory')) {
+      b.rallyX = clamp(w.x, -MAP_H + 2, MAP_H - 2); b.rallyZ = clamp(w.z, -MAP_H + 2, MAP_H - 2);
+      UI.cmdMarker = { x: b.rallyX, z: b.rallyZ, col: [0.3, 1.8, 2.6], t: 0.7 };
+      evaAlert('Rally point set', '#58d8ff', 'click');
+    }
+    G.mode = null;
+    return;
+  }
+  // Explicit Move or Attack-move mode
+  if (G.mode === 'move') { commandSelectedAt(w.x, w.z, false, sx, sy); return; }
+  if (G.mode === 'attackMove') { commandSelectedAt(w.x, w.z, true, sx, sy); return; }
 
   // Select entity or issue touch command
-  const ent = pickEntityAt(w.x, w.z, 2.0);
+  const ent = pickEntityAt(w.x, w.z, 2.0, sx, sy);
   if (ent && ent.team === 0) {
     const now = performance.now();
     if (ent.isUnit && now - UI.lastTapT < 360 && UI.lastTapId === ent.id) {
       // Double-click / double-tap selects all units of same type!
       G.sel = G.units.filter(u => !u.dead && u.team === 0 && u.type === ent.type).map(u => u.id);
-    } else if (UI.keys.Shift) {
+    } else if (UI.keys.Shift && ent.isUnit) {
       if (!G.sel.includes(ent.id)) G.sel.push(ent.id);
     } else {
       G.sel = [ent.id];
     }
+    UI.sellConfirmId = null;
+    if (R.dw < 760 * R.dpr && UI.sidebarOpen) UI.sidebarOpen = false;
     UI.lastTapT = now; UI.lastTapId = ent.id;
     sfx('click', ent.x, ent.z, 0.55);
     return;
   }
   // On touch, tapping empty ground or an enemy while units are selected commands them directly!
   if (UI.touch && selectedUnits().length) {
-    commandSelectedAt(w.x, w.z, false);
+    commandSelectedAt(w.x, w.z, false, sx, sy);
     return;
   }
   // Clicking an enemy with units selected attacks even with left-click if user tapped enemy directly
   if (ent && ent.team !== 0 && selectedUnits().length) {
-    commandSelectedAt(w.x, w.z, false);
+    commandSelectedAt(w.x, w.z, false, sx, sy);
+    return;
+  }
+  // Tapping an enemy with no friendly units selected inspects enemy intel
+  if (ent && ent.team !== 0) {
+    G.sel = [ent.id];
+    UI.sellConfirmId = null;
+    if (R.dw < 760 * R.dpr && UI.sidebarOpen) UI.sidebarOpen = false;
+    sfx('click', ent.x, ent.z, 0.45);
     return;
   }
   G.sel.length = 0;
+  UI.sellConfirmId = null;
 }
 
 function hitButton(sx, sy, isRight = false) {
@@ -3346,18 +3435,18 @@ function initUI() {
     AU.unlock();
     UI.keys[e.key] = true;
     const k = e.key.toLowerCase();
-    if (k === 'escape') { G.placing = null; G.mode = null; UI.ghostPos = null; UI.menuOpen = false; G.sel.length = 0; }
+    if (k === 'escape') { G.placing = null; G.mode = null; UI.ghostPos = null; UI.menuOpen = false; UI.sellConfirmId = null; G.sel.length = 0; }
     else if (k === 'p') G.paused = !G.paused;
     else if (k === 'm') AU.setMuted(!AU.muted);
     else if (k === 'h') centerOnHQ();
     else if (k === 'a' && selectedUnits().length) { G.mode = 'attackMove'; }
-    else if (k === 's') { for (const u of selectedUnits()) { u.path.length = 0; u.order = 'idle'; u.targetId = null; } }
+    else if (k === 's') { stopUnits(selectedUnits()); }
     else if (k === 'r') { G.mode = G.mode === 'repair' ? null : 'repair'; G.placing = null; }
     else if (k === 'x') { G.mode = G.mode === 'sell' ? null : 'sell'; G.placing = null; }
     else if (k === 'tab') { e.preventDefault(); G.speed = G.speed === 1 ? 2 : 1; }
     else if (k >= '1' && k <= '5') {
       if (e.ctrlKey || e.metaKey) { G.groups[k] = G.sel.slice(); evaAlert('Group ' + k + ' assigned', '#74e0ff', 'click'); }
-      else if (G.groups[k]) { G.sel = G.groups[k].filter(id => findEntityById(id)); }
+      else if (G.groups[k]) { G.sel = G.groups[k].filter(id => findEntityById(id)); UI.sellConfirmId = null; }
     }
   });
   window.addEventListener('keyup', e => { UI.keys[e.key] = false; });
@@ -3724,44 +3813,276 @@ function drawUI() {
     }
   }
 
-  // 6. Bottom-Left Selection / Touch Command Strip
-  const botY = H - sB - pad - 38 * d;
+  // 6. Bottom Utility Strip, Contextual Selection Menu & Active Mode Banner
+  const botRowH = 34 * d;
+  const botRowY = H - sB - pad - botRowH;
   const selU = selectedUnits();
+  const selB = selU.length ? null : selectedBuilding();
+  const selE = (selU.length || selB) ? null : selectedEnemy();
+  const availW = (UI.sidebarOpen && !compact) ? (W - sL - sR - sbW - pad * 2.5) : (W - sL - sR - pad * 2);
+  const cardW = Math.min(availW, (narrow ? 420 : 396) * d);
+  const cardX = sL + pad;
+  let stackTopY = botRowY;
+
   if (G.placing && UI.touch) {
     // Touch Confirm / Cancel Deployment Bar
-    const bw = 104 * d, bh = 38 * d, bx = sL + pad;
+    const bw = 104 * d, bh = 38 * d, bx = sL + pad, by = H - sB - pad - bh;
     const canDeploy = UI.ghostPos && UI.ghostPos.valid;
-    box(bx, botY, bw, bh, canDeploy ? 'rgba(32,120,64,0.92)' : 'rgba(40,46,44,0.85)', canDeploy ? '#56ff88' : '#708078', 1.5 * d);
-    txt('DEPLOY', bx + bw * 0.5, botY + bh * 0.5, 11, canDeploy ? '#fff' : '#8a9a90', 'center');
-    addBtn(bx, botY, bw, bh, () => {
+    box(bx, by, bw, bh, canDeploy ? 'rgba(32,120,64,0.92)' : 'rgba(40,46,44,0.85)', canDeploy ? '#56ff88' : '#708078', 1.5 * d);
+    txt('DEPLOY', bx + bw * 0.5, by + bh * 0.5, 11, canDeploy ? '#fff' : '#8a9a90', 'center');
+    addBtn(bx, by, bw, bh, () => {
       if (UI.ghostPos && placeReadyBuilding(team, G.placing, UI.ghostPos.x, UI.ghostPos.z)) UI.ghostPos = null;
       else evaAlert('Tap valid flat ground near your base first', '#ff8048', 'alert');
     });
-    box(bx + bw + 8 * d, botY, 84 * d, bh, panelBg, '#ff5448', 1.5 * d);
-    txt('CANCEL', bx + bw + 50 * d, botY + bh * 0.5, 11, '#ff7870', 'center');
-    addBtn(bx + bw + 8 * d, botY, 84 * d, bh, () => { G.placing = null; UI.ghostPos = null; });
+    box(bx + bw + 8 * d, by, 84 * d, bh, panelBg, '#ff5448', 1.5 * d);
+    txt('CANCEL', bx + bw + 50 * d, by + bh * 0.5, 11, '#ff7870', 'center');
+    addBtn(bx + bw + 8 * d, by, 84 * d, bh, () => { G.placing = null; UI.ghostPos = null; });
+    // Placement instruction pill above deploy buttons
+    const ph = 28 * d, py = by - ph - 6 * d;
+    box(cardX, py, cardW, ph, 'rgba(8,14,12,0.9)', '#56ff88', 1.2 * d);
+    txt('DEPLOY ' + BDEF[G.placing][team.faction].name.toUpperCase() + ' · Tap flat base ground', cardX + 10 * d, py + ph * 0.5, 9.5, '#d8ffe4', 'left');
+    stackTopY = py;
   } else {
-    // Tactical Command Strip (super handy on touch AND desktop!)
-    const cmds = [
-      { l: UI.boxMode ? 'BOX:ON' : 'BOX', on: UI.boxMode, show: UI.touch, fn: () => { UI.boxMode = !UI.boxMode; } },
-      { l: 'ARMY', on: false, show: true, fn: () => { G.sel = G.units.filter(u => !u.dead && u.team === 0 && !u.def.harv).map(u => u.id); sfx('click', CAM.x, CAM.z, 0.55); } },
-      { l: 'ATK-MV', on: G.mode === 'attackMove', show: selU.length > 0, fn: () => { G.mode = G.mode === 'attackMove' ? null : 'attackMove'; } },
-      { l: 'STOP', on: false, show: selU.length > 0, fn: () => { for (const u of selU) { u.path.length = 0; u.order = 'idle'; u.targetId = null; } } },
+    // Bottom-Left Quick Utility Buttons (never overlap bottom-right 1x/II/SFX on narrow screens!)
+    const uCmds = [
+      { l: UI.boxMode ? 'BOX:ON' : 'BOX', on: UI.boxMode, show: UI.touch, fn: () => { UI.boxMode = !UI.boxMode; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { l: 'ARMY', on: false, show: true, fn: () => {
+        const army = G.units.filter(u => !u.dead && u.team === 0 && !u.def.harv).map(u => u.id);
+        if (army.length) {
+          G.sel = army; UI.sellConfirmId = null;
+          if (compact && UI.sidebarOpen) UI.sidebarOpen = false;
+          sfx('click', CAM.x, CAM.z, 0.55);
+        } else {
+          evaAlert('No combat units · Train from Barracks or War Factory', '#f0c450', 'alert');
+        }
+      } },
     ].filter(c => c.show);
     let cx = sL + pad;
-    for (const c of cmds) {
-      const cw = 64 * d, ch = 34 * d;
-      box(cx, botY + 4 * d, cw, ch, c.on ? accentDim : panelBg, c.on ? accent : 'rgba(130,170,150,0.45)');
-      txt(c.l, cx + cw * 0.5, botY + 4 * d + ch * 0.5, 9.5, c.on ? '#fff' : '#d2e2d8', 'center');
-      addBtn(cx, botY + 4 * d, cw, ch, c.fn);
+    const cw = (narrow ? 58 : 64) * d;
+    for (const c of uCmds) {
+      box(cx, botRowY, cw, botRowH, c.on ? accentDim : panelBg, c.on ? accent : 'rgba(130,170,150,0.45)');
+      txt(c.l, cx + cw * 0.5, botRowY + botRowH * 0.5, 9.5, c.on ? '#fff' : '#d2e2d8', 'center');
+      addBtn(cx, botRowY, cw, botRowH, c.fn);
       cx += cw + 6 * d;
     }
-    if (selU.length) {
-      const lbl = selU.length === 1 ? selU[0].def.name : (selU.length + ' units selected');
-      box(cx, botY + 4 * d, (lbl.length * 7.5 + 18) * d, 34 * d, panelBg, accent);
-      txt(lbl, cx + 9 * d, botY + 21 * d, 10, '#e8f4ec', 'left');
-    } else if (!UI.touch && G.t < 18) {
-      txt('Drag: Select · Right-click: Move/Attack · WASD/Mid-drag: Pan · Wheel: Zoom', cx + 6 * d, botY + 22 * d, 9.5, 'rgba(195,215,205,0.72)', 'left', false);
+    if (!UI.touch && !selU.length && !selB && !selE && G.t < 18) {
+      txt('Click: Select · Drag: Box · Right-click: Move/Attack · WASD: Pan · Wheel: Zoom', cx + 6 * d, botRowY + botRowH * 0.5, 9.5, 'rgba(195,215,205,0.72)', 'left', false);
+    }
+
+    // Contextual Selection Command Card (for ANY selected Unit, Building, or Enemy!)
+    if (G.phase === 'play' && !(compact && UI.sidebarOpen) && (selU.length || selB || selE)) {
+      if (selE) {
+        // Enemy Read-Only Intel Card
+        const ch = 40 * d, cy = botRowY - ch - 8 * d;
+        stackTopY = cy;
+        box(cardX, cy, cardW, ch, 'rgba(14,8,9,0.92)', '#ff4448', 1.4 * d);
+        ctx.fillStyle = '#ff4448'; ctx.fillRect(cardX + 1, cy + 1, 3.5 * d, ch - 2);
+        addBtn(cardX, cy, cardW, ch, () => {});
+        const eName = (selE.isBldg ? selE.name : selE.def.name).toUpperCase();
+        txt('HOSTILE · ' + eName, cardX + 11 * d, cy + 14 * d, 10, '#ff8888', 'left');
+        const pct = sat(selE.hp / selE.maxHp);
+        const hbw = Math.min(130 * d, cardW * 0.42), hbh = 5 * d;
+        ctx.fillStyle = '#261416'; ctx.fillRect(cardX + 11 * d, cy + 25 * d, hbw, hbh);
+        ctx.fillStyle = '#ff4448'; ctx.fillRect(cardX + 11 * d, cy + 25 * d, hbw * pct, hbh);
+        txt(Math.ceil(selE.hp) + '/' + selE.maxHp + ' HP', cardX + 17 * d + hbw, cy + 27.5 * d, 8.5, '#d8b4b4', 'left', false);
+        const xb = cardX + cardW - 28 * d, yb = cy + 8 * d;
+        box(xb, yb, 22 * d, 22 * d, 'rgba(40,18,20,0.85)', 'rgba(255,100,100,0.5)');
+        txt('×', xb + 11 * d, yb + 11 * d, 12, '#ffb0b0', 'center');
+        addBtn(xb, yb, 22 * d, 22 * d, () => { G.sel.length = 0; sfx('click', CAM.x, CAM.z, 0.45); });
+      } else {
+        // Friendly Building OR Unit(s) Action Menu Card
+        const ch = 76 * d, cy = botRowY - ch - 8 * d;
+        stackTopY = cy;
+        box(cardX, cy, cardW, ch, 'rgba(7,12,10,0.92)', accent, 1.5 * d);
+        ctx.fillStyle = accent; ctx.fillRect(cardX + 1, cy + 1, 3.5 * d, ch - 2);
+        addBtn(cardX, cy, cardW, ch, () => {});
+
+        // Header info + Close button
+        let title = '', sub = '', subCol = '#a6c4b2', hpCur = 0, hpMax = 0, extraBar = null;
+        const actions = [];
+
+        if (selB) {
+          const b = selB, def = BDEF[b.type];
+          title = b.name.toUpperCase();
+          hpCur = b.hp; hpMax = b.maxHp;
+          if (b.repair) { sub = 'REPAIRING'; subCol = '#58d8ff'; }
+          else if (b.lowPow && def.pow < 0) { sub = 'LOW PWR'; subCol = '#ff5444'; }
+          else if (def.pow > 0) { sub = '+' + def.pow + ' PWR'; subCol = '#56f088'; }
+          else if (def.pow < 0) { sub = def.pow + ' PWR'; subCol = '#9cb4a6'; }
+
+          // Context-specific primary actions by structure type
+          if (b.type === 'cyard') {
+            actions.push({ l: 'BUILD', hi: true, fn: () => { UI.tab = 0; UI.sidebarOpen = true; sfx('click', CAM.x, CAM.z, 0.55); } });
+            actions.push({ l: 'DEFENSE', fn: () => { UI.tab = 1; UI.sidebarOpen = true; sfx('click', CAM.x, CAM.z, 0.55); } });
+          } else if (b.type === 'barracks') {
+            actions.push({ l: 'TRAIN', hi: true, fn: () => { UI.tab = 2; UI.sidebarOpen = true; sfx('click', CAM.x, CAM.z, 0.55); } });
+            actions.push({ l: 'RALLY', on: G.mode === 'rally', fn: () => { G.mode = G.mode === 'rally' ? null : 'rally'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.5); } });
+          } else if (b.type === 'factory') {
+            actions.push({ l: 'TRAIN', hi: true, fn: () => { UI.tab = 3; UI.sidebarOpen = true; sfx('click', CAM.x, CAM.z, 0.55); } });
+            actions.push({ l: 'RALLY', on: G.mode === 'rally', fn: () => { G.mode = G.mode === 'rally' ? null : 'rally'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.5); } });
+          } else if (b.type === 'refinery') {
+            actions.push({ l: 'HARVESTER', hi: true, fn: () => {
+              const harvs = G.units.filter(u => !u.dead && u.team === 0 && u.def.harv);
+              if (harvs.length) {
+                G.sel = harvs.map(u => u.id); UI.sellConfirmId = null;
+                CAM.tx = harvs[0].x; CAM.tz = harvs[0].z;
+                sfx('click', harvs[0].x, harvs[0].z, 0.55);
+              } else if (hasBuilding(0, 'factory')) {
+                UI.tab = 3; UI.sidebarOpen = true;
+                evaAlert('No Harvester · Train one in War Factory', '#f0c450', 'click');
+              } else {
+                evaAlert('No Harvester · Build a War Factory first', '#ff6248', 'alert');
+              }
+            } });
+          } else if (b.type === 'super') {
+            const rem = Math.ceil(team.superMax - team.superCharge);
+            actions.push({
+              l: team.superReady ? (isGdi ? 'FIRE ION' : 'LAUNCH') : ('WAIT ' + rem + 's'),
+              hi: team.superReady,
+              on: G.mode === 'super',
+              dis: !team.superReady,
+              col: isGdi ? '#48d4ff' : '#48ff6c',
+              fn: () => { if (team.superReady) { G.mode = G.mode === 'super' ? null : 'super'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.7); } },
+            });
+          } else if (b.type === 'tech') {
+            actions.push({ l: 'RADAR', hi: true, fn: () => { UI.sidebarOpen = true; sfx('click', CAM.x, CAM.z, 0.5); } });
+          } else if (b.type === 'power') {
+            actions.push({ l: 'BUILD', fn: () => { UI.tab = 0; UI.sidebarOpen = true; sfx('click', CAM.x, CAM.z, 0.5); } });
+          } else {
+            actions.push({ l: 'DEFENSE', fn: () => { UI.tab = 1; UI.sidebarOpen = true; sfx('click', CAM.x, CAM.z, 0.5); } });
+          }
+
+          // Universal Structure Actions: Repair & 2-Tap Sell
+          const fullHp = b.hp >= b.maxHp - 0.5;
+          actions.push({
+            l: b.repair ? 'STOP REP' : 'REPAIR',
+            on: b.repair,
+            dis: fullHp && !b.repair,
+            col: '#58d8ff',
+            fn: () => {
+              if (fullHp && !b.repair) { evaAlert(b.name + ' is at full health', '#8ab4a0', 'click'); return; }
+              b.repair = !b.repair;
+              evaAlert(b.repair ? 'Repairing ' + b.name : 'Repair paused', '#58d8ff', 'click');
+            },
+          });
+          const refund = Math.round(def.cost * 0.5 * (0.4 + 0.6 * (b.hp / b.maxHp)));
+          const confirming = UI.sellConfirmId === b.id;
+          actions.push({
+            l: confirming ? ('+$' + refund + '?') : 'SELL',
+            danger: confirming,
+            col: '#ff5448',
+            fn: () => {
+              if (confirming) { UI.sellConfirmId = null; sellBuilding(b); }
+              else { UI.sellConfirmId = b.id; sfx('click', b.x, b.z, 0.5); }
+            },
+          });
+        } else {
+          // Friendly Unit(s) Selected
+          const allHarv = selU.every(u => u.def.harv);
+          for (const u of selU) { hpCur += u.hp; hpMax += u.maxHp; }
+          if (selU.length === 1) {
+            const u = selU[0];
+            title = u.def.name.toUpperCase();
+            if (u.def.harv) {
+              const st = u.harvState === 'mining' ? 'MINING' : u.harvState === 'toRef' ? 'RETURNING' : u.harvState === 'unload' ? 'UNLOADING' : u.harvState === 'toNode' ? 'SEEKING' : u.order === 'move' ? 'MOVING' : 'HOLD';
+              sub = st;
+              subCol = u.harvState === 'mining' || u.harvState === 'unload' ? '#56f088' : (st === 'HOLD' ? '#f0c450' : '#74e0ff');
+              extraBar = { pct: sat(u.cargo / u.def.cap), col: u.cargoBlue ? '#38ccff' : '#30f068', lbl: '$' + Math.round(u.cargo) };
+            } else {
+              sub = u.order === 'attack' ? 'ENGAGING' : u.order === 'attackMove' ? 'ATK-MOVE' : u.order === 'move' ? 'MOVING' : 'READY';
+              subCol = u.order === 'attack' || u.order === 'attackMove' ? '#ff8854' : (u.order === 'move' ? '#74e0ff' : '#56f088');
+            }
+          } else {
+            title = selU.length + ' UNITS SELECTED';
+            const moving = selU.some(u => u.order === 'move' || u.order === 'attackMove' || u.order === 'attack');
+            sub = moving ? 'ACTIVE' : 'READY';
+            subCol = moving ? '#74e0ff' : '#56f088';
+          }
+
+          if (allHarv) {
+            const mining = selU.some(u => u.harvState === 'mining' || u.harvState === 'toNode' || u.harvState === 'seek');
+            const returning = selU.some(u => u.harvState === 'toRef' || u.harvState === 'unload');
+            actions.push({ l: 'HARVEST', hi: !mining, on: mining, col: '#56f088', fn: () => { G.mode = null; sendHarvestersToMine(selU); } });
+            actions.push({ l: 'RETURN', on: returning, col: '#58d8ff', fn: () => { G.mode = null; sendHarvestersToRefinery(selU); } });
+            actions.push({ l: 'MOVE', on: G.mode === 'move', fn: () => { G.mode = G.mode === 'move' ? null : 'move'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.5); } });
+            actions.push({ l: 'STOP', fn: () => { G.mode = null; stopUnits(selU); sfx('click', CAM.x, CAM.z, 0.5); } });
+          } else {
+            actions.push({ l: 'MOVE', on: G.mode === 'move', fn: () => { G.mode = G.mode === 'move' ? null : 'move'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.5); } });
+            actions.push({ l: 'ATK-MV', on: G.mode === 'attackMove', col: '#ff9644', fn: () => { G.mode = G.mode === 'attackMove' ? null : 'attackMove'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.5); } });
+            actions.push({ l: 'STOP', fn: () => { G.mode = null; stopUnits(selU); sfx('click', CAM.x, CAM.z, 0.5); } });
+            const singleType = selU.every(u => u.type === selU[0].type);
+            const sameType = singleType ? G.units.filter(u => !u.dead && u.team === 0 && u.type === selU[0].type) : [];
+            if (singleType && sameType.length > selU.length) {
+              actions.push({ l: 'ALL x' + sameType.length, hi: true, fn: () => { G.sel = sameType.map(u => u.id); sfx('click', CAM.x, CAM.z, 0.55); } });
+            } else {
+              actions.push({ l: 'RETREAT', fn: () => { G.mode = null; retreatUnitsToBase(selU); } });
+            }
+          }
+        }
+
+        // Draw Card Header Row
+        txt(title.slice(0, 22), cardX + 11 * d, cy + 13 * d, 10, '#f2faf4', 'left');
+        // Inline HP Bar & Status below/beside title
+        const pct = sat(hpCur / Math.max(1, hpMax));
+        const hbw = Math.min(82 * d, cardW * 0.24), hbh = 5 * d, hby = cy + 23 * d;
+        ctx.fillStyle = '#15201a'; ctx.fillRect(cardX + 11 * d, hby, hbw, hbh);
+        ctx.fillStyle = pct > 0.5 ? '#48f084' : pct > 0.25 ? '#f0c440' : '#ff4040';
+        ctx.fillRect(cardX + 11 * d, hby, hbw * pct, hbh);
+        const hpLabel = selU.length > 1 ? (Math.round(pct * 100) + '% HP') : (Math.ceil(hpCur) + '/' + hpMax);
+        txt(hpLabel, cardX + 16 * d + hbw, hby + hbh * 0.5, 8.5, '#b6cec0', 'left', false);
+        if (extraBar) {
+          const ebx = cardX + 74 * d + hbw, ebw = Math.min(46 * d, cardW * 0.14);
+          ctx.fillStyle = '#14201a'; ctx.fillRect(ebx, hby, ebw, hbh);
+          ctx.fillStyle = extraBar.col; ctx.fillRect(ebx, hby, ebw * extraBar.pct, hbh);
+          txt(extraBar.lbl, ebx + ebw + 4 * d, hby + hbh * 0.5, 8.5, '#92f0b0', 'left', false);
+        }
+        if (sub) txt(sub, cardX + cardW - 34 * d, cy + 15 * d, 8.5, subCol, 'right');
+
+        // Deselect [×] button
+        const xb = cardX + cardW - 26 * d, yb = cy + 5 * d;
+        box(xb, yb, 20 * d, 20 * d, 'rgba(20,28,25,0.9)', 'rgba(130,170,150,0.45)');
+        txt('×', xb + 10 * d, yb + 10 * d, 12, '#c8dad0', 'center');
+        addBtn(xb - 3 * d, yb - 3 * d, 26 * d, 26 * d, () => {
+          G.sel.length = 0; G.mode = null; UI.sellConfirmId = null;
+          sfx('click', CAM.x, CAM.z, 0.45);
+        });
+
+        // Draw Action Buttons Row
+        const gap = 5 * d, padX = 8 * d, btnY = cy + 35 * d, btnH = 34 * d;
+        const btnW = (cardW - padX * 2 - gap * (actions.length - 1)) / Math.max(1, actions.length);
+        for (let i = 0; i < actions.length; i++) {
+          const a = actions[i];
+          const bx = cardX + padX + i * (btnW + gap);
+          const stroke = a.danger ? '#ff5448' : a.on ? (a.col || accent) : a.hi ? (a.col || accent) : a.dis ? 'rgba(90,108,98,0.28)' : 'rgba(130,170,150,0.45)';
+          const fill = a.danger ? 'rgba(130,24,24,0.88)' : a.on ? (a.col ? 'rgba(40,95,110,0.48)' : accentDim) : a.hi ? accentDim : a.dis ? 'rgba(12,16,14,0.65)' : 'rgba(18,26,23,0.92)';
+          const tCol = a.danger ? '#fff' : a.on ? '#fff' : a.hi ? '#fff' : a.dis ? '#5a6b62' : '#dcebe2';
+          box(bx, btnY, btnW, btnH, fill, stroke, (a.on || a.danger || a.hi) ? 1.4 * d : 1 * d);
+          txt(a.l, bx + btnW * 0.5, btnY + btnH * 0.5, narrow ? 9 : 9.5, tCol, 'center');
+          addBtn(bx, btnY, btnW, btnH, a.fn);
+        }
+      }
+    }
+
+    // Active Targeting Mode Prompt Banner (Move / Attack-Move / Rally / Repair / Sell / Superweapon)
+    if (G.phase === 'play' && G.mode && !(compact && UI.sidebarOpen)) {
+      const modeInfo = {
+        move:       { msg: 'MOVE · Tap destination on map', col: '#56ff88' },
+        attackMove: { msg: 'ATTACK-MOVE · Tap target or ground', col: '#ff9644' },
+        rally:      { msg: 'RALLY POINT · Tap spawn destination', col: '#58d8ff' },
+        repair:     { msg: 'REPAIR · Tap a friendly structure', col: '#58d8ff' },
+        sell:       { msg: 'SELL · Tap a friendly structure', col: '#ff5448' },
+        super:      { msg: (isGdi ? 'ION CANNON' : 'NUCLEAR STRIKE') + ' · Tap target zone', col: isGdi ? '#48d4ff' : '#48ff6c' },
+      }[G.mode];
+      if (modeInfo) {
+        const bh = 30 * d, by = stackTopY - bh - 6 * d;
+        box(cardX, by, cardW, bh, 'rgba(8,13,11,0.94)', modeInfo.col, 1.3 * d);
+        addBtn(cardX, by, cardW, bh, () => {});
+        txt(modeInfo.msg, cardX + 10 * d, by + bh * 0.5, 9.5, modeInfo.col, 'left');
+        const cbW = 58 * d, cbX = cardX + cardW - cbW - 4 * d;
+        box(cbX, by + 4 * d, cbW, bh - 8 * d, 'rgba(42,18,18,0.85)', '#ff6248');
+        txt('CANCEL', cbX + cbW * 0.5, by + bh * 0.5, 8.5, '#ff9888', 'center');
+        addBtn(cbX, by + 3 * d, cbW, bh - 6 * d, () => { G.mode = null; sfx('cancel', CAM.x, CAM.z, 0.5); });
+      }
     }
   }
 

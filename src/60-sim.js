@@ -419,7 +419,7 @@ function issueMove(units, tx, tz, attackMove = false) {
     u.order = attackMove ? 'attackMove' : 'move';
     u.targetId = null; u.moveX = gx; u.moveZ = gz;
     u.path = u.def.air ? [[gx, gz]] : G.M.findPath(u.x, u.z, gx, gz);
-    if (u.def.harv) u.harvState = null;
+    if (u.def.harv) u.harvState = 'hold';
   }
 }
 
@@ -872,14 +872,16 @@ function drawDynamicModels() {
     }
     // Ground selection ring for selected units
     if (G.sel.includes(u.id)) {
-      fxRing(u.x, G.M.heightAt(u.x, u.z), u.z, u.rad * 2.7, 0.35, 2.4, 0.9, 0.95, 0.10, 0);
+      const fr = u.team === 0;
+      fxRing(u.x, G.M.heightAt(u.x, u.z), u.z, u.rad * 2.7, fr ? 0.35 : 2.6, fr ? 2.4 : 0.35, fr ? 0.9 : 0.3, 0.95, 0.10, 0);
     }
   }
   for (const b of G.buildings) {
     if (b.dead) continue;
     if (G.sel.includes(b.id)) {
-      fxRing(b.x, b.y, b.z, b.rad * 2.35, 0.4, 2.3, 1.0, 0.9, 0.08, 0);
-      if (b.type === 'barracks' || b.type === 'factory') {
+      const fr = b.team === 0;
+      fxRing(b.x, b.y, b.z, b.rad * 2.35, fr ? 0.4 : 2.6, fr ? 2.3 : 0.35, fr ? 1.0 : 0.3, 0.9, 0.08, 0);
+      if (fr && (b.type === 'barracks' || b.type === 'factory')) {
         fxRing(b.rallyX, G.M.heightAt(b.rallyX, b.rallyZ), b.rallyZ, 1.3, 0.4, 1.8, 2.6, 0.75, 0.12, 1);
       }
     }
