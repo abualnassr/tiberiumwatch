@@ -1,12 +1,13 @@
 const G = {
   M: null, t: 0, phase: 'play', phaseT: 0, winner: null, paused: false, speed: 1,
   playerFaction: 'gdi', enemyFaction: 'nod', diff: 'normal', zoneIdx: 0, seed: 42,
-  teams: [], buildings: [], units: [], projs: [], strikes: [],
+  preset: 'classic', nextPhase: 'play', nextPreset: 'classic',
+  teams: [], buildings: [], units: [], projs: [], strikes: [], spikes: [],
   nextId: 1,
   // Player interaction state
   sel: [], // selected unit/building ids
   placing: null, // building type ready to place
-  mode: null, // null | 'attackMove' | 'repair' | 'sell' | 'super'
+  mode: null, // null | 'move' | 'attackMove' | 'rally' | 'repair' | 'sell' | 'super'
   groups: {}, // control groups 1..5
   alerts: [], // EVA banner queue
 };
@@ -97,10 +98,12 @@ function canTrainUnit(team, type) {
   return true;
 }
 
-function evaAlert(msg, col = '#56f088', snd = 'eva') {
+function evaAlert(msg, col = '#56f088', snd = 'eva', voice = null) {
+  if (G.phase === 'title') return;
   G.alerts.unshift({ msg, col, t: 3.6 });
   if (G.alerts.length > 4) G.alerts.pop();
   if (snd) sfx(snd, CAM.x, CAM.z, 0.85);
+  if (voice) AU.speak(voice);
 }
 
 function recalcPower(team) {
@@ -114,7 +117,7 @@ function recalcPower(team) {
   const wasLow = team.lowPow;
   team.powGen = gen; team.powUse = use; team.lowPow = use > gen;
   team.hasRadar = radar && !team.lowPow;
-  if (team.isPlayer && team.lowPow && !wasLow && G.t > 2) evaAlert('LOW POWER · Build Power Plant', '#ff5444', 'alert');
+  if (team.isPlayer && team.lowPow && !wasLow && G.t > 2) evaAlert('LOW POWER · Build Power Plant', '#ff5444', 'alert', 'Low power.');
   for (const b of G.buildings) if (b.team === team.id) b.lowPow = team.lowPow;
 }
 
@@ -154,6 +157,17 @@ function createBuilding(teamId, type, x, z, instant = false) {
   return b;
 }
 
+function createSpike(x, z) {
+  const y = G.M.heightAt(x, z);
+  const { group, rotor } = buildSpikeModel();
+  group.position.set(x, y, z);
+  R.scene.add(group);
+  G.M.markBuilding(x, z, 1.35, true);
+  const sp = { id: G.nextId++, x, y, z, rad: 1.4, owner: -1, capTeam: -1, cap: 0, payT: 0, group, rotor };
+  G.spikes.push(sp);
+  return sp;
+}
+
 function spawnUnit(teamId, type, x, z) {
   const team = G.teams[teamId], def = UDEF[type]; if (!def) return null;
   const y = def.air ? G.M.heightAt(x, z) + 3.2 : G.M.heightAt(x, z);
@@ -161,10 +175,11 @@ function spawnUnit(teamId, type, x, z) {
     id: G.nextId++, isUnit: true, team: teamId, faction: team.faction, type, def,
     x, y, z, vx: 0, vz: 0, yaw: teamId === 0 ? Math.atan2(1, -1) : Math.atan2(-1, 1), turYaw: 0,
     hp: def.hp, maxHp: def.hp, rad: def.rad, armor: def.armor,
+    kills: 0, vet: 0,
     path: [], order: 'idle', targetId: null, moveX: x, moveZ: z,
     cd: rr(0, 0.25), flash: 0, ph: rr(0, TAU), dead: false,
     // Harvester fields
-    cargo: 0, cargoBlue: false, harvState: def.harv ? 'seek' : null, harvNode: null, harvRef: null,
+    cargo: 0, cargoBlue: false, harvState: def.harv ? 'seek' : null, harvNode: null, harvRef: null, unloadSum: 0,
   };
   u.turYaw = u.yaw;
   G.units.push(u);
@@ -235,6 +250,7 @@ function sellBuilding(b) {
   // Classic C&C touch: selling spawns 1-2 riflemen!
   const inf = team.faction === 'gdi' ? 'gdi_rifle' : 'nod_militant';
   spawnUnit(b.team, inf, b.x + rr(-1, 1), b.z + rr(-1, 1));
+  fxPopup(b.x, b.y + 1.8, b.z, '+$' + refund, '#f0c450');
   destroyBuilding(b, true);
   if (team.isPlayer) evaAlert('Sold +' + refund + ' cr', '#f0c450', 'coin');
 }
@@ -255,17 +271,37 @@ function destroyBuilding(b, sold = false) {
   const si = G.sel.indexOf(b.id); if (si >= 0) G.sel.splice(si, 1);
 }
 
-function damageEntity(target, rawDmg, wpn, attackerTeam) {
+function promoteUnit(u) {
+  if (!u || u.dead || !u.isUnit) return;
+  u.kills++;
+  const nv = u.kills >= 5 ? 3 : u.kills >= 3 ? 2 : u.kills >= 1 ? 1 : 0;
+  if (nv > u.vet) {
+    u.vet = nv;
+    u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.35);
+    fxTimed(u.x, u.y + 0.2, u.z, 0.5, 2.6, 2.8, 2.1, 0.4, 0.95, 0.65, 1, 1, 0.14);
+    if (u.team === 0 && G.phase === 'play') {
+      const lbl = nv === 3 ? '★★★ HEROIC!' : nv === 2 ? '★★ ELITE!' : '★ VETERAN!';
+      fxPopup(u.x, u.y + 1.5, u.z, lbl, '#ffd84a');
+      sfx('promote', u.x, u.z, 0.75);
+    }
+  }
+}
+
+function damageEntity(target, rawDmg, wpn, attackerTeam, attackerId = 0) {
   if (!target || target.dead) return;
   const dmg = rawDmg * dmgMult(wpn, target.armor);
   target.hp -= dmg;
   if (target.isUnit) target.flash = 1;
   if (target.team === 0 && (!G._lastAtkAlert || G.t - G._lastAtkAlert > 14)) {
     G._lastAtkAlert = G.t;
-    evaAlert(target.isBldg ? 'Base under attack!' : 'Units under attack!', '#ff6248', 'alert');
+    evaAlert(target.isBldg ? 'Base under attack!' : 'Units under attack!', '#ff6248', 'alert', target.isBldg ? 'Base under attack.' : 'Our units are under attack.');
   }
   if (target.hp <= 0) {
     if (attackerTeam !== undefined && G.teams[attackerTeam]) G.teams[attackerTeam].stats.kills++;
+    if (attackerId) {
+      const att = findEntityById(attackerId);
+      if (att && att.isUnit) promoteUnit(att);
+    }
     if (target.isBldg) destroyBuilding(target, false);
     else killUnit(target);
   }
@@ -286,15 +322,19 @@ function killUnit(u) {
 
 function fireWeapon(src, target, wpn, dmg, sx, sy, sz) {
   const tx = target.x, ty = target.y + (target.isBldg ? 0.8 : (target.def && target.def.air ? 0 : 0.4)), tz = target.z;
+  const vet = src.isUnit ? (src.vet || 0) : 0;
+  const vDmg = dmg * (1 + vet * 0.15);
+  const attId = src.isUnit ? src.id : 0;
+  const heroic = vet >= 3;
   if (wpn === 'bullet') {
-    fxBeam(sx, sy, sz, tx + rr(-0.2, 0.2), ty + rr(-0.15, 0.15), tz + rr(-0.2, 0.2), 0.04, 0xffd87a, 0.09, false);
-    fxTimed(sx, sy, sz, 0.12, 0.35, 2.2, 1.7, 0.6, 0.9, 0.09);
-    damageEntity(target, dmg, wpn, src.team);
+    fxBeam(sx, sy, sz, tx + rr(-0.2, 0.2), ty + rr(-0.15, 0.15), tz + rr(-0.2, 0.2), heroic ? 0.06 : 0.04, heroic ? 0xff5a28 : 0xffd87a, 0.09, heroic);
+    fxTimed(sx, sy, sz, 0.12, 0.35, 2.2, heroic ? 0.9 : 1.7, heroic ? 0.25 : 0.6, 0.9, 0.09);
+    damageEntity(target, vDmg, wpn, src.team, attId);
     sfx('rifle', sx, sz, 0.35);
   } else if (wpn === 'laser') {
-    fxBeam(sx, sy, sz, tx, ty, tz, 0.085, 0xff2838, 0.22, true);
+    fxBeam(sx, sy, sz, tx, ty, tz, heroic ? 0.11 : 0.085, 0xff2838, 0.22, true);
     lightFlash(tx, ty + 0.3, tz, 0xff2838, 120, 0.18, 10);
-    damageEntity(target, dmg, wpn, src.team);
+    damageEntity(target, vDmg, wpn, src.team, attId);
     sfx('laser', sx, sz, 0.55);
   } else if (wpn === 'obelisk') {
     // Iconic searing Obelisk of Light crimson laser!
@@ -302,7 +342,7 @@ function fireWeapon(src, target, wpn, dmg, sx, sy, sz) {
     lightFlash(sx, sy, sz, 0xff2030, 320, 0.4, 18);
     lightFlash(tx, ty + 0.4, tz, 0xff2030, 380, 0.45, 18);
     fxTimed(tx, ty + 0.2, tz, 0.4, 2.2, 2.8, 0.3, 0.3, 1.0, 0.32);
-    damageEntity(target, dmg, wpn, src.team);
+    damageEntity(target, vDmg, wpn, src.team, attId);
     sfx('obelisk', sx, sz, 0.95);
   } else if (wpn === 'sonic') {
     // Piercing cyan Sonic Emitter wave!
@@ -310,8 +350,8 @@ function fireWeapon(src, target, wpn, dmg, sx, sy, sz) {
     fxTimed(tx, ty + 0.2, tz, 0.5, 3.2, 0.4, 1.9, 2.8, 0.9, 0.36, 1, 1);
     lightFlash(tx, ty + 0.4, tz, 0x48d8ff, 340, 0.35, 18);
     // Splash along impact
-    for (const u of G.units) if (!u.dead && u.team !== src.team && !u.def.air && dist2(u.x, u.z, tx, tz) < 5.5) damageEntity(u, dmg * 0.8, wpn, src.team);
-    damageEntity(target, dmg * 0.4, wpn, src.team);
+    for (const u of G.units) if (!u.dead && u.team !== src.team && !u.def.air && dist2(u.x, u.z, tx, tz) < 5.5) damageEntity(u, vDmg * 0.8, wpn, src.team, attId);
+    damageEntity(target, vDmg * 0.4, wpn, src.team, attId);
     sfx('sonic', sx, sz, 0.85);
   } else if (wpn === 'flame') {
     // Volumetric flame stream from Flame Tank!
@@ -321,20 +361,23 @@ function fireWeapon(src, target, wpn, dmg, sx, sy, sz) {
       fxPart(sx, sy, sz, (dx / d) * sp + rr(-1.1, 1.1), rr(0.3, 1.6), (dz / d) * sp + rr(-1.1, 1.1), rr(0.35, 0.65), rr(0.38, 0.72), 2.8, rr(0.8, 1.5), 0.15, { grav: -1.2, drag: 1.4 });
     }
     lightFlash(tx, ty + 0.5, tz, 0xff6a1c, 180, 0.25, 12);
-    for (const u of G.units) if (!u.dead && u.team !== src.team && !u.def.air && dist2(u.x, u.z, tx, tz) < 4.5) damageEntity(u, dmg * 0.65, wpn, src.team);
-    damageEntity(target, dmg * 0.5, wpn, src.team);
+    for (const u of G.units) if (!u.dead && u.team !== src.team && !u.def.air && dist2(u.x, u.z, tx, tz) < 4.5) damageEntity(u, vDmg * 0.65, wpn, src.team, attId);
+    damageEntity(target, vDmg * 0.5, wpn, src.team, attId);
     sfx('flame', sx, sz, 0.5);
   } else {
-    // Ballistic shell / rocket / mammoth twin volley
+    // Ballistic shell / rocket / mammoth twin volley (heroic Mammoth fires glowing railgun beam!)
+    if (heroic && wpn === 'mammoth') {
+      fxBeam(sx, sy, sz, tx, ty, tz, 0.14, 0x70e4ff, 0.24, true);
+    }
     const isRocket = wpn === 'rocket';
     const isMam = wpn === 'mammoth';
     const spd = isRocket ? 13.5 : 18.5;
     G.projs.push({
-      x: sx, y: sy, z: sz, tx, ty, tz, targetId: target.id, team: src.team, wpn, dmg,
-      spd, isRocket: isRocket || (isMam && target.def && target.def.air), splash: isMam ? 1.8 : (wpn === 'cannon' ? 0.9 : 0.6),
+      x: sx, y: sy, z: sz, tx, ty, tz, targetId: target.id, team: src.team, attackerId: attId, wpn, dmg: vDmg,
+      spd, isRocket: isRocket || (isMam && target.def && target.def.air), splash: isMam ? 1.8 : (wpn === 'cannon' ? 0.9 : 0.6), heroic,
     });
-    lightFlash(sx, sy + 0.2, sz, 0xffb048, isMam ? 180 : 110, 0.14, 10);
-    fxTimed(sx, sy, sz, 0.22, 0.68, 2.5, 1.6, 0.4, 0.95, 0.12);
+    lightFlash(sx, sy + 0.2, sz, heroic ? 0xff6830 : 0xffb048, isMam ? 180 : 110, 0.14, 10);
+    fxTimed(sx, sy, sz, 0.22, 0.68, 2.5, heroic ? 0.9 : 1.6, 0.4, 0.95, 0.12);
     sfx(isRocket ? 'rocket' : 'cannon', sx, sz, isMam ? 0.8 : 0.55);
   }
 }
@@ -346,7 +389,7 @@ function fireSuperweapon(team, x, z) {
   const y = G.M.heightAt(x, z);
   const isIon = team.faction === 'gdi';
   G.strikes.push({ team: team.id, isIon, x, y, z, t: 0, det: false });
-  evaAlert(isIon ? 'ION CANNON ACTIVATED!' : 'NUCLEAR MISSILE LAUNCHED!', isIon ? '#68d8ff' : '#64ff74', 'super');
+  evaAlert(isIon ? 'ION CANNON ACTIVATED!' : 'NUCLEAR MISSILE LAUNCHED!', isIon ? '#68d8ff' : '#64ff74', 'super', isIon ? 'Ion Cannon activated.' : 'Nuclear missile launched.');
   return true;
 }
 
@@ -369,6 +412,8 @@ function updateStrikes(dt) {
         fxBeam(s.x, s.y + 38, s.z, s.x, s.y, s.z, 2.35, 0x62dcff, 1.35, true);
         lightFlash(s.x, s.y + 4, s.z, 0x80e8ff, 2800, 1.5, 55);
         FX.shake = 2.1;
+        triggerShockwave(s.x, s.y, s.z, 1.4, 1.15, 0.95);
+        fxScar(s.x, s.z, 9.5, [0.4, 2.0, 2.9], 55);
         fxTimed(s.x, s.y + 0.2, s.z, 1.0, 16.0, 0.5, 2.0, 3.0, 1.0, 1.1, 1, 1, 0.16);
         sfx('ionBlast', s.x, s.z, 1.3);
         const R2 = 9.0 * 9.0;
@@ -455,7 +500,7 @@ function updateProduction(team, dt) {
       if (q.prog >= 1) {
         q.ready = true;
         if (team.isPlayer) {
-          evaAlert(BDEF[q.type][team.faction].name + ' ready — place in base', '#56f088', 'ready');
+          evaAlert(BDEF[q.type][team.faction].name + ' ready — place in base', '#56f088', 'ready', 'Construction complete.');
         }
       }
     }
@@ -479,7 +524,7 @@ function updateProduction(team, dt) {
         const sz = prod.z + (team.id === 0 ? -2.5 : 2.5) + rr(-0.6, 0.6);
         const u = spawnUnit(team.id, item.type, sx, sz);
         if (u && !u.def.harv) issueMove([u], prod.rallyX + rr(-1.4, 1.4), prod.rallyZ + rr(-1.4, 1.4), true);
-        if (team.isPlayer) evaAlert(UDEF[item.type].name + ' ready', '#74e0ff', 'ready');
+        if (team.isPlayer) evaAlert(UDEF[item.type].name + ' ready', '#74e0ff', 'ready', 'Unit ready.');
       }
     }
   }
@@ -489,7 +534,7 @@ function updateProduction(team, dt) {
     team.superCharge += dt;
     if (team.superCharge >= team.superMax) {
       team.superCharge = team.superMax; team.superReady = true;
-      if (team.isPlayer) evaAlert(team.faction === 'gdi' ? 'ION CANNON READY!' : 'NUCLEAR MISSILE READY!', '#68e8ff', 'super');
+      if (team.isPlayer) evaAlert(team.faction === 'gdi' ? 'ION CANNON READY!' : 'NUCLEAR MISSILE READY!', '#68e8ff', 'super', team.faction === 'gdi' ? 'Ion Cannon ready.' : 'Nuclear missile ready.');
     }
   }
   team.creditsShown = damp(team.creditsShown, team.credits, 9, dt);
@@ -609,10 +654,17 @@ function updateHarvester(u, dt) {
     if (dist2(u.x, u.z, u.harvRef.x, u.harvRef.z) < 13.5) { u.harvState = 'unload'; u.path.length = 0; }
     else if (!u.path.length) u.path = G.M.findPath(u.x, u.z, rx, rz);
   } else if (u.harvState === 'unload') {
-    if (!u.harvRef || u.harvRef.dead || u.cargo <= 0.5) { u.cargo = 0; u.harvState = 'seek'; return; }
+    if (!u.harvRef || u.harvRef.dead || u.cargo <= 0.5) {
+      if (u.unloadSum >= 40 && u.team === 0 && G.phase === 'play') {
+        fxPopup(u.x, u.y + 1.5, u.z, '+$' + Math.round(u.unloadSum), u.cargoBlue ? '#48dcff' : '#56ff88');
+        sfx('coin', u.x, u.z, 0.45);
+      }
+      u.unloadSum = 0; u.cargo = 0; u.harvState = 'seek'; return;
+    }
     const dump = Math.min(u.cargo, 380 * dt);
     const val = dump * (u.cargoBlue ? 1.65 : 1.0);
-    u.cargo -= dump; team.credits += val; team.stats.harvested += val;
+    u.cargo -= dump; u.unloadSum = (u.unloadSum || 0) + val;
+    team.credits += val; team.stats.harvested += val;
     if (rnd() < dt * 6) fxPart(u.x, u.y + 0.8, u.z, rr(-0.4, 0.4), rr(1.5, 2.8), rr(-0.4, 0.4), 0.4, 0.13, 0.5, 2.6, 0.8);
   }
 }
@@ -622,6 +674,12 @@ function updateUnits(dt) {
     if (u.dead) continue;
     u.flash = Math.max(0, u.flash - dt * 5);
     u.cd = Math.max(0, u.cd - dt);
+
+    // Elite & Heroic veteran units self-repair in the field!
+    if (u.vet >= 2 && u.hp < u.maxHp) {
+      u.hp = Math.min(u.maxHp, u.hp + (u.vet >= 3 ? 14 : 6) * dt);
+      if (rnd() < dt * 3) fxPart(u.x + rr(-0.3, 0.3), u.y + 0.6, u.z + rr(-0.3, 0.3), 0, 1.4, 0, 0.35, 0.11, 2.6, 2.0, 0.4, { grav: -1 });
+    }
 
     if (u.def.harv) updateHarvester(u, dt);
 
@@ -657,7 +715,8 @@ function updateUnits(dt) {
         if (u.def.turret) u.turYaw = angDamp(u.turYaw, want, 9, dt);
         else u.yaw = u.turYaw = angDamp(u.yaw, want, 10, dt);
         if (u.cd <= 0) {
-          u.cd = u.def.rate * rr(0.92, 1.08);
+          const vetRate = 1 - (u.vet || 0) * 0.14;
+          u.cd = u.def.rate * vetRate * rr(0.92, 1.08);
           fireWeapon(u, target, u.def.wpn, u.def.dmg, u.x + Math.sin(u.turYaw) * u.rad, u.y + (u.def.air ? -0.15 : 0.65), u.z + Math.cos(u.turYaw) * u.rad);
         }
       } else if (u.order === 'attack' && (!u.path.length || rnd() < dt * 1.2)) {
@@ -679,9 +738,20 @@ function updateUnits(dt) {
         u.yaw = angDamp(u.yaw, Math.atan2(dx, dz), 9, dt);
         if (!inRange) u.turYaw = angDamp(u.turYaw, u.yaw, 6, dt);
         u.ph += dt * u.def.spd * 2.8;
+        // Tread dust puffs behind moving vehicles & jet thruster trails behind aircraft
+        if (!u.def.air && u.def.armor !== 'inf' && rnd() < dt * 5.5) {
+          const bx = u.x - Math.sin(u.yaw) * u.rad * 0.85, bz = u.z - Math.cos(u.yaw) * u.rad * 0.85;
+          const dc = G.M ? G.M.zone.dustCol : [0.6, 0.5, 0.4];
+          fxSmoke(bx + rr(-0.2, 0.2), u.y + 0.14, bz + rr(-0.2, 0.2), rr(-0.2, 0.2), rr(0.35, 0.75), rr(-0.2, 0.2), rr(0.45, 0.75), 0.24, 0.72, dc[0] * 0.55, dc[1] * 0.52, dc[2] * 0.48, 0.28);
+        }
       }
     } else if (!inRange) {
       u.turYaw = angDamp(u.turYaw, u.yaw, 4, dt);
+    }
+    if (u.def.air && rnd() < dt * 9) {
+      const isGdi = u.faction === 'gdi';
+      fxPart(u.x - Math.sin(u.yaw) * 0.45 + rr(-0.25, 0.25), u.y - 0.15, u.z - Math.cos(u.yaw) * 0.45 + rr(-0.25, 0.25),
+        rr(-0.3, 0.3), -1.8, rr(-0.3, 0.3), 0.24, 0.15, isGdi ? 0.5 : 2.6, isGdi ? 1.8 : 0.4, isGdi ? 2.8 : 0.4, { grav: 0 });
     }
 
     // Local separation steering + Mammoth/Flame Tank infantry crushing!
@@ -692,7 +762,7 @@ function updateUnits(dt) {
       const minD = u.rad + o.rad + 0.16;
       if (d2 < minD * minD && d2 > 1e-5) {
         if (u.def.crush && o.team !== u.team && o.def.armor === 'inf' && d2 < (u.rad * 1.1) * (u.rad * 1.1)) {
-          damageEntity(o, 999, 'cannon', u.team);
+          damageEntity(o, 999, 'cannon', u.team, u.id);
           continue;
         }
         const d = Math.sqrt(d2), push = (minD - d) * 3.8;
@@ -720,13 +790,14 @@ function updateProjectiles(dt) {
     const dx = p.tx - p.x, dy = p.ty - p.y, dz = p.tz - p.z, d = Math.hypot(dx, dy, dz);
     const step = p.spd * dt;
     if (p.isRocket && rnd() < 0.75) fxSmoke(p.x, p.y, p.z, 0, 0.3, 0, 0.35, 0.16, 0.45, 0.5, 0.5, 0.52, 0.35);
+    if (p.heroic && rnd() < 0.85) fxPart(p.x, p.y, p.z, 0, 0.2, 0, 0.18, 0.16, 2.8, 1.3, 0.3, { grav: 0 });
     if (d <= step + 0.18) {
       const t = findEntityById(p.targetId);
-      if (t && dist2(t.x, t.z, p.tx, p.tz) < (p.splash + t.rad + 1.0) * (p.splash + t.rad + 1.0)) damageEntity(t, p.dmg, p.wpn, p.team);
+      if (t && dist2(t.x, t.z, p.tx, p.tz) < (p.splash + t.rad + 1.0) * (p.splash + t.rad + 1.0)) damageEntity(t, p.dmg, p.wpn, p.team, p.attackerId);
       if (p.splash > 0.8) {
-        for (const u of G.units) if (!u.dead && u.team !== p.team && u !== t && !u.def.air && dist2(u.x, u.z, p.tx, p.tz) < p.splash * p.splash) damageEntity(u, p.dmg * 0.45, p.wpn, p.team);
+        for (const u of G.units) if (!u.dead && u.team !== p.team && u !== t && !u.def.air && dist2(u.x, u.z, p.tx, p.tz) < p.splash * p.splash) damageEntity(u, p.dmg * 0.45, p.wpn, p.team, p.attackerId);
       }
-      fxExplosion(p.tx, p.ty, p.tz, p.wpn === 'mammoth' ? 0.72 : 0.42);
+      fxExplosion(p.tx, p.ty, p.tz, p.wpn === 'mammoth' ? 0.78 : 0.45);
       swapRemove(G.projs, i);
     } else {
       p.x += (dx / d) * step; p.y += (dy / d) * step; p.z += (dz / d) * step;
@@ -735,30 +806,70 @@ function updateProjectiles(dt) {
   }
 }
 
+// Neutral Capturable Tiberium Spikes (Passive +$18/sec income when captured!)
+function updateSpikes(dt) {
+  for (const sp of G.spikes) {
+    if (sp.rotor) sp.rotor.rotation.y += dt * (sp.owner >= 0 ? 2.4 : 0.5);
+    let n0 = 0, n1 = 0;
+    for (const u of G.units) {
+      if (u.dead || u.def.air || u.def.harv) continue;
+      if (dist2(u.x, u.z, sp.x, sp.z) < 4.8 * 4.8) { if (u.team === 0) n0++; else n1++; }
+    }
+    const want = (n0 > 0 && n1 === 0) ? 0 : (n1 > 0 && n0 === 0) ? 1 : -1;
+    if (want >= 0 && want !== sp.owner) {
+      if (sp.capTeam !== want) { sp.capTeam = want; sp.cap = 0; }
+      sp.cap = Math.min(1, sp.cap + dt / 2.6);
+      if (sp.cap >= 1) {
+        sp.owner = want; sp.cap = 0; sp.capTeam = -1; sp.payT = 0;
+        const fac = G.teams[want].faction;
+        const isG = fac === 'gdi';
+        fxTimed(sp.x, sp.y + 0.3, sp.z, 0.8, 5.2, isG ? 2.4 : 2.6, isG ? 1.8 : 0.35, 0.35, 0.95, 0.65, 1, 1, 0.15);
+        lightFlash(sp.x, sp.y + 2.5, sp.z, isG ? 0xf0b844 : 0xff3a44, 320, 0.5, 16);
+        if (G.phase === 'play') {
+          fxPopup(sp.x, sp.y + 3.2, sp.z, want === 0 ? 'SPIKE CAPTURED!' : 'SPIKE LOST!', want === 0 ? '#56ff88' : '#ff5448');
+          evaAlert(want === 0 ? 'Tiberium Spike captured · +$18/s' : 'Enemy captured a Tiberium Spike!', want === 0 ? '#56ff88' : '#ff6248', want === 0 ? 'coin' : 'alert', want === 0 ? 'Tiberium Spike captured.' : null);
+        }
+      }
+    } else if (sp.cap > 0) {
+      sp.cap = Math.max(0, sp.cap - dt * 0.45);
+    }
+    if (sp.owner >= 0 && G.teams[sp.owner]) {
+      const tm = G.teams[sp.owner];
+      tm.credits += 18 * dt; tm.stats.harvested += 18 * dt;
+      sp.payT += dt;
+      if (sp.payT >= 5) {
+        sp.payT -= 5;
+        fxTimed(sp.x, sp.y + 3.2, sp.z, 0.3, 1.8, 0.35, 2.6, 0.8, 0.85, 0.55, 0, 0);
+        if (sp.owner === 0 && G.phase === 'play') fxPopup(sp.x, sp.y + 3.3, sp.z, '+$90', '#56ff88');
+      }
+    }
+  }
+}
+
 // =========================================================================
-// Enemy Skirmish AI (Builds real base, harvests, defends & launches waves!)
+// Skirmish AI (Builds real base, harvests, captures spikes, defends & attacks!)
 // =========================================================================
-function updateEnemyAI(dt) {
-  const ai = G.teams[1]; if (!ai) return;
-  const mul = G.diff === 'easy' ? 0.65 : (G.diff === 'hard' ? 1.38 : 1.0);
-  // Subtle income assist on Hard, steady pacing
-  if (G.diff === 'hard') ai.credits += 12 * dt;
+function updateEnemyAI(dt, teamId = 1) {
+  const ai = G.teams[teamId]; if (!ai) return;
+  const foe = teamId === 1 ? 0 : 1;
+  const mul = G.phase === 'title' ? 1.25 : (G.diff === 'easy' ? 0.65 : (G.diff === 'hard' ? 1.38 : 1.0));
+  if (G.diff === 'hard' || G.phase === 'title') ai.credits += 14 * dt;
 
   ai.aiT -= dt;
   if (ai.aiT <= 0) {
     ai.aiT = 1.6 / mul;
-    const cy = G.buildings.find(b => !b.dead && b.team === 1 && b.type === 'cyard');
+    const cy = G.buildings.find(b => !b.dead && b.team === teamId && b.type === 'cyard');
     if (cy) {
+      const dirX = teamId === 1 ? -1 : 1, dirZ = teamId === 1 ? 1 : -1;
       // Place any ready AI building near its Construction Yard
       for (const slot of ['qBldg', 'qDef']) {
         const q = ai[slot];
         if (q && q.ready) {
-          const def = BDEF[q.type];
           for (let tries = 0; tries < 24; tries++) {
             const ang = rr(0, TAU), dist = q.type.startsWith('turret') || q.type === 'obelisk' ? rr(7.5, 13.5) : rr(4.5, 10.5);
-            // Bias defenses toward player (SW direction)
-            const px = cy.x + (q.type.startsWith('turret') || q.type === 'obelisk' ? -Math.abs(Math.cos(ang)) * dist : Math.cos(ang) * dist);
-            const pz = cy.z + (q.type.startsWith('turret') || q.type === 'obelisk' ? Math.abs(Math.sin(ang)) * dist : Math.sin(ang) * dist);
+            const isDef = q.type.startsWith('turret') || q.type === 'obelisk';
+            const px = cy.x + (isDef ? dirX * Math.abs(Math.cos(ang)) * dist : Math.cos(ang) * dist);
+            const pz = cy.z + (isDef ? dirZ * Math.abs(Math.sin(ang)) * dist : Math.sin(ang) * dist);
             if (placeReadyBuilding(ai, q.type, px, pz)) break;
           }
         }
@@ -766,24 +877,24 @@ function updateEnemyAI(dt) {
       // Decide next structure
       if (!ai.qBldg) {
         if (ai.powUse >= ai.powGen - 4) queueBuilding(ai, 'power');
-        else if (!countBuilding(1, 'refinery')) queueBuilding(ai, 'refinery');
-        else if (!countBuilding(1, 'barracks')) queueBuilding(ai, 'barracks');
-        else if (!countBuilding(1, 'factory')) queueBuilding(ai, 'factory');
-        else if (countBuilding(1, 'refinery') < 2 && G.t > 55) queueBuilding(ai, 'refinery');
-        else if (!countBuilding(1, 'tech') && G.t > 75) queueBuilding(ai, 'tech');
+        else if (!countBuilding(teamId, 'refinery')) queueBuilding(ai, 'refinery');
+        else if (!countBuilding(teamId, 'barracks')) queueBuilding(ai, 'barracks');
+        else if (!countBuilding(teamId, 'factory')) queueBuilding(ai, 'factory');
+        else if (countBuilding(teamId, 'refinery') < 2 && G.t > 55) queueBuilding(ai, 'refinery');
+        else if (!countBuilding(teamId, 'tech') && G.t > 75) queueBuilding(ai, 'tech');
       }
       if (!ai.qDef && ai.credits > 700) {
-        if (countBuilding(1, 'turret1') < 1 && canBuildStructure(ai, 'turret1')) queueBuilding(ai, 'turret1');
-        else if (countBuilding(1, 'turret2') < 2 && canBuildStructure(ai, 'turret2') && G.t > 45) queueBuilding(ai, 'turret2');
-        else if (countBuilding(1, 'obelisk') < 1 && canBuildStructure(ai, 'obelisk') && G.t > 105) queueBuilding(ai, 'obelisk');
-        else if (countBuilding(1, 'super') < 1 && canBuildStructure(ai, 'super') && G.t > 165 && G.diff !== 'easy') queueBuilding(ai, 'super');
+        if (countBuilding(teamId, 'turret1') < 1 && canBuildStructure(ai, 'turret1')) queueBuilding(ai, 'turret1');
+        else if (countBuilding(teamId, 'turret2') < 2 && canBuildStructure(ai, 'turret2') && G.t > 45) queueBuilding(ai, 'turret2');
+        else if (countBuilding(teamId, 'obelisk') < 1 && canBuildStructure(ai, 'obelisk') && G.t > 105) queueBuilding(ai, 'obelisk');
+        else if (countBuilding(teamId, 'super') < 1 && canBuildStructure(ai, 'super') && G.t > 165 && G.diff !== 'easy') queueBuilding(ai, 'super');
       }
     }
     // Train Harvesters + Mixed Army
     const f = ai.faction;
-    const harvs = G.units.filter(u => !u.dead && u.team === 1 && u.def.harv).length;
+    const harvs = G.units.filter(u => !u.dead && u.team === teamId && u.def.harv).length;
     if (harvs < 2 && ai.qVeh.length === 0 && canTrainUnit(ai, f + '_harv') && ai.credits > 900) queueUnit(ai, f + '_harv');
-    const army = G.units.filter(u => !u.dead && u.team === 1 && !u.def.harv);
+    const army = G.units.filter(u => !u.dead && u.team === teamId && !u.def.harv);
     if (army.length < Math.round(14 * mul)) {
       if (ai.qInf.length < 2 && ai.credits > 350) {
         const pick = rnd() < 0.55 ? (f === 'gdi' ? 'gdi_rifle' : 'nod_militant') : (f === 'gdi' ? 'gdi_missile' : 'nod_rocket');
@@ -798,7 +909,7 @@ function updateEnemyAI(dt) {
     }
     // Fire AI Superweapon if ready!
     if (ai.superReady) {
-      const pB = G.buildings.find(b => !b.dead && b.team === 0 && (b.type === 'factory' || b.type === 'cyard' || b.type === 'refinery'));
+      const pB = G.buildings.find(b => !b.dead && b.team === foe && (b.type === 'factory' || b.type === 'cyard' || b.type === 'refinery'));
       if (pB) fireSuperweapon(ai, pB.x, pB.z);
     }
   }
@@ -807,11 +918,15 @@ function updateEnemyAI(dt) {
   ai.aiWaveT -= dt * mul;
   if (ai.aiWaveT <= 0) {
     ai.aiWaveN++;
-    ai.aiWaveT = clamp(32 - ai.aiWaveN * 1.4, 18, 32);
-    const idleArmy = G.units.filter(u => !u.dead && u.team === 1 && !u.def.harv && u.order === 'idle');
-    if (idleArmy.length >= Math.min(3 + ai.aiWaveN, 8)) {
-      const targetB = G.buildings.find(b => !b.dead && b.team === 0);
-      if (targetB) {
+    ai.aiWaveT = G.phase === 'title' ? rr(11, 17) : clamp(32 - ai.aiWaveN * 1.4, 18, 32);
+    const idleArmy = G.units.filter(u => !u.dead && u.team === teamId && !u.def.harv && u.order === 'idle');
+    const minWave = G.phase === 'title' ? 2 : Math.min(3 + ai.aiWaveN, 8);
+    if (idleArmy.length >= minWave) {
+      const unownedSpike = G.spikes.find(s => s.owner !== teamId);
+      const targetB = G.buildings.find(b => !b.dead && b.team === foe);
+      if (unownedSpike && ai.aiWaveN % 3 === 1) {
+        issueMove(idleArmy, unownedSpike.x, unownedSpike.z, true);
+      } else if (targetB) {
         const lane = ai.aiWaveN % 3;
         const tx = lane === 1 ? -14 : (lane === 2 ? 12 : targetB.x);
         const tz = lane === 1 ? -12 : (lane === 2 ? 14 : targetB.z);
@@ -829,16 +944,26 @@ function updateTiberium(dt) {
   }
 }
 
-// Render all Instanced Models (Tiberium, Units, Projectiles)
+// Render all Instanced Models (Tiberium, Units, Projectiles, Tactical Rings)
 const _um = new THREE.Matrix4(), _uq = new THREE.Quaternion(), _ue = new THREE.Euler(), _uv = new THREE.Vector3(), _us = new THREE.Vector3(1, 1, 1);
 function drawDynamicModels() {
-  if (G.M && (G.phase === 'play' || G.phase === 'over')) {
+  if (G.M && (G.phase === 'play' || G.phase === 'over' || G.phase === 'title')) {
     for (const n of G.M.tib) {
       if (n.amount < 8) continue;
       const sc = n.baseScale * (0.28 + 0.72 * Math.sqrt(n.amount / n.max));
       _uq.setFromEuler(_ue.set(n.tilt, n.rot, n.tilt * 0.5));
       _um.compose(_uv.set(n.x, n.y, n.z), _uq, _us.set(sc, sc, sc));
       (n.blue ? KIT.tibB : KIT.tibG).put(_um, 0, null);
+    }
+    // Tiberium Spike capture/ownership beacon rings
+    for (const sp of G.spikes) {
+      const ownFac = sp.owner >= 0 && G.teams[sp.owner] ? G.teams[sp.owner].faction : null;
+      const rc = ownFac === 'gdi' ? [2.4, 1.8, 0.4] : ownFac === 'nod' ? [2.6, 0.35, 0.4] : [0.55, 2.3, 1.1];
+      fxRing(sp.x, sp.y, sp.z, 4.4, rc[0], rc[1], rc[2], ownFac ? 0.55 : 0.42, 0.05, ownFac ? 0 : 1);
+      if (sp.cap > 0.02) {
+        const capFac = G.teams[sp.capTeam] ? G.teams[sp.capTeam].faction : 'gdi';
+        fxRing(sp.x, sp.y + 0.05, sp.z, lerp(4.4, 1.8, sp.cap), capFac === 'gdi' ? 2.5 : 2.8, capFac === 'gdi' ? 2.0 : 0.3, 0.4, 0.9, 0.12, 0);
+      }
     }
   }
   for (const u of G.units) {
@@ -884,6 +1009,10 @@ function drawDynamicModels() {
       if (fr && (b.type === 'barracks' || b.type === 'factory')) {
         fxRing(b.rallyX, G.M.heightAt(b.rallyX, b.rallyZ), b.rallyZ, 1.3, 0.4, 1.8, 2.6, 0.75, 0.12, 1);
       }
+      // Show glowing firing range ring when selecting defensive turrets / Obelisk / Sonic Emitter
+      if (b.range > 0) {
+        fxRing(b.x, b.y, b.z, b.range * 2, fr ? 2.4 : 2.8, fr ? 1.6 : 0.3, 0.35, 0.32, 0.025, 1);
+      }
     }
     // Build radius preview while placing a structure
     if (G.placing && b.team === 0) {
@@ -899,65 +1028,116 @@ function drawDynamicModels() {
 }
 
 // =========================================================================
-// Skirmish Lifecycle & Diorama Crumble / Rise Transitions
+// Skirmish Lifecycle, Epic Clash Preset & Diorama Crumble / Rise Transitions
 // =========================================================================
 function clearMatchEntities() {
   for (const b of G.buildings) {
     if (!b.dead) { R.scene.remove(b.group); b.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   }
-  G.buildings.length = 0; G.units.length = 0; G.projs.length = 0; G.strikes.length = 0;
+  for (const sp of G.spikes) {
+    R.scene.remove(sp.group); sp.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  }
+  G.buildings.length = 0; G.units.length = 0; G.projs.length = 0; G.strikes.length = 0; G.spikes.length = 0;
   G.sel.length = 0; G.placing = null; G.mode = null; G.groups = {}; G.alerts.length = 0;
   clearFX();
 }
 
-function setupSkirmish(zoneIdx, playerFaction, diff) {
+function setupSkirmish(zoneIdx, playerFaction, diff, preset = 'classic', phase = 'play') {
   clearMatchEntities();
   if (G.M) disposeMap(G.M);
   G.zoneIdx = zoneIdx; G.playerFaction = playerFaction || G.playerFaction;
   G.enemyFaction = G.playerFaction === 'gdi' ? 'nod' : 'gdi';
   if (diff) G.diff = diff;
+  G.preset = preset || 'classic';
   G.seed++;
   const M = G.M = buildMap(G.seed, G.zoneIdx);
   R.scene.add(M.group);
   applyZoneLook(M.zone);
 
-  G.teams = [makeTeam(0, G.playerFaction, true), makeTeam(1, G.enemyFaction, false)];
-  G.t = 0; G.winner = null; G.phase = 'play'; G.phaseT = 0; G._lastAtkAlert = -20;
+  G.teams = [makeTeam(0, G.playerFaction, phase !== 'title'), makeTeam(1, G.enemyFaction, false)];
+  G.t = 0; G.winner = null; G.phase = phase; G.phaseT = 0; G._lastAtkAlert = -20;
 
-  // Player Starting Base (SW Plateau)
-  const pb = M.pBase;
-  createBuilding(0, 'cyard', pb.x, pb.z, true);
-  createBuilding(0, 'power', pb.x - 4.2, pb.z + 2.4, true);
-  createBuilding(0, 'refinery', pb.x - 1.2, pb.z - 5.2, true);
-  const pInf = G.playerFaction === 'gdi' ? 'gdi_rifle' : 'nod_militant';
-  const pTank = G.playerFaction === 'gdi' ? 'gdi_predator' : 'nod_scorpion';
-  spawnUnit(0, pInf, pb.x + 4.5, pb.z - 3.5);
-  spawnUnit(0, pInf, pb.x + 5.8, pb.z - 4.8);
-  spawnUnit(0, pTank, pb.x + 4.2, pb.z - 5.6);
+  // Two symmetrical contestable neutral Tiberium Spikes on the flanks!
+  createSpike(-6.5, -13.0);
+  createSpike(6.5, 13.0);
 
-  // Enemy Starting Base (NE Plateau)
-  const eb = M.eBase;
-  createBuilding(1, 'cyard', eb.x, eb.z, true);
-  createBuilding(1, 'power', eb.x + 4.2, eb.z - 2.4, true);
-  createBuilding(1, 'refinery', eb.x + 1.2, eb.z + 5.2, true);
-  const eInf = G.enemyFaction === 'gdi' ? 'gdi_rifle' : 'nod_militant';
-  const eTank = G.enemyFaction === 'gdi' ? 'gdi_predator' : 'nod_scorpion';
-  spawnUnit(1, eInf, eb.x - 4.5, eb.z + 3.5);
-  spawnUnit(1, eTank, eb.x - 4.2, eb.z + 5.6);
+  const pb = M.pBase, eb = M.eBase;
+  const isEpic = preset === 'epic' || preset === 'demo';
+  const buildSide = (tid, base, fac, sx, sz) => {
+    createBuilding(tid, 'cyard', base.x, base.z, true);
+    createBuilding(tid, 'power', base.x - sx * 4.2, base.z + sz * 2.4, true);
+    createBuilding(tid, 'refinery', base.x - sx * 1.2, base.z - sz * 5.2, true);
+    const inf = fac === 'gdi' ? 'gdi_rifle' : 'nod_militant';
+    const mis = fac === 'gdi' ? 'gdi_missile' : 'nod_rocket';
+    const med = fac === 'gdi' ? 'gdi_predator' : 'nod_scorpion';
+    const hvy = fac === 'gdi' ? 'gdi_mammoth' : 'nod_flame';
+    const air = fac === 'gdi' ? 'gdi_orca' : 'nod_venom';
+    if (!isEpic) {
+      spawnUnit(tid, inf, base.x + sx * 4.5, base.z - sz * 3.5);
+      if (tid === 0) spawnUnit(tid, inf, base.x + sx * 5.8, base.z - sz * 4.8);
+      spawnUnit(tid, med, base.x + sx * 4.2, base.z - sz * 5.6);
+      return [];
+    }
+    // EPIC CLASH / LIVE DEMO: Full tech base + Superweapon + Heavy Strike Force!
+    G.teams[tid].credits = 4500;
+    G.teams[tid].creditsShown = 4500;
+    createBuilding(tid, 'power', base.x - sx * 4.2, base.z - sz * 2.2, true);
+    createBuilding(tid, 'power', base.x + sx * 0.4, base.z + sz * 4.2, true);
+    createBuilding(tid, 'barracks', base.x + sx * 4.4, base.z + sz * 2.0, true);
+    createBuilding(tid, 'factory', base.x + sx * 3.8, base.z - sz * 4.4, true);
+    createBuilding(tid, 'tech', base.x - sx * 4.6, base.z - sz * 6.0, true);
+    createBuilding(tid, 'turret1', base.x + sx * 8.2, base.z - sz * 2.4, true);
+    createBuilding(tid, 'obelisk', base.x + sx * 7.8, base.z - sz * 7.8, true);
+    createBuilding(tid, 'super', base.x - sx * 5.2, base.z + sz * 6.4, true);
+    G.teams[tid].superCharge = G.teams[tid].superMax * (preset === 'demo' ? 0.72 : 0.62);
 
-  // Center camera on Player Base
-  CAM.x = CAM.tx = pb.x + 3.5; CAM.z = CAM.tz = pb.z - 3.5; CAM.zoom = CAM.tzoom = 1.05;
-  evaAlert(M.zone.name + ' · Battle Control Online', '#56f088', 'eva');
+    const force = [
+      spawnUnit(tid, inf, base.x + sx * 8.6, base.z - sz * 5.5),
+      spawnUnit(tid, inf, base.x + sx * 9.8, base.z - sz * 6.6),
+      spawnUnit(tid, mis, base.x + sx * 8.2, base.z - sz * 8.8),
+      spawnUnit(tid, med, base.x + sx * 10.6, base.z - sz * 8.4),
+      spawnUnit(tid, med, base.x + sx * 9.4, base.z - sz * 10.2),
+      spawnUnit(tid, hvy, base.x + sx * 11.4, base.z - sz * 9.8),
+      spawnUnit(tid, air, base.x + sx * 8.8, base.z - sz * 9.2),
+    ].filter(Boolean);
+    return force;
+  };
+
+  const pForce = buildSide(0, pb, G.playerFaction, 1, 1);
+  const eForce = buildSide(1, eb, G.enemyFaction, -1, -1);
+
+  if (preset === 'demo' || phase === 'title') {
+    // Immediate explosive mid-map clash on the central bridge for the Live Title Diorama!
+    issueMove(pForce, -1.5, 1.5, true);
+    issueMove(eForce, 1.5, -1.5, true);
+    CAM.x = CAM.tx = 0; CAM.z = CAM.tz = 0; CAM.zoom = CAM.tzoom = 1.02;
+    G.teams[0].aiWaveT = 10; G.teams[1].aiWaveT = 10;
+  } else if (preset === 'epic') {
+    // Forward patrol clash while player commands full Epic strike force!
+    issueMove(eForce.slice(0, 4), 2.5, -2.5, true);
+    CAM.x = CAM.tx = pb.x + 6.5; CAM.z = CAM.tz = pb.z - 6.5; CAM.zoom = CAM.tzoom = 0.96;
+    evaAlert(M.zone.name + ' · EPIC CLASH ONLINE', '#ffd84a', 'eva', 'Battle control online.');
+  } else {
+    CAM.x = CAM.tx = pb.x + 3.5; CAM.z = CAM.tz = pb.z - 3.5; CAM.zoom = CAM.tzoom = 1.05;
+    evaAlert(M.zone.name + ' · Battle Control Online', '#56f088', 'eva', 'Battle control online.');
+  }
 }
 
-function startSectorTransition(nextZoneIdx) {
+function startSectorTransition(nextZoneIdx, nextPhase = 'play', nextPreset = null) {
   G.nextZoneIdx = nextZoneIdx;
+  G.nextPhase = nextPhase;
+  G.nextPreset = nextPreset || (nextPhase === 'title' ? 'demo' : G.preset);
   G.phase = 'crumble'; G.phaseT = 0;
   for (const b of G.buildings) {
     if (b.dead) continue;
     let best = null, bd = 1e9;
     for (const p of G.M.pieces) if (p.kind === 'chunk') { const d = dist2(p.cx, p.cz, b.x, b.z); if (d < bd) { bd = d; best = p; } }
     if (best) best.mesh.attach(b.group);
+  }
+  for (const sp of G.spikes) {
+    let best = null, bd = 1e9;
+    for (const p of G.M.pieces) if (p.kind === 'chunk') { const d = dist2(p.cx, p.cz, sp.x, sp.z); if (d < bd) { bd = d; best = p; } }
+    if (best) best.mesh.attach(sp.group);
   }
   for (const p of G.M.pieces) p.delay = 0.15 + rnd() * 0.7 + sat((30 - (p.cx + p.cz)) / 60) * 0.9;
   G.units.length = 0; G.projs.length = 0; G.strikes.length = 0; G.sel.length = 0;
@@ -969,8 +1149,13 @@ function updatePhase(dt) {
   if (G.phase === 'play') {
     const pAlive = G.buildings.some(b => !b.dead && b.team === 0);
     const eAlive = G.buildings.some(b => !b.dead && b.team === 1);
-    if (!eAlive) { G.phase = 'over'; G.winner = 0; evaAlert('VICTORY · Enemy Forces Eliminated', '#56f088', 'victory'); }
-    else if (!pAlive) { G.phase = 'over'; G.winner = 1; evaAlert('DEFEAT · Base Destroyed', '#ff4848', 'alert'); }
+    if (!eAlive) { G.phase = 'over'; G.winner = 0; evaAlert('VICTORY · Enemy Forces Eliminated', '#56f088', 'victory', 'Victory.'); }
+    else if (!pAlive) { G.phase = 'over'; G.winner = 1; evaAlert('DEFEAT · Base Destroyed', '#ff4848', 'alert', 'Defeat.'); }
+  } else if (G.phase === 'title') {
+    // Restart title battle seamlessly if one side ever wipes the other out
+    const pAlive = G.buildings.some(b => !b.dead && b.team === 0);
+    const eAlive = G.buildings.some(b => !b.dead && b.team === 1);
+    if (!pAlive || !eAlive) startSectorTransition((G.zoneIdx + 1) % ZONES.length, 'title', 'demo');
   } else if (G.phase === 'crumble') {
     CAM.tx = 0; CAM.tz = 0; CAM.tzoom = 0.68;
     for (const p of G.M.pieces) {
@@ -980,10 +1165,11 @@ function updatePhase(dt) {
       p.mesh.rotation.set(p.spin.x * u * 0.5, p.spin.y * u * 0.25, p.spin.z * u * 0.5);
     }
     if (G.phaseT > 2.6) {
-      setupSkirmish(G.nextZoneIdx, G.playerFaction, G.diff);
+      setupSkirmish(G.nextZoneIdx, G.playerFaction, G.diff, G.nextPreset, G.nextPhase);
       G.phase = 'rise'; G.phaseT = 0;
       for (const p of G.M.pieces) { p.delay = sat((p.cx + p.cz + 30) / 60) * 0.9 + rnd() * 0.25; p.mesh.visible = false; }
       for (const b of G.buildings) b.group.visible = false;
+      for (const sp of G.spikes) sp.group.visible = false;
       sfx('rise', 0, 0, 1.0);
     }
   } else if (G.phase === 'rise') {
@@ -1001,8 +1187,14 @@ function updatePhase(dt) {
     }
     if (done || G.phaseT > 2.2) {
       for (const b of G.buildings) b.group.visible = true;
-      G.phase = 'play'; G.phaseT = 0;
-      CAM.tx = G.M.pBase.x + 3.5; CAM.tz = G.M.pBase.z - 3.5; CAM.tzoom = 1.05;
+      for (const sp of G.spikes) sp.group.visible = true;
+      G.phase = G.nextPhase || 'play'; G.phaseT = 0;
+      if (G.phase === 'title') {
+        CAM.tx = 0; CAM.tz = 0; CAM.tzoom = 1.02;
+      } else {
+        const off = G.preset === 'epic' ? 6.5 : 3.5;
+        CAM.tx = G.M.pBase.x + off; CAM.tz = G.M.pBase.z - off; CAM.tzoom = G.preset === 'epic' ? 0.96 : 1.05;
+      }
     }
   }
 }

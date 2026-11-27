@@ -47,7 +47,7 @@ function lightFlash(x, y, z, color, intensity, dur, range = 22) {
 
 function updateLights(dt, t) {
   const M = G.M; if (!M) return;
-  const live = G.phase === 'play' || G.phase === 'over';
+  const live = G.phase === 'play' || G.phase === 'over' || G.phase === 'title';
   // Update combat flash lights
   for (const f of LT.flashes) {
     if (f.t < 1) { f.t += dt / f.dur; const k = Math.max(0, 1 - f.t); f.l.intensity = f.i0 * k * k; }
@@ -105,10 +105,11 @@ function collectMistLights() {
 }
 
 // =========================================================================
-// Sprite / Ring / Particle / Beam / Debris FX Engine
+// Sprite / Ring / Particle / Beam / Debris / Scar FX Engine
 // =========================================================================
 const FX = {
   add: [], alpha: [], parts: [], smoke: [], timed: [], beams: [], debris: [], weather: [],
+  scars: [], popups: [], stormT: 6,
   shake: 0, shakeX: 0, shakeY: 0,
   addMesh: null, alphaMesh: null, beamMesh: null,
 };
@@ -237,10 +238,48 @@ function fxBeam(x0, y0, z0, x1, y1, z1, rad, colorHex, dur, coreWhite = true) {
   FX.beams.push({ mesh, core, rad, len, t: 0, dur });
 }
 
+function fxScar(x, z, diam, glow = null, life = 38) {
+  if (FX.scars.length > 52) FX.scars.shift();
+  const y = G.M ? G.M.heightAt(x, z) + 0.04 : 0.04;
+  FX.scars.push({ x, y, z, diam, rot: rr(0, TAU), glow, t: 0, life });
+}
+function fxPopup(x, y, z, text, col = '#56ff88') {
+  if (FX.popups.length > 24) FX.popups.shift();
+  FX.popups.push({ x, y, z, text, col, t: 0, life: 1.55 });
+}
+function triggerShockwave(wx, wy, wz, str = 1.0, dur = 0.85, flash = 0.65) {
+  const v = new THREE.Vector3(wx, wy, wz).project(R.cam);
+  R.shock.x = clamp(v.x * 0.5 + 0.5, 0.05, 0.95);
+  R.shock.y = clamp(v.y * 0.5 + 0.5, 0.05, 0.95);
+  R.shock.t = 0; R.shock.dur = dur; R.shock.str = Math.max(R.shock.str, str);
+  R.flash = Math.max(R.flash, flash);
+}
+function fxLightning(x, z, colHex = 0x58ffb0) {
+  const gy = G.M ? G.M.heightAt(x, z) : 0;
+  let px = x + rr(-3, 3), py = gy + 28, pz = z + rr(-3, 3);
+  const segs = 6;
+  for (let i = 1; i <= segs; i++) {
+    const u = i / segs;
+    const nx = lerp(px, x, u) + (i < segs ? rr(-1.4, 1.4) : 0);
+    const ny = lerp(gy + 28, gy + 0.1, u);
+    const nz = lerp(pz, z, u) + (i < segs ? rr(-1.4, 1.4) : 0);
+    fxBeam(px, py, pz, nx, ny, nz, i === segs ? 0.16 : 0.12, colHex, 0.28, true);
+    px = nx; py = ny; pz = nz;
+  }
+  lightFlash(x, gy + 3, z, colHex, 950, 0.35, 36);
+  fxTimed(x, gy + 0.15, z, 0.5, 4.2, 0.4, 2.6, 1.4, 0.85, 0.35, 1, 1, 0.12);
+  R.lightning = 1.0;
+  FX.shake = Math.min(1.6, FX.shake + 0.32);
+  sfx('thunder', x, z, 0.75);
+}
+
 function fxExplosion(x, y, z, sc = 1, nuke = false) {
   const col = nuke ? 0x60ff70 : 0xff8c30;
   lightFlash(x, y + 1.2 * sc, z, col, (nuke ? 1800 : 460) * sc, nuke ? 1.4 : 0.45, (nuke ? 45 : 18) * sc);
   FX.shake = Math.min(2.2, FX.shake + (nuke ? 1.8 : 0.35 * sc));
+  if (sc >= 0.72) fxScar(x, z, sc * (nuke ? 4.8 : 2.3), nuke ? [0.4, 2.5, 0.65] : [1.8, 0.55, 0.12], nuke ? 55 : 32);
+  if (nuke) triggerShockwave(x, y, z, 1.35, 1.15, 0.95);
+  else if (sc >= 1.3) triggerShockwave(x, y, z, 0.55, 0.65, 0.28);
   fxTimed(x, y + 0.25, z, 0.6 * sc, 3.8 * sc, nuke ? 0.5 : 2.8, nuke ? 2.6 : 1.4, nuke ? 0.6 : 0.3, 0.95, 0.38 * sc, 0, 0);
   fxTimed(x, y + 0.12, z, 0.4 * sc, 5.2 * sc, nuke ? 0.4 : 2.2, nuke ? 2.4 : 1.2, nuke ? 0.5 : 0.3, 0.85, 0.55 * sc, 1, 1, 0.14);
   const n = Math.min(36, Math.round(14 * sc));
@@ -267,6 +306,8 @@ function addDebris(batch, x, y, z, vx, vy, vz, scale = 1, tint = null) {
 
 function clearFX() {
   FX.parts.length = 0; FX.smoke.length = 0; FX.timed.length = 0; FX.debris.length = 0;
+  FX.scars.length = 0; FX.popups.length = 0;
+  R.shock.str = 0; R.flash = 0; R.lightning = 0;
   for (const b of FX.beams) {
     R.scene.remove(b.mesh); b.mesh.material.dispose();
     if (b.core) { R.scene.remove(b.core); b.core.material.dispose(); }
@@ -280,6 +321,31 @@ function updateFX(dt, t) {
   FX.shake = Math.max(0, FX.shake - dt * 2.4);
   const sh = FX.shake * FX.shake * 0.35;
   FX.shakeX = (rnd() * 2 - 1) * sh; FX.shakeY = (rnd() * 2 - 1) * sh;
+
+  // Decay post-processing shockwave, exposure flash & lightning
+  if (R.shock.str > 0.001) {
+    R.shock.t += dt;
+    if (R.shock.t >= R.shock.dur) R.shock.str = 0;
+  }
+  R.flash = Math.max(0, R.flash - dt * 2.6);
+  R.lightning = Math.max(0, R.lightning - dt * 4.5);
+
+  // Persistent battlefield scorch craters & cooling superweapon glass rings
+  for (let i = FX.scars.length - 1; i >= 0; i--) {
+    const s = FX.scars[i]; s.t += dt;
+    if (s.t >= s.life) { swapRemove(FX.scars, i); continue; }
+    const fade = smooth(s.life, s.life - 6, s.t);
+    fxPush(FX.alpha, s.x, s.y, s.z, s.diam, s.diam, s.rot, 0.04, 0.035, 0.03, 0.58 * fade, 2, 0, 0, 1);
+    if (s.glow && s.t < 9) {
+      const gk = (1 - s.t / 9) * (0.7 + 0.3 * Math.sin(t * 5 + i));
+      fxPush(FX.add, s.x, s.y + 0.02, s.z, s.diam * 0.72, s.diam * 0.72, s.rot, s.glow[0], s.glow[1], s.glow[2], 0.52 * gk, 1, 0.16, 0, 1);
+    }
+  }
+  // Floating world popups (+$credits, veterancy promotions)
+  for (let i = FX.popups.length - 1; i >= 0; i--) {
+    const p = FX.popups[i]; p.t += dt; p.y += dt * 1.45;
+    if (p.t >= p.life) swapRemove(FX.popups, i);
+  }
 
   // Sparks & fire particles
   for (let i = FX.parts.length - 1; i >= 0; i--) {
@@ -333,20 +399,36 @@ function updateFX(dt, t) {
     _dm.compose(_dv.set(d.x, d.y, d.z), _dq, _ds.set(sc, sc, sc));
     d.batch.put(_dm, 0, d.tint);
   }
-  // Ambient floating dust & glowing Tiberium spores
-  if (G.M && G.phase === 'play') {
+  // Ambient floating dust, glowing Tiberium spores, Blue Zone dusk rain & Red Zone Ion Storm lightning
+  if (G.M && (G.phase === 'play' || G.phase === 'title')) {
+    const zKey = G.M.zone.key;
     const dc = G.M.zone.dustCol, sc = G.M.zone.sporeCol;
     for (const w of FX.weather) {
+      if (zKey === 'blue' && !w.spore) {
+        // Dusk Metro diagonal rain streaks
+        w.x += 0.9 * dt; w.y -= 9.5 * dt; w.z += 0.5 * dt;
+        if (w.x > 28) w.x -= 56; if (w.z > 28) w.z -= 56;
+        if (w.y < 0.1) w.y = 9.5;
+        fxPush(FX.add, w.x, w.y, w.z, 0.04, 0.72, 0.18, 0.55, 0.78, 1.15, 0.28, 0);
+        continue;
+      }
       w.x += (w.vx + Math.sin(t + w.ph) * 0.25) * dt;
-      w.y += (w.spore ? 0.32 : w.vy) * dt;
+      w.y += (w.spore ? 0.34 : w.vy) * dt;
       w.z += (w.vz + Math.cos(t * 0.8 + w.ph) * 0.2) * dt;
       if (w.x > 28) w.x -= 56; if (w.z > 28) w.z -= 56;
       if (w.y > 9) w.y = 0.2; if (w.y < 0.2) w.y = 8.5;
       if (w.spore) {
         const pulse = 0.45 + 0.45 * Math.sin(t * 3 + w.ph);
-        fxPush(FX.add, w.x, w.y, w.z, w.sz * 1.4, w.sz * 1.4, 0, sc[0], sc[1], sc[2], pulse * 0.65, 0);
+        fxPush(FX.add, w.x, w.y, w.z, w.sz * 1.45, w.sz * 1.45, 0, sc[0], sc[1], sc[2], pulse * 0.68, 0);
       } else {
         fxPush(FX.alpha, w.x, w.y, w.z, w.sz, w.sz, 0, dc[0], dc[1], dc[2], 0.28, 0);
+      }
+    }
+    if (zKey === 'red') {
+      FX.stormT -= dt;
+      if (FX.stormT <= 0) {
+        FX.stormT = rr(6.5, 13.5);
+        fxLightning(rr(-20, 20), rr(-20, 20), rnd() < 0.65 ? 0x56ff98 : 0x58dcff);
       }
     }
   }

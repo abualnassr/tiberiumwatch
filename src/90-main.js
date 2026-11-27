@@ -1,4 +1,4 @@
-const CAM = { yaw: PI / 4, elev: 40 * PI / 180, dist: 96, x: 0, y: 0, z: 0, tx: 0, tz: 0, zoom: 1, tzoom: 1, base: 30, aspect: 1.6 };
+const CAM = { yaw: PI / 4, tyaw: PI / 4, elev: 40 * PI / 180, dist: 96, x: 0, y: 0, z: 0, tx: 0, tz: 0, zoom: 1, tzoom: 1, base: 30, aspect: 1.6 };
 const _cr = new THREE.Vector3(), _cu = new THREE.Vector3(), _cd = new THREE.Vector3(), _ct = new THREE.Vector3();
 
 function applyCamera() {
@@ -59,7 +59,7 @@ function step(dt) {
   G.t += dt; SH.uTime.value = G.t;
   beginParts();
   updateFX(dt, G.t);
-  if (G.phase === 'play') {
+  if (G.phase === 'play' || G.phase === 'title') {
     updateTiberium(dt);
     updateProduction(G.teams[0], dt);
     updateProduction(G.teams[1], dt);
@@ -67,7 +67,9 @@ function step(dt) {
     updateUnits(dt);
     updateProjectiles(dt);
     updateStrikes(dt);
-    updateEnemyAI(dt);
+    updateSpikes(dt);
+    if (G.phase === 'title') updateEnemyAI(dt, 0);
+    updateEnemyAI(dt, 1);
   }
   updatePhase(dt);
   drawDynamicModels();
@@ -81,8 +83,10 @@ let _last = 0, _acc = 0, _frames = 0, _slow = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - _last) / 1000, rdt = Math.min(0.05, Math.max(0.001, raw)); _last = now;
+  if (G.phase === 'title' || UI.cinema) CAM.tyaw += rdt * (G.phase === 'title' ? 0.13 : 0.16);
   CAM.x = damp(CAM.x, CAM.tx, 10, rdt); CAM.z = damp(CAM.z, CAM.tz, 10, rdt);
   CAM.zoom = damp(CAM.zoom, CAM.tzoom, 12, rdt);
+  CAM.yaw = angDamp(CAM.yaw, CAM.tyaw, 8, rdt);
   updateUI(rdt);
   if (!G.paused) { for (let i = 0; i < G.speed; i++) step(rdt); }
   else { beginParts(); drawDynamicModels(); endParts(); }
@@ -107,8 +111,15 @@ function boot() {
   const zIdx = HASH.zone !== undefined ? (ZONES.findIndex(z => z.key === HASH.zone) >= 0 ? ZONES.findIndex(z => z.key === HASH.zone) : (+HASH.zone || 0)) : 0;
   const fac = HASH.faction === 'nod' ? 'nod' : 'gdi';
   if (HASH.seed) G.seed = +HASH.seed;
-  setupSkirmish(zIdx, fac, HASH.diff || 'normal');
+  const directPlay = !!(HASH.play || HASH.ff || HASH.preset);
+  const startPreset = HASH.preset === 'epic' ? 'epic' : (directPlay ? 'classic' : 'demo');
+  setupSkirmish(zIdx, fac, HASH.diff || 'normal', startPreset, directPlay ? 'play' : 'title');
   if (HASH.ff) { const n = Math.round(+HASH.ff * 20); for (let i = 0; i < n; i++) step(1 / 20); R.fade = 1; }
+  else if (!directPlay) {
+    // Pre-warm the live title diorama so the clash is already erupting on frame 1!
+    for (let i = 0; i < 65; i++) step(1 / 20);
+    R.fade = 0.25;
+  }
   if (HASH.cam) { const c = HASH.cam.split(',').map(Number); CAM.x = CAM.tx = c[0]; CAM.z = CAM.tz = c[1]; if (c[2]) CAM.zoom = CAM.tzoom = c[2]; }
 
   window.addEventListener('resize', resizeRenderer);
@@ -118,6 +129,7 @@ function boot() {
   window.__tw = {
     G, R, CAM, UI, ZONES, BDEF, UDEF, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, fireSuperweapon, issueMove,
+    triggerShockwave, fxLightning, fxPopup, createSpike,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
   _last = performance.now();

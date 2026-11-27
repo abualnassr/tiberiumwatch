@@ -402,3 +402,35 @@ function buildStructureModel(faction, type) {
   group.add(mesh);
   return { group, turret, dish };
 }
+
+// Neutral Capturable Tiberium Spike (Tech Derrick)
+function buildSpikeModel() {
+  const group = new THREE.Group();
+  const S = new Soup();
+  S.box(2.3, 0.28, 2.3, 0, 0.14, 0, COL.concD, { l: L_CONC });
+  for (const sx of [-0.95, 0.95]) for (const sz of [-0.95, 0.95]) {
+    S.box(0.24, 0.22, 0.24, sx, 0.32, sz, COL.steelD, { l: L_STEEL });
+  }
+  // 4-legged derrick frame
+  for (const [sx, sz] of [[-0.65, -0.65], [0.65, -0.65], [0.65, 0.65], [-0.65, 0.65]]) {
+    S.cyl(0.08, 2.5, sx * 0.72, 1.4, sz * 0.72, COL.steelL, { n: 6, r: [sz * 0.22, 0, -sx * 0.22], l: L_STEEL });
+  }
+  S.cyl(0.55, 0.45, 0, 0.52, 0, COL.steelD, { n: 8, l: L_STEEL });
+  S.cyl(0.28, 2.3, 0, 1.85, 0, COL.tibG, { n: 8, emis: 0.78, l: L_CRYSTAL, jit: 0 });
+  S.box(0.86, 0.24, 0.86, 0, 2.55, 0, COL.hazard, { l: L_HAZARD, jit: 0 });
+  S.shard(0.24, 0.95, 0, 3.25, 0, COL.tibG, { emis: 1.25, jit: 0 });
+  const mesh = new THREE.Mesh(S.build(), MAT.world);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  group.add(mesh);
+  // Rotating energy collar
+  const RS = new Soup();
+  for (let i = 0; i < 4; i++) {
+    const a = i * HPI;
+    RS.box(0.18, 0.16, 0.52, Math.cos(a) * 0.52, 0, Math.sin(a) * 0.52, COL.steelL, { r: [0, -a, 0], l: L_STEEL });
+  }
+  const rotor = new THREE.Mesh(RS.build(), MAT.world);
+  rotor.position.set(0, 1.65, 0);
+  group.add(rotor);
+  return { group, rotor };
+}
+

@@ -1,20 +1,28 @@
 const AU = (() => {
-  const api = { ready: false, muted: false, unlock, setMuted, setPaused, play, update };
+  const api = { ready: false, muted: false, voice: true, unlock, setMuted, setPaused, play, speak, update };
   let ctx = null, nMaster = null, nMute = null, nSfx = null, nMus = null, nRev = null;
-  let bufW = null, bufP = null, lastAt = {}, beatT = 0, stepN = 0;
+  let bufW = null, bufP = null, lastAt = {}, lastSpeak = {}, beatT = 0, stepN = 0, combatHeat = 0, evaVoice = null;
 
   function gn(dest, v = 0) { const g = ctx.createGain(); g.gain.value = v; if (dest) g.connect(dest); return g; }
   function flt(dest, type, f, q = 1) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; if (dest) b.connect(dest); return b; }
   function pan(dest, p) { if (!ctx.createStereoPanner) return dest; const n = ctx.createStereoPanner(); n.pan.value = clamp(p, -1, 1); n.connect(dest); return n; }
 
+  function pickVoice() {
+    if (evaVoice || typeof speechSynthesis === 'undefined') return;
+    const vs = speechSynthesis.getVoices ? speechSynthesis.getVoices() : [];
+    evaVoice = vs.find(v => /en[-_](US|GB)/i.test(v.lang) && /(Samantha|Karen|Google|Zira|Daniel|Alex)/i.test(v.name))
+            || vs.find(v => /^en/i.test(v.lang)) || null;
+  }
+
   function unlock() {
+    pickVoice();
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     ctx = new AC();
     nMaster = gn(ctx.destination, 0.72);
     nMute = gn(nMaster, api.muted ? 0 : 1);
     nSfx = gn(nMute, 0.85);
-    nMus = gn(nMute, 0.22);
+    nMus = gn(nMute, 0.24);
 
     // Subtle stereo reverb impulse
     const sr = ctx.sampleRate, len = (sr * 1.8) | 0, imp = ctx.createBuffer(2, len, sr);
@@ -38,7 +46,11 @@ const AU = (() => {
     api.ready = true;
   }
 
-  function setMuted(m) { api.muted = !!m; if (nMute && ctx) nMute.gain.setTargetAtTime(api.muted ? 0 : 1, ctx.currentTime, 0.04); }
+  function setMuted(m) {
+    api.muted = !!m;
+    if (nMute && ctx) nMute.gain.setTargetAtTime(api.muted ? 0 : 1, ctx.currentTime, 0.04);
+    if (api.muted && typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel(); } catch (e) {} }
+  }
   function setPaused(p) { if (!ctx) return; if (p) ctx.suspend(); else if (!api.muted) ctx.resume(); }
 
   function osc(type, f0, f1, dur, gain, dest, rev = 0) {
@@ -64,6 +76,26 @@ const AU = (() => {
     s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.04);
   }
 
+  // Spoken EVA Tactical Voice with radio squelch chirp & smart cooldown
+  function speak(text, key = text, minGapSec = 4.0) {
+    if (!api.ready || api.muted || !api.voice || typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return;
+    if (G.phase === 'title') return;
+    const now = performance.now() * 0.001;
+    if (lastSpeak[key] && now - lastSpeak[key] < minGapSec) return;
+    if (lastSpeak._any && now - lastSpeak._any < 1.3) return;
+    lastSpeak[key] = now; lastSpeak._any = now;
+    try {
+      pickVoice();
+      // Subtle radio squelch click before EVA speaks
+      noise(0.045, 2400, 1200, 'bandpass', 2.4, 0.08, nSfx, false, 0.1);
+      if (speechSynthesis.speaking) speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (evaVoice) u.voice = evaVoice;
+      u.rate = 1.08; u.pitch = 0.88; u.volume = 0.72;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
   function play(name, panVal = 0, vol = 1) {
     if (!api.ready || api.muted) return;
     const t = ctx.currentTime;
@@ -85,7 +117,12 @@ const AU = (() => {
       noise(0.28, 320, 110, 'lowpass', 1.5, 0.35 * v, dst, true, 0.3);
       osc('triangle', 140, 52, 0.25, 0.32 * v, dst, 0.2);
     } else if (name === 'coin') { osc('sine', 880, 1320, 0.12, 0.15 * v, dst, 0.2); }
-    else if (name === 'rifle') { noise(0.06, 2600, 900, 'bandpass', 2.2, 0.22 * v, dst); }
+    else if (name === 'promote') {
+      [587, 740, 880].forEach((f, i) => setTimeout(() => { if (api.ready) osc('triangle', f, f * 1.01, 0.22, 0.16 * v, nSfx, 0.35); }, i * 75));
+    } else if (name === 'thunder') {
+      osc('sine', 88, 22, 1.15, 0.48 * v, dst, 0.75);
+      noise(1.1, 480, 75, 'lowpass', 1.1, 0.42 * v, dst, true, 0.7);
+    } else if (name === 'rifle') { noise(0.06, 2600, 900, 'bandpass', 2.2, 0.22 * v, dst); }
     else if (name === 'cannon') {
       osc('sine', 135, 36, 0.24, 0.42 * v, dst, 0.35);
       noise(0.22, 900, 180, 'lowpass', 1.0, 0.32 * v, dst, true, 0.25);
@@ -124,21 +161,38 @@ const AU = (() => {
     }
   }
 
-  // Subtle C&C dark industrial synth bass pulse
+  // Adaptive C&C Dark Industrial Synth (escalates dynamically during combat!)
   const BASS = [55, 55, 65.4, 55, 73.4, 55, 61.7, 49];
+  const RIFF = [220, 0, 220, 261.6, 220, 0, 196, 174.6, 220, 0, 293.7, 261.6, 220, 196, 164.8, 0];
   function update(dt) {
     if (!api.ready || api.muted || G.paused) return;
+    const fighting = (G.projs.length > 0 || FX.beams.length > 0 || G.strikes.length > 0) ? 1 : 0;
+    combatHeat = damp(combatHeat, fighting, fighting ? 2.2 : 0.35, dt);
     beatT -= dt;
     if (beatT <= 0) {
-      beatT = 0.24; // ~125 BPM 8th-note industrial pulse
+      beatT = lerp(0.24, 0.215, combatHeat); // speeds up slightly in intense battle
       const f = BASS[stepN % BASS.length];
-      const accent = (stepN % 4 === 0) ? 1.0 : 0.48;
-      osc('sawtooth', f, f * 0.99, 0.16, 0.14 * accent, nMus, 0.18);
-      if (stepN % 8 === 0) osc('sine', 62, 28, 0.14, 0.18, nMus);
-      if (stepN % 4 === 2 && G.projs.length > 0) noise(0.05, 4200, 2200, 'highpass', 1.5, 0.08, nMus);
+      const accent = (stepN % 4 === 0) ? 1.0 : 0.52;
+      osc('sawtooth', f, f * 0.99, 0.16, (0.13 + combatHeat * 0.06) * accent, nMus, 0.18);
+      // Heavy industrial kick on downbeats
+      if (stepN % 4 === 0) osc('sine', 68, 26, 0.15, 0.16 + combatHeat * 0.14, nMus);
+      // Driving snare & hi-hat when combat erupts
+      if (combatHeat > 0.22) {
+        if (stepN % 8 === 4) noise(0.11, 1400, 420, 'bandpass', 1.1, 0.16 * combatHeat, nMus, false, 0.25);
+        if (stepN % 2 === 1) noise(0.04, 4800, 2400, 'highpass', 1.4, 0.07 * combatHeat, nMus);
+        const rf = RIFF[stepN % RIFF.length];
+        if (rf > 0 && combatHeat > 0.35) {
+          osc('sawtooth', rf, rf * 0.995, 0.14, 0.08 * combatHeat, nMus, 0.28);
+          osc('square', rf * 0.5, rf * 0.498, 0.12, 0.05 * combatHeat, nMus, 0.18);
+        }
+      } else if (stepN % 16 === 0) {
+        // Atmospheric minor drone pad in calm moments
+        osc('triangle', 110, 109.5, 1.4, 0.05, nMus, 0.45);
+      }
       stepN++;
     }
   }
 
   return api;
 })();
+

@@ -4,6 +4,7 @@ const R = {
   viewH: 30, fitW: 54, fitTall: 38, px: 0.04,
   sub: new THREE.Vector2(), ditherOfs: new THREE.Vector2(),
   focusZ: 85, fade: 0, exposure: 1.0,
+  shock: { t: 0, dur: 1, x: 0.5, y: 0.5, str: 0 }, flash: 0, lightning: 0,
   rt: {}, mats: {}, fsScene: null, fsCam: null, fsMesh: null,
   NL: 14, lightPos: [], lightCol: [],
 };
@@ -135,12 +136,31 @@ void main(){
 precision highp float; varying vec2 vUv;
 uniform sampler2D tColor; uniform sampler2D tBloomA; uniform sampler2D tBloomB;
 uniform vec4 uGrade; uniform vec3 uBloom; uniform vec3 uLift; uniform vec2 uDither;
+uniform vec4 uShock; uniform float uFlash;
 ${GLSL_BAYER}
 vec3 filmic(vec3 x){ x = max(x, 0.0); return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main(){
-  vec3 c = texture2D(tColor, vUv).rgb;
-  c += texture2D(tBloomA, vUv).rgb * uBloom.x + texture2D(tBloomB, vUv).rgb * uBloom.y;
-  c *= uGrade.x;
+  vec2 uv = vUv;
+  float ca = 0.0;
+  if (uShock.w > 0.001) {
+    vec2 dv = uv - uShock.xy;
+    float dist = length(dv) + 0.0001;
+    float band = exp(-pow((dist - uShock.z) * 14.0, 2.0));
+    vec2 dir = dv / dist;
+    uv -= dir * band * uShock.w * 0.028;
+    ca = band * uShock.w * 0.011;
+  }
+  vec3 c;
+  if (ca > 0.0004) {
+    vec2 cd = normalize(uv - uShock.xy + vec2(0.0001)) * ca;
+    c.r = texture2D(tColor, uv + cd).r;
+    c.g = texture2D(tColor, uv).g;
+    c.b = texture2D(tColor, uv - cd).b;
+  } else {
+    c = texture2D(tColor, uv).rgb;
+  }
+  c += texture2D(tBloomA, uv).rgb * (uBloom.x + uFlash * 0.45) + texture2D(tBloomB, uv).rgb * (uBloom.y + uFlash * 0.65);
+  c *= uGrade.x + uFlash * 0.55;
   vec2 q = (vUv - 0.5) * vec2(1.0, 0.92);
   float vig = smoothstep(0.95, 0.32, length(q) * 1.2);
   c *= mix(1.0 - uGrade.z, 1.0, vig);
@@ -158,6 +178,8 @@ void main(){
     uBloom: { value: new THREE.Vector3(0.36, 0.52, 30) },
     uLift: { value: new THREE.Vector3(0.010, 0.016, 0.018) },
     uDither: { value: R.ditherOfs },
+    uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+    uFlash: { value: 0 },
   });
 
   M.up = fsMat(`
@@ -243,7 +265,10 @@ function renderFrame() {
   u.tColor.value = T.bB2.texture; u.uDir.value.set(0, 1.6 / T.bB.height); fsPass(M.blur, T.bB);
 
   u = M.comp.uniforms; u.tColor.value = T.dof.texture; u.tBloomA.value = T.bA.texture; u.tBloomB.value = T.bB.texture;
-  u.uGrade.value.x = R.exposure; u.uGrade.value.w = R.fade;
+  u.uGrade.value.x = R.exposure + R.lightning * 0.42; u.uGrade.value.w = R.fade;
+  const shU = R.shock.str > 0.001 ? sat(R.shock.t / R.shock.dur) : 0;
+  u.uShock.value.set(R.shock.x, R.shock.y, shU * 1.15, R.shock.str * (1 - shU));
+  u.uFlash.value = R.flash;
   fsPass(M.comp, T.final);
 
   u = M.up.uniforms; u.tColor.value = T.final.texture; u.uTex.value.set(R.iw, R.ih); u.uOut.value.set(R.dw, R.dh);

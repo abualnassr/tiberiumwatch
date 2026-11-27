@@ -3,13 +3,14 @@ const UI = {
   touch: false, boxMode: false, sidebarOpen: true, menuOpen: false,
   hoverWorld: null, hoverValid: false, ghostPos: null,
   drag: null, // { mode: 'box'|'pan'|'map', x0, y0, x1, y1, moved }
-  touches: new Map(), pinchD: 0,
+  touches: new Map(), pinchD: 0, pinchA: 0,
   btns: [], // clickable HUD rects rebuilt every draw
   ctx: null,
   keys: {},
   lastTapT: 0, lastTapId: 0,
   cmdMarker: null, // { x, z, col, t }
   sellConfirmId: null, // two-tap sell confirmation for selected building
+  cinema: false, titleHide: false,
 };
 
 function screenToWorld(sx, sy) {
@@ -365,6 +366,7 @@ function initUI() {
     } else if (UI.touches.size === 2) {
       const [a, b] = [...UI.touches.values()];
       UI.pinchD = Math.hypot(a.x - b.x, a.y - b.y);
+      UI.pinchA = Math.atan2(b.y - a.y, b.x - a.x);
       UI.drag = null;
     }
   }, { passive: false });
@@ -378,8 +380,13 @@ function initUI() {
     if (UI.touches.size === 2) {
       const [a, b] = [...UI.touches.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
       if (UI.pinchD > 10) camZoomAt(d / UI.pinchD, (a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
-      UI.pinchD = d;
+      let da = ang - UI.pinchA;
+      while (da > PI) da -= TAU;
+      while (da < -PI) da += TAU;
+      if (Math.abs(da) < 0.35 && G.phase !== 'crumble' && G.phase !== 'rise') CAM.tyaw -= da * 0.9;
+      UI.pinchD = d; UI.pinchA = ang;
       return;
     }
     if (UI.touches.size === 1 && UI.drag) {
@@ -424,7 +431,11 @@ function initUI() {
     AU.unlock();
     UI.keys[e.key] = true;
     const k = e.key.toLowerCase();
-    if (k === 'escape') { G.placing = null; G.mode = null; UI.ghostPos = null; UI.menuOpen = false; UI.sellConfirmId = null; G.sel.length = 0; }
+    if (k === 'escape') {
+      if (UI.cinema) { UI.cinema = false; return; }
+      G.placing = null; G.mode = null; UI.ghostPos = null; UI.menuOpen = false; UI.sellConfirmId = null; G.sel.length = 0;
+    }
+    else if (k === 'c' && G.phase === 'play') { UI.cinema = !UI.cinema; sfx('click', CAM.x, CAM.z, 0.5); }
     else if (k === 'p') G.paused = !G.paused;
     else if (k === 'm') AU.setMuted(!AU.muted);
     else if (k === 'h') centerOnHQ();
@@ -449,14 +460,15 @@ function centerOnHQ() {
 function jumpCameraMinimap(sx, sy) {
   const m = UI.mapRect; if (!m || !G.teams[0].hasRadar) return;
   const u = clamp((sx - m.x) / m.w, 0, 1), v = clamp((sy - m.y) / m.h, 0, 1);
-  // Rotate minimap coords to match 45-deg isometric view
-  const rx = (u - 0.5) * 2, ry = (v - 0.5) * 2;
-  const wx = (rx + ry) * 0.7071 * MAP_H, wz = (-rx + ry) * 0.7071 * MAP_H;
+  // Rotate minimap coords to match current camera yaw!
+  const rx = (u - 0.5) * 2 * MAP_H * 1.15, ry = (v - 0.5) * 2 * MAP_H * 1.15;
+  const syw = Math.sin(CAM.yaw), cyw = Math.cos(CAM.yaw);
+  const wx = rx * cyw + ry * syw, wz = -rx * syw + ry * cyw;
   CAM.tx = clamp(wx, -MAP_H + 5, MAP_H - 5); CAM.tz = clamp(wz, -MAP_H + 5, MAP_H - 5);
 }
 
 function updateUI(dt) {
-  // WASD / Arrow camera pan
+  // WASD / Arrow camera pan & Q/E 360-degree tabletop orbit
   const panSpd = 22 / CAM.zoom * dt;
   let dx = 0, dy = 0;
   if (UI.keys['ArrowLeft'] || UI.keys['a'] && !selectedUnits().length) dx += 1;
@@ -464,6 +476,8 @@ function updateUI(dt) {
   if (UI.keys['ArrowUp'] || UI.keys['w']) dy += 1;
   if (UI.keys['ArrowDown'] || UI.keys['s'] && !selectedUnits().length) dy -= 1;
   if (dx || dy) camPan(dx * panSpd * 34 * R.dpr, dy * panSpd * 34 * R.dpr);
+  if (UI.keys['q'] || UI.keys['Q']) CAM.tyaw -= dt * 1.45;
+  if (UI.keys['e'] || UI.keys['E']) CAM.tyaw += dt * 1.45;
 
   // Decay EVA alerts & command marker
   for (let i = G.alerts.length - 1; i >= 0; i--) { G.alerts[i].t -= dt; if (G.alerts[i].t <= 0) G.alerts.splice(i, 1); }
@@ -490,6 +504,143 @@ function updateUI(dt) {
 }
 
 // =========================================================================
+// Procedural Tactical Emblems & Unit/Structure Silhouette Icons
+// =========================================================================
+function drawFactionEmblem(ctx, x, y, r, faction, col) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, r * 0.12);
+  if (faction === 'gdi') {
+    // GDI Winged Eagle Shield
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.92); ctx.lineTo(r * 0.85, -r * 0.32); ctx.lineTo(r * 0.56, r * 0.72);
+    ctx.lineTo(0, r * 0.96); ctx.lineTo(-r * 0.56, r * 0.72); ctx.lineTo(-r * 0.85, -r * 0.32);
+    ctx.closePath(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.62, -r * 0.12); ctx.lineTo(-r * 0.16, -r * 0.44); ctx.lineTo(0, -r * 0.18);
+    ctx.lineTo(r * 0.16, -r * 0.44); ctx.lineTo(r * 0.62, -r * 0.12); ctx.lineTo(r * 0.36, r * 0.34);
+    ctx.lineTo(0, r * 0.16); ctx.lineTo(-r * 0.36, r * 0.34); ctx.closePath(); ctx.fill();
+  } else {
+    // Brotherhood of Nod Scorpion Crest
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.95); ctx.lineTo(r * 0.86, r * 0.76); ctx.lineTo(-r * 0.86, r * 0.76);
+    ctx.closePath(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.32, r * 0.48); ctx.quadraticCurveTo(r * 0.48, r * 0.38, r * 0.24, -r * 0.12);
+    ctx.quadraticCurveTo(0, -r * 0.42, -r * 0.18, -r * 0.24);
+    ctx.lineTo(-r * 0.04, -r * 0.48); ctx.lineTo(r * 0.32, -r * 0.26);
+    ctx.quadraticCurveTo(r * 0.62, r * 0.48, -r * 0.28, r * 0.60);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawItemIcon(ctx, cx, cy, sz, id, isGdi, col) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const s = sz * 0.5;
+  ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, sz * 0.075);
+  if (id === 'power') {
+    // Twin reactor cylinders + lightning bolt
+    ctx.fillRect(-s * 0.72, -s * 0.25, s * 0.52, s * 0.9);
+    ctx.fillRect(s * 0.2, -s * 0.45, s * 0.52, s * 1.1);
+    ctx.beginPath(); ctx.moveTo(s * 0.04, -s * 0.82); ctx.lineTo(-s * 0.2, -s * 0.05); ctx.lineTo(s * 0.06, -s * 0.05); ctx.lineTo(-s * 0.08, s * 0.58); ctx.stroke();
+  } else if (id === 'refinery') {
+    // Silo + Tiberium crystal diamond
+    ctx.fillRect(-s * 0.82, -s * 0.15, s * 0.92, s * 0.8);
+    ctx.fillRect(-s * 0.72, -s * 0.58, s * 0.35, s * 0.45);
+    ctx.fillStyle = '#48ff84';
+    ctx.beginPath(); ctx.moveTo(s * 0.48, -s * 0.68); ctx.lineTo(s * 0.82, -s * 0.08); ctx.lineTo(s * 0.48, s * 0.52); ctx.lineTo(s * 0.14, -s * 0.08); ctx.closePath(); ctx.fill();
+  } else if (id === 'barracks') {
+    // Fortress + infantry chevron
+    ctx.beginPath(); ctx.moveTo(-s * 0.82, s * 0.65); ctx.lineTo(-s * 0.82, -s * 0.25); ctx.lineTo(-s * 0.35, -s * 0.65); ctx.lineTo(s * 0.35, -s * 0.65); ctx.lineTo(s * 0.82, -s * 0.25); ctx.lineTo(s * 0.82, s * 0.65); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-s * 0.38, s * 0.18); ctx.lineTo(0, -s * 0.22); ctx.lineTo(s * 0.38, s * 0.18); ctx.stroke();
+  } else if (id === 'factory') {
+    // Hangar bay + heavy tread
+    ctx.fillRect(-s * 0.82, -s * 0.48, s * 1.64, s * 0.36);
+    ctx.strokeRect(-s * 0.72, -s * 0.12, s * 1.44, s * 0.75);
+    ctx.fillRect(-s * 0.42, s * 0.18, s * 0.84, s * 0.28);
+  } else if (id === 'tech') {
+    // Radar dish + signal arcs
+    ctx.beginPath(); ctx.arc(-s * 0.15, s * 0.15, s * 0.58, PI * 1.15, PI * 1.85); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-s * 0.15, s * 0.15); ctx.lineTo(s * 0.32, -s * 0.45); ctx.stroke();
+    ctx.fillRect(-s * 0.55, s * 0.32, s * 0.8, s * 0.34);
+    ctx.beginPath(); ctx.arc(s * 0.36, -s * 0.48, s * 0.24, -0.8, 0.8); ctx.stroke();
+  } else if (id === 'turret1' || id === 'turret2') {
+    // Turret bunker + twin/heavy barrel
+    ctx.fillRect(-s * 0.65, s * 0.18, s * 1.3, s * 0.46);
+    ctx.beginPath(); ctx.arc(0, s * 0.12, s * 0.42, PI, 0); ctx.fill();
+    ctx.lineWidth = Math.max(1.8, sz * 0.11);
+    ctx.beginPath(); ctx.moveTo(s * 0.1, -s * 0.15); ctx.lineTo(s * 0.82, -s * 0.52); ctx.stroke();
+  } else if (id === 'obelisk') {
+    if (isGdi) {
+      // Sonic Emitter dish + rings
+      ctx.fillRect(-s * 0.58, s * 0.2, s * 1.16, s * 0.44);
+      ctx.beginPath(); ctx.arc(0, -s * 0.12, s * 0.42, 0, TAU); ctx.stroke();
+      ctx.fillStyle = '#58dcff'; ctx.beginPath(); ctx.arc(0, -s * 0.12, s * 0.18, 0, TAU); ctx.fill();
+    } else {
+      // Obelisk of Light spire + crimson crystal
+      ctx.beginPath(); ctx.moveTo(-s * 0.46, s * 0.68); ctx.lineTo(-s * 0.18, -s * 0.52); ctx.lineTo(s * 0.18, -s * 0.52); ctx.lineTo(s * 0.46, s * 0.68); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff4858'; ctx.beginPath(); ctx.moveTo(0, -s * 0.92); ctx.lineTo(s * 0.2, -s * 0.5); ctx.lineTo(-s * 0.2, -s * 0.5); ctx.closePath(); ctx.fill();
+    }
+  } else if (id === 'super') {
+    // Superweapon orbital beam / nuke silo
+    ctx.strokeRect(-s * 0.72, -s * 0.15, s * 1.44, s * 0.8);
+    ctx.fillStyle = isGdi ? '#58dcff' : '#58ff74';
+    ctx.fillRect(-s * 0.16, -s * 0.88, s * 0.32, s * 1.12);
+    ctx.beginPath(); ctx.arc(0, -s * 0.2, s * 0.55, 0, TAU); ctx.stroke();
+  } else if (id.includes('rifle') || id.includes('militant')) {
+    // 3-trooper squad silhouette
+    for (const ox of [-s * 0.48, 0, s * 0.48]) {
+      const oy = ox === 0 ? -s * 0.14 : s * 0.04;
+      ctx.beginPath(); ctx.arc(ox, oy - s * 0.32, s * 0.16, 0, TAU); ctx.fill();
+      ctx.fillRect(ox - s * 0.14, oy - s * 0.12, s * 0.28, s * 0.54);
+    }
+  } else if (id.includes('missile') || id.includes('rocket')) {
+    // Rocket trooper + diagonal launcher
+    for (const ox of [-s * 0.3, s * 0.3]) {
+      ctx.beginPath(); ctx.arc(ox, -s * 0.34, s * 0.16, 0, TAU); ctx.fill();
+      ctx.fillRect(ox - s * 0.14, -s * 0.14, s * 0.28, s * 0.56);
+    }
+    ctx.lineWidth = Math.max(2, sz * 0.12);
+    ctx.beginPath(); ctx.moveTo(-s * 0.65, s * 0.18); ctx.lineTo(s * 0.72, -s * 0.58); ctx.stroke();
+  } else if (id.includes('harv')) {
+    // Heavy Harvester with glowing green cargo hopper
+    ctx.fillRect(-s * 0.82, s * 0.08, s * 1.64, s * 0.46);
+    ctx.fillRect(s * 0.12, -s * 0.38, s * 0.58, s * 0.46);
+    ctx.fillStyle = '#48ff84'; ctx.fillRect(-s * 0.72, -s * 0.36, s * 0.76, s * 0.42);
+  } else if (id.includes('pitbull') || id.includes('bike')) {
+    // Fast recon buggy / attack bike
+    ctx.fillRect(-s * 0.72, -s * 0.12, s * 1.44, s * 0.38);
+    ctx.beginPath(); ctx.arc(-s * 0.46, s * 0.38, s * 0.22, 0, TAU); ctx.arc(s * 0.46, s * 0.38, s * 0.22, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -s * 0.12); ctx.lineTo(s * 0.62, -s * 0.54); ctx.stroke();
+  } else if (id.includes('mammoth')) {
+    // Mammoth Tank: quad hull + twin heavy cannons!
+    ctx.fillRect(-s * 0.86, s * 0.06, s * 1.72, s * 0.48);
+    ctx.fillRect(-s * 0.52, -s * 0.38, s * 0.96, s * 0.44);
+    ctx.lineWidth = Math.max(1.8, sz * 0.09);
+    ctx.beginPath(); ctx.moveTo(s * 0.32, -s * 0.26); ctx.lineTo(s * 0.94, -s * 0.26); ctx.moveTo(s * 0.32, -s * 0.06); ctx.lineTo(s * 0.94, -s * 0.06); ctx.stroke();
+  } else if (id.includes('flame')) {
+    // Flame Tank + flame burst
+    ctx.fillRect(-s * 0.82, s * 0.08, s * 1.38, s * 0.44);
+    ctx.fillRect(-s * 0.45, -s * 0.32, s * 0.75, s * 0.4);
+    ctx.fillStyle = '#ff8028';
+    ctx.beginPath(); ctx.moveTo(s * 0.3, -s * 0.12); ctx.lineTo(s * 0.95, -s * 0.42); ctx.lineTo(s * 0.88, s * 0.12); ctx.closePath(); ctx.fill();
+  } else if (id.includes('orca') || id.includes('venom')) {
+    // VTOL Gunship silhouette
+    ctx.beginPath(); ctx.moveTo(0, -s * 0.78); ctx.lineTo(s * 0.24, -s * 0.1); ctx.lineTo(s * 0.88, s * 0.18); ctx.lineTo(s * 0.88, s * 0.42);
+    ctx.lineTo(s * 0.2, s * 0.28); ctx.lineTo(0, s * 0.76); ctx.lineTo(-s * 0.2, s * 0.28); ctx.lineTo(-s * 0.88, s * 0.42); ctx.lineTo(-s * 0.88, s * 0.18); ctx.lineTo(-s * 0.24, -s * 0.1); ctx.closePath(); ctx.fill();
+  } else {
+    // Main Battle Tank (Predator / Scorpion)
+    ctx.fillRect(-s * 0.8, s * 0.1, s * 1.6, s * 0.44);
+    ctx.fillRect(-s * 0.42, -s * 0.3, s * 0.76, s * 0.4);
+    ctx.lineWidth = Math.max(1.8, sz * 0.1);
+    ctx.beginPath(); ctx.moveTo(s * 0.26, -s * 0.14); ctx.lineTo(s * 0.92, -s * 0.14); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// =========================================================================
 // Crisp Tactical HUD Canvas Drawing
 // =========================================================================
 function drawUI() {
@@ -500,6 +651,8 @@ function drawUI() {
   const accent = isGdi ? '#f0b844' : '#ff3a44';
   const accentDim = isGdi ? 'rgba(240,184,68,0.22)' : 'rgba(255,58,68,0.22)';
   const panelBg = 'rgba(8,12,11,0.86)';
+  const pad = 10 * d, topY = sT + pad, barH = 34 * d;
+  const compact = W < 760 * d, narrow = W < 560 * d;
 
   ctx.clearRect(0, 0, W, H);
   UI.btns.length = 0; UI.mapRect = null;
@@ -515,12 +668,183 @@ function drawUI() {
   };
   const addBtn = (x, y, w, h, onClick, onRight = null) => UI.btns.push({ x, y, w, h, onClick, onRight });
 
-  // 1. Projected World Health & Cargo Bars
+  // 0A. Cinema / Tabletop Photo Mode (clean unobstructed orbiting diorama!)
+  if (UI.cinema && G.phase === 'play') {
+    const bw = 92 * d, bh = 30 * d, bx = W - sR - pad - bw, by = topY;
+    box(bx, by, bw, bh, 'rgba(6,10,9,0.72)', 'rgba(130,220,165,0.65)');
+    txt('EXIT CAM', bx + bw * 0.5, by + bh * 0.5, 9.5, '#e8fff0', 'center');
+    addBtn(bx, by, bw, bh, () => { UI.cinema = false; sfx('click', CAM.x, CAM.z, 0.5); });
+    // Subtle showcase signature watermark
+    txt('TIBERIUM WATCH · GOOGLE GEMINI', sL + pad + 2 * d, H - sB - pad - 8 * d, 9.5, 'rgba(210,245,225,0.62)', 'left', false);
+    return;
+  }
+
+  // 0B. Live Diorama Title Screen (live orbiting AI-vs-AI battle in background!)
+  if (G.phase === 'title') {
+    const pf = G.playerFaction, pGdi = pf === 'gdi';
+    const pAcc = pGdi ? '#f0b844' : '#ff3a44';
+    // Subtle top & bottom gradient vignettes so the live 3D clash pops!
+    const gTop = ctx.createLinearGradient(0, 0, 0, Math.min(H * 0.30, 220 * d));
+    gTop.addColorStop(0, 'rgba(3,7,6,0.88)'); gTop.addColorStop(1, 'rgba(3,7,6,0)');
+    ctx.fillStyle = gTop; ctx.fillRect(0, 0, W, Math.min(H * 0.30, 220 * d));
+    const gBot = ctx.createLinearGradient(0, H - Math.min(H * 0.44, 340 * d), 0, H);
+    gBot.addColorStop(0, 'rgba(3,7,6,0)'); gBot.addColorStop(0.55, 'rgba(3,7,6,0.78)'); gBot.addColorStop(1, 'rgba(3,7,6,0.94)');
+    ctx.fillStyle = gBot; ctx.fillRect(0, H - Math.min(H * 0.44, 340 * d), W, Math.min(H * 0.44, 340 * d));
+
+    // Top-right Watch Demo / Audio pills
+    const spW = (UI.titleHide ? 96 : 82) * d, spX = W - sR - pad - spW;
+    box(spX, topY, spW, 30 * d, 'rgba(8,14,12,0.78)', 'rgba(120,210,155,0.55)');
+    txt(UI.titleHide ? 'SHOW MENU' : 'SPECTATE', spX + spW * 0.5, topY + 15 * d, 9.5, '#d8f4e2', 'center');
+    addBtn(spX, topY, spW, 30 * d, () => { UI.titleHide = !UI.titleHide; sfx('click', CAM.x, CAM.z, 0.5); });
+
+    // Top Title Header
+    const titleY = sT + (narrow ? 60 : 54) * d;
+    ctx.save();
+    ctx.shadowColor = 'rgba(72,255,132,0.45)'; ctx.shadowBlur = 16 * d;
+    txt('TIBERIUM WATCH', W * 0.5, titleY, narrow ? 24 : 34, '#eefcf2', 'center', true);
+    ctx.restore();
+    // Accent hairline under title
+    const lineW = Math.min(W - 60 * d, (narrow ? 250 : 340) * d);
+    const lg = ctx.createLinearGradient(W * 0.5 - lineW * 0.5, 0, W * 0.5 + lineW * 0.5, 0);
+    lg.addColorStop(0, 'rgba(86,240,136,0)'); lg.addColorStop(0.5, '#56f088'); lg.addColorStop(1, 'rgba(86,240,136,0)');
+    ctx.fillStyle = lg; ctx.fillRect(W * 0.5 - lineW * 0.5, titleY + (narrow ? 19 : 24) * d, lineW, 1.5 * d);
+    txt('3D MINIATURE TACTICAL RTS · GOOGLE GEMINI', W * 0.5, titleY + (narrow ? 32 : 38) * d, narrow ? 9 : 10.5, '#8ee8b0', 'center', true);
+
+    if (UI.titleHide) {
+      txt('LIVE AI SKIRMISH · PINCH/TWIST OR Q/E TO ORBIT', W * 0.5, H - sB - pad - 14 * d, 9.5, 'rgba(200,235,215,0.72)', 'center', false);
+      return;
+    }
+
+    // Bottom Floating Command Deck
+    const deckW = Math.min(W - 24 * d, 430 * d);
+    const deckH = (narrow ? 214 : 206) * d;
+    const dx = (W - deckW) * 0.5, dy = H - sB - pad - deckH - 4 * d;
+    box(dx, dy, deckW, deckH, 'rgba(6,11,9,0.88)', pAcc, 1.5 * d);
+    addBtn(dx, dy, deckW, deckH, () => {});
+    // Subtle corner accent ticks
+    ctx.fillStyle = '#56f088'; ctx.fillRect(dx, dy, 28 * d, 2.5 * d); ctx.fillRect(dx + deckW - 28 * d, dy, 28 * d, 2.5 * d);
+
+    // Row 1: Faction Cards (GDI vs NOD with custom vector emblems!)
+    const fPad = 12 * d, fw = (deckW - fPad * 2 - 8 * d) * 0.5, fh = 42 * d, fy = dy + 12 * d;
+    for (let i = 0; i < 2; i++) {
+      const f = i === 0 ? 'gdi' : 'nod', on = pf === f;
+      const fc = f === 'gdi' ? '#f0b844' : '#ff3a44';
+      const fx = dx + fPad + i * (fw + 8 * d);
+      box(fx, fy, fw, fh, on ? (f === 'gdi' ? 'rgba(240,184,68,0.24)' : 'rgba(255,58,68,0.24)') : 'rgba(14,20,18,0.85)', on ? fc : 'rgba(110,135,122,0.38)', on ? 1.6 * d : 1 * d);
+      drawFactionEmblem(ctx, fx + 20 * d, fy + fh * 0.5, 11 * d, f, on ? fc : '#708478');
+      txt(f === 'gdi' ? 'GDI' : 'NOD', fx + 38 * d, fy + 15 * d, 11.5, on ? '#ffffff' : '#9eb2a6', 'left');
+      txt(f === 'gdi' ? 'Heavy Armor · Ion' : 'Laser · Flame · Nuke', fx + 38 * d, fy + 30 * d, narrow ? 7.8 : 8.5, on ? fc : '#62746a', 'left', false);
+      addBtn(fx, fy, fw, fh, () => {
+        if (G.playerFaction !== f) {
+          G.playerFaction = f;
+          setupSkirmish(G.zoneIdx, f, G.diff, 'demo', 'title');
+          for (let k = 0; k < 50; k++) step(1 / 20);
+        }
+        sfx('click', CAM.x, CAM.z, 0.55);
+      });
+    }
+
+    // Row 2: Live Zone Switcher (triggers real-time 3D crumble-and-rise!)
+    const zy = fy + fh + 10 * d, zh = 36 * d, zw = (deckW - fPad * 2 - 12 * d) / 3;
+    const zLabels = [['YELLOW', 'Dustbowl', '#e8c458'], ['BLUE', 'Dusk Metro', '#58b8ff'], ['RED', 'Ion Crater', '#48ff7c']];
+    for (let i = 0; i < 3; i++) {
+      const on = G.zoneIdx === i, zc = zLabels[i][2];
+      const zx = dx + fPad + i * (zw + 6 * d);
+      box(zx, zy, zw, zh, on ? 'rgba(32,56,42,0.82)' : 'rgba(12,18,16,0.82)', on ? zc : 'rgba(105,128,116,0.35)', on ? 1.5 * d : 1 * d);
+      txt(zLabels[i][0], zx + zw * 0.5, zy + 13 * d, 9.5, on ? '#ffffff' : '#9ab0a4', 'center');
+      txt(zLabels[i][1], zx + zw * 0.5, zy + 26 * d, 8, on ? zc : '#62766b', 'center', false);
+      addBtn(zx, zy, zw, zh, () => {
+        if (G.zoneIdx !== i) startSectorTransition(i, 'title', 'demo');
+        sfx('click', CAM.x, CAM.z, 0.55);
+      });
+    }
+
+    // Row 3: Primary Launch Buttons (EPIC CLASH vs CLASSIC SKIRMISH!)
+    const py = zy + zh + 12 * d, ph = 46 * d, pw = (deckW - fPad * 2 - 8 * d) * 0.5;
+    // EPIC CLASH (Featured Instant-Action CTA!)
+    box(dx + fPad, py, pw, ph, 'rgba(32,118,62,0.92)', '#56ff88', 1.8 * d);
+    txt('EPIC CLASH', dx + fPad + pw * 0.5, py + 17 * d, 12, '#ffffff', 'center');
+    txt('Full Base · Superweapons', dx + fPad + pw * 0.5, py + 33 * d, 8.2, '#b8ffd0', 'center', false);
+    addBtn(dx + fPad, py, pw, ph, () => {
+      AU.unlock();
+      CAM.tyaw = PI / 4;
+      startSectorTransition(G.zoneIdx, 'play', 'epic');
+      sfx('deploy', 0, 0, 0.9);
+    });
+    // CLASSIC SKIRMISH
+    const sx2 = dx + fPad + pw + 8 * d;
+    box(sx2, py, pw, ph, accentDim, pAcc, 1.5 * d);
+    txt('CLASSIC SKIRMISH', sx2 + pw * 0.5, py + 17 * d, 11, '#ffffff', 'center');
+    txt('Build Base from Scratch', sx2 + pw * 0.5, py + 33 * d, 8.2, '#e8d8b0', 'center', false);
+    addBtn(sx2, py, pw, ph, () => {
+      AU.unlock();
+      CAM.tyaw = PI / 4;
+      startSectorTransition(G.zoneIdx, 'play', 'classic');
+      sfx('deploy', 0, 0, 0.9);
+    });
+
+    // Subtle footer hint
+    txt('Live 3D AI battle · Tap a zone to crumble & rebuild terrain', W * 0.5, dy + deckH - 14 * d, 8.5, 'rgba(175,208,190,0.75)', 'center', false);
+    return;
+  }
+
+  // 1. Projected 3D Tactical Paths, Rally Lines, Health/Cargo Bars, Veterancy Chevrons & Popups
   if (G.phase === 'play') {
+    // 1A. Animated dashed move / attack / harvest paths for selected friendly units
+    ctx.save();
+    ctx.setLineDash([6 * d, 5 * d]);
+    ctx.lineDashOffset = -(G.t * 28 * d);
+    ctx.lineWidth = 1.6 * d;
+    for (const u of G.units) {
+      if (u.dead || u.team !== 0 || !G.sel.includes(u.id)) continue;
+      if (u.path.length) {
+        const col = u.order === 'attack' ? 'rgba(255,82,72,0.82)' : u.order === 'attackMove' ? 'rgba(255,156,64,0.82)' : u.def.harv ? 'rgba(64,240,120,0.75)' : 'rgba(84,240,156,0.78)';
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        const p0 = worldToScreen(u.x, u.y + 0.15, u.z);
+        ctx.moveTo(p0.x, p0.y);
+        let last = p0;
+        for (const wp of u.path) {
+          const p = worldToScreen(wp[0], G.M ? G.M.heightAt(wp[0], wp[1]) + 0.12 : 0.12, wp[1]);
+          ctx.lineTo(p.x, p.y); last = p;
+        }
+        ctx.stroke();
+        // Destination diamond marker
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.moveTo(last.x, last.y - 4.5 * d); ctx.lineTo(last.x + 4.5 * d, last.y); ctx.lineTo(last.x, last.y + 4.5 * d); ctx.lineTo(last.x - 4.5 * d, last.y); ctx.closePath(); ctx.fill();
+      }
+    }
+    // 1B. Animated dashed cyan rally line for selected Barracks / War Factory
+    for (const b of G.buildings) {
+      if (b.dead || b.team !== 0 || !G.sel.includes(b.id) || (b.type !== 'barracks' && b.type !== 'factory')) continue;
+      const p0 = worldToScreen(b.x, b.y + 0.6, b.z);
+      const p1 = worldToScreen(b.rallyX, G.M ? G.M.heightAt(b.rallyX, b.rallyZ) + 0.15 : 0.15, b.rallyZ);
+      ctx.strokeStyle = 'rgba(88,216,255,0.82)';
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      txt('RALLY', p1.x, p1.y - 10 * d, 8.5, '#74e0ff', 'center');
+    }
+    ctx.restore();
+
+    // 1C. Tiberium Spike capture progress & status badges
+    for (const sp of G.spikes) {
+      const p = worldToScreen(sp.x, sp.y + 3.7, sp.z);
+      if (sp.cap > 0.02) {
+        const bw = 44 * d, bh = 5 * d;
+        ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(p.x - bw / 2, p.y - bh, bw, bh);
+        ctx.fillStyle = sp.capTeam === 0 ? '#56ff88' : '#ff4448';
+        ctx.fillRect(p.x - bw / 2 + 1, p.y - bh + 1, (bw - 2) * sp.cap, bh - 2);
+        txt('CAPTURING', p.x, p.y - 10 * d, 8.5, sp.capTeam === 0 ? '#8affb0' : '#ff8080', 'center');
+      } else if (sp.owner >= 0) {
+        const oc = sp.owner === 0 ? '#56ff88' : '#ff4848';
+        txt(sp.owner === 0 ? 'SPIKE +$18/s' : 'ENEMY SPIKE', p.x, p.y, 8, oc, 'center');
+      }
+    }
+
+    // 1D. Unit Health, Cargo Bars & Golden Veterancy Chevrons!
     for (const u of G.units) {
       if (u.dead) continue;
       const sel = G.sel.includes(u.id);
-      if (!sel && u.hp >= u.maxHp * 0.99 && !u.def.harv) continue;
+      if (!sel && u.hp >= u.maxHp * 0.99 && !u.def.harv && !u.vet) continue;
       const p = worldToScreen(u.x, u.y + (u.def.air ? 0.9 : 1.35), u.z);
       const bw = (u.def.armor === 'heavy' ? 36 : 24) * d, bh = 4 * d;
       ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(p.x - bw / 2, p.y - bh, bw, bh);
@@ -530,6 +854,10 @@ function drawUI() {
       if (u.def.harv && u.cargo > 5) {
         ctx.fillStyle = u.cargoBlue ? '#38ccff' : '#30f068';
         ctx.fillRect(p.x - bw / 2 + 1, p.y + 1, (bw - 2) * sat(u.cargo / u.def.cap), 2.5 * d);
+      }
+      if (u.vet > 0) {
+        const chev = u.vet >= 3 ? '★★★' : u.vet === 2 ? '★★' : '★';
+        txt(chev, p.x, p.y - 10 * d, 8.5, u.vet >= 3 ? '#ff9638' : '#ffd84a', 'center');
       }
     }
     for (const b of G.buildings) {
@@ -544,6 +872,17 @@ function drawUI() {
       ctx.fillRect(p.x - bw / 2 + 1, p.y - bh + 1, (bw - 2) * pct, bh - 2);
       if (b.repair) txt('REPAIRING', p.x, p.y - 10 * d, 9, '#58d8ff', 'center');
     }
+
+    // 1E. Floating World Popups (+$680, ★ VETERAN!, SPIKE CAPTURED!)
+    for (const pop of FX.popups) {
+      const p = worldToScreen(pop.x, pop.y, pop.z);
+      const a = smooth(pop.life, pop.life - 0.55, pop.t) * smooth(0, 0.12, pop.t);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 4 * d;
+      txt(pop.text, p.x, p.y, 10.5, pop.col, 'center');
+      ctx.restore();
+    }
   }
 
   // 2. Active Drag Selection Box
@@ -555,8 +894,6 @@ function drawUI() {
   }
 
   // 3. Top Tactical Status Bar
-  const pad = 10 * d, topY = sT + pad, barH = 34 * d;
-  const compact = W < 760 * d, narrow = W < 560 * d;
   // Credits & Power Plate (Top Left)
   const statW = narrow ? Math.min(W - pad * 2 - 122 * d, 212 * d) : 278 * d;
   box(sL + pad, topY, statW, barH, panelBg, accent);
@@ -574,14 +911,14 @@ function drawUI() {
   txt((team.lowPow ? 'LOW ' : (narrow ? '' : 'PWR ')) + team.powGen + '/' + team.powUse, pwX + pwW + 5 * d, topY + barH * 0.5, narrow ? 9 : 10, team.lowPow ? '#ff5444' : '#b8d0c0', 'left');
 
   // Top-Center Zone & Match Time (on wide screens)
-  if (W > 740 * d) {
+  if (W > 780 * d) {
     const midW = 240 * d, midX = (W - midW) * 0.5 - (UI.sidebarOpen ? 90 * d : 0);
     box(midX, topY, midW, barH, panelBg, 'rgba(130,170,150,0.45)');
     const mm = String(Math.floor(G.t / 60)).padStart(2, '0'), ss = String(Math.floor(G.t % 60)).padStart(2, '0');
     txt((G.M ? G.M.zone.name : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 10.5, '#d2e2d8', 'center');
   }
 
-  // Top-Right Quick Controls (Menu, Speed, Pause, Audio, Sidebar toggle)
+  // Top-Right Quick Controls (Menu, Cam, Speed, Pause, Audio, Sidebar toggle)
   const sbW = compact ? Math.min(208 * d, W * 0.58) : 216 * d;
   const ctrlRight = (UI.sidebarOpen && !compact) ? (W - sR - sbW - pad * 1.5) : (W - sR - pad);
   if (narrow) {
@@ -595,24 +932,26 @@ function drawUI() {
     box(rx, topY, mW, barH, panelBg, 'rgba(130,170,150,0.45)');
     txt('MENU', rx + mW * 0.5, topY + barH * 0.5, 10, '#dce8e0', 'center');
     addBtn(rx, topY, mW, barH, () => { UI.menuOpen = !UI.menuOpen; sfx('click', CAM.x, CAM.z, 0.5); });
-    // Slim utility pills at bottom-right (Speed, Pause, Audio)
+    // Slim utility pills at bottom-right (Cam, Speed, Pause, Audio)
     const rBtns = [
-      { label: AU.muted ? 'MUTE' : 'SFX', w: 42 * d, fn: () => { AU.setMuted(!AU.muted); } },
-      { label: G.paused ? 'PLAY' : 'II', w: 36 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: G.speed + 'x', w: 32 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: AU.muted ? 'MUTE' : 'SFX', w: 40 * d, fn: () => { AU.setMuted(!AU.muted); } },
+      { label: G.paused ? 'PLAY' : 'II', w: 32 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: G.speed + 'x', w: 30 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: 'CAM', w: 36 * d, fn: () => { UI.cinema = true; UI.sidebarOpen = false; sfx('click', CAM.x, CAM.z, 0.5); } },
     ];
     let bx = W - sR - pad;
     const by = H - sB - pad - 34 * d;
     for (const rb of rBtns) {
       bx -= rb.w;
       box(bx, by, rb.w, 34 * d, panelBg, 'rgba(130,170,150,0.45)');
-      txt(rb.label, bx + rb.w * 0.5, by + 17 * d, 9.5, '#dce8e0', 'center');
+      txt(rb.label, bx + rb.w * 0.5, by + 17 * d, 9, '#dce8e0', 'center');
       addBtn(bx, by, rb.w, 34 * d, rb.fn);
-      bx -= 5 * d;
+      bx -= 4 * d;
     }
   } else {
     const qBtns = [
       { label: 'SKIRMISH', w: 72 * d, fn: () => { UI.menuOpen = !UI.menuOpen; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: 'CAM', w: 40 * d, fn: () => { UI.cinema = true; sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: G.speed + 'x', w: 32 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: G.paused ? 'PLAY' : 'II', w: 36 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: AU.muted ? 'MUTE' : 'SFX', w: 40 * d, fn: () => { AU.setMuted(!AU.muted); } },
@@ -633,9 +972,9 @@ function drawUI() {
   for (const al of G.alerts) {
     const a = sat(al.t * 1.5);
     ctx.globalAlpha = a;
-    const tw = (al.msg.length * 7.2 + 24) * d;
+    const tw = Math.min(W - pad * 2, (al.msg.length * 7.2 + 24) * d);
     box(sL + pad, ay - 11 * d, tw, 22 * d, 'rgba(6,10,9,0.82)', al.col, 1 * d);
-    txt(al.msg, sL + pad + 10 * d, ay, 10.5, al.col, 'left');
+    txt(al.msg, sL + pad + 10 * d, ay, 10, al.col, 'left');
     ctx.globalAlpha = 1;
     ay += 26 * d;
   }
@@ -643,31 +982,37 @@ function drawUI() {
   // 5. Classic C&C3 Right Tactical Sidebar!
   if (UI.sidebarOpen) {
     const sx = W - sR - sbW - pad * 0.5, sy = topY + (compact ? barH + 6 * d : 0), sh = H - sy - sB - pad * 0.5;
-    box(sx, sy, sbW, sh, 'rgba(7,11,10,0.91)', accent, 1.5 * d);
+    box(sx, sy, sbW, sh, 'rgba(7,11,10,0.92)', accent, 1.5 * d);
     // Block clicks passing through sidebar to world
     addBtn(sx, sy, sbW, sh, () => {});
 
-    // Faction header strip
-    const hdrH = 24 * d;
+    // Faction header strip with custom vector Emblem!
+    const hdrH = 26 * d;
     ctx.fillStyle = accentDim; ctx.fillRect(sx + 2, sy + 2, sbW - 4, hdrH);
-    txt(isGdi ? 'GDI COMMAND' : 'NOD BROTHERHOOD', sx + sbW * 0.5, sy + hdrH * 0.5 + 1, 11, accent, 'center');
+    drawFactionEmblem(ctx, sx + 16 * d, sy + hdrH * 0.5 + 2, 8.5 * d, team.faction, accent);
+    txt(isGdi ? 'GDI COMMAND' : 'NOD BROTHERHOOD', sx + sbW * 0.5 + 6 * d, sy + hdrH * 0.5 + 2, 10.5, accent, 'center');
 
-    // Radar Minimap
-    const mapSize = Math.min(sbW - 18 * d, compact ? 112 * d : 148 * d);
+    // Radar Minimap (yaw-aligned + shows Tiberium Spikes!)
+    const mapSize = Math.min(sbW - 18 * d, compact ? 108 * d : 144 * d);
     const mx = sx + (sbW - mapSize) * 0.5, my = sy + hdrH + 8 * d;
     UI.mapRect = { x: mx, y: my, w: mapSize, h: mapSize };
     box(mx, my, mapSize, mapSize, '#050a08', team.hasRadar ? '#38c86c' : '#4a5450', 1.2 * d);
     if (team.hasRadar && G.M) {
-      // Draw Tiberium fields + units + buildings rotated 45 deg to match camera
+      const cyw = Math.cos(CAM.yaw), syw = Math.sin(CAM.yaw);
       const toMap = (wx, wz) => {
-        const u = ((wx - wz) * 0.7071 / (MAP_H * 1.41) + 0.5);
-        const v = ((wx + wz) * 0.7071 / (MAP_H * 1.41) + 0.5);
+        const u = ((wx * cyw - wz * syw) / (MAP_H * 2.3) + 0.5);
+        const v = ((wx * syw + wz * cyw) / (MAP_H * 2.3) + 0.5);
         return [mx + clamp(u, 0.03, 0.97) * mapSize, my + clamp(v, 0.03, 0.97) * mapSize];
       };
       for (const n of G.M.tib) if (n.amount > 15) {
         const [px, py] = toMap(n.x, n.z);
         ctx.fillStyle = n.blue ? '#30c8ff' : '#28e860';
         ctx.fillRect(px - 1.5 * d, py - 1.5 * d, 3 * d, 3 * d);
+      }
+      for (const sp of G.spikes) {
+        const [px, py] = toMap(sp.x, sp.z);
+        ctx.fillStyle = sp.owner === 0 ? '#56ff88' : sp.owner === 1 ? '#ff4448' : '#ffffff';
+        ctx.beginPath(); ctx.moveTo(px, py - 3.5 * d); ctx.lineTo(px + 3.5 * d, py); ctx.lineTo(px, py + 3.5 * d); ctx.lineTo(px - 3.5 * d, py); ctx.closePath(); ctx.fill();
       }
       for (const b of G.buildings) if (!b.dead) {
         const [px, py] = toMap(b.x, b.z);
@@ -679,6 +1024,10 @@ function drawUI() {
         ctx.fillStyle = u.team === 0 ? '#62ff9a' : '#ff444c';
         ctx.fillRect(px - 1.6 * d, py - 1.6 * d, 3.2 * d, 3.2 * d);
       }
+      // Subtle radar sweep line
+      ctx.strokeStyle = 'rgba(72,240,128,0.16)'; ctx.lineWidth = 1 * d;
+      const sweepY = my + ((G.t * 32) % mapSize);
+      ctx.beginPath(); ctx.moveTo(mx + 1, sweepY); ctx.lineTo(mx + mapSize - 1, sweepY); ctx.stroke();
       // Camera viewport indicator
       const [cx, cy] = toMap(CAM.x, CAM.z);
       const cw = (26 / CAM.zoom) / MAP_N * mapSize, ch = cw * (H / W);
@@ -735,7 +1084,7 @@ function drawUI() {
       addBtn(tx, tabY, tw - 2 * d, tabH, () => { UI.tab = i; sfx('click', CAM.x, CAM.z, 0.5); });
     }
 
-    // Build / Unit Grid (2 columns!)
+    // Build / Unit Grid (2 columns with custom procedural tactical silhouette icons!)
     const gridY = tabY + tabH + 6 * d;
     const items = [];
     if (UI.tab <= 1) {
@@ -747,7 +1096,7 @@ function drawUI() {
         if (UDEF[k].faction === team.faction && UDEF[k].tab === UI.tab) items.push({ kind: 'unit', id: k, name: UDEF[k].name, cost: UDEF[k].cost, avail: canTrainUnit(team, k) });
       }
     }
-    const cols = 2, cellW = (sbW - 20 * d) / cols, cellH = compact ? 52 * d : 58 * d;
+    const cols = 2, cellW = (sbW - 20 * d) / cols, cellH = compact ? 64 * d : 68 * d;
     for (let i = 0; i < items.length; i++) {
       const it = items[i], col = i % cols, row = Math.floor(i / cols);
       const cx = sx + 7 * d + col * (cellW + 6 * d), cy = gridY + row * (cellH + 5 * d);
@@ -773,10 +1122,11 @@ function drawUI() {
         ctx.fillStyle = 'rgba(56,240,116,0.22)';
         ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2);
       }
-      // Short icon badge & text
+      // Procedural Tactical Silhouette Icon + Name + Cost
+      drawItemIcon(ctx, cx + cellW * 0.5, cy + 20 * d, 22 * d, it.id, isGdi, it.avail ? (ready ? '#56ff88' : accent) : '#3e4c45');
       const shortName = it.name.replace('Tiberium ', '').replace('Control', 'Ctrl').replace('Turret', '').replace('Squad', '').trim();
-      txt(shortName.slice(0, 12), cx + cellW * 0.5, cy + 18 * d, 9.5, it.avail ? '#eef6f0' : '#586860', 'center');
-      txt(ready ? 'PLACE' : ('$' + it.cost), cx + cellW * 0.5, cy + cellH - 13 * d, 9.5, ready ? '#56ff88' : (it.avail ? '#96e8aa' : '#4a5850'), 'center');
+      txt(shortName.slice(0, 14), cx + cellW * 0.5, cy + cellH - 22 * d, 8.6, it.avail ? '#eef6f0' : '#586860', 'center');
+      txt(ready ? 'PLACE' : ('$' + it.cost), cx + cellW * 0.5, cy + cellH - 10 * d, 8.8, ready ? '#56ff88' : (it.avail ? '#96e8aa' : '#4a5850'), 'center');
       if (count > 0) {
         ctx.fillStyle = accent; ctx.fillRect(cx + cellW - 18 * d, cy + 2 * d, 16 * d, 14 * d);
         txt(String(count), cx + cellW - 10 * d, cy + 9 * d, 9, '#080c0a', 'center');
@@ -1078,7 +1428,7 @@ function drawUI() {
   // 7. New Skirmish Menu Modal OR Victory / Defeat Modal
   if (UI.menuOpen || G.phase === 'over') {
     ctx.fillStyle = 'rgba(2,5,4,0.68)'; ctx.fillRect(0, 0, W, H);
-    const mw = Math.min(W - 28 * d, 380 * d), mh = G.phase === 'over' ? 270 * d : 292 * d;
+    const mw = Math.min(W - 28 * d, 390 * d), mh = G.phase === 'over' ? 276 * d : 352 * d;
     const mx = (W - mw) * 0.5, my = (H - mh) * 0.5;
     box(mx, my, mw, mh, 'rgba(8,13,11,0.96)', accent, 2 * d);
     addBtn(0, 0, W, H, () => { if (UI.menuOpen) UI.menuOpen = false; });
@@ -1094,50 +1444,65 @@ function drawUI() {
       const bw = (mw - 42 * d) * 0.5, bh = 38 * d, by = my + mh - 56 * d;
       box(mx + 14 * d, by, bw, bh, 'rgba(38,120,66,0.9)', '#56ff88', 1.5 * d);
       txt('NEXT SECTOR', mx + 14 * d + bw * 0.5, by + bh * 0.5, 11, '#fff', 'center');
-      addBtn(mx + 14 * d, by, bw, bh, () => { UI.menuOpen = false; startSectorTransition((G.zoneIdx + 1) % ZONES.length); });
+      addBtn(mx + 14 * d, by, bw, bh, () => { UI.menuOpen = false; startSectorTransition((G.zoneIdx + 1) % ZONES.length, 'play', G.preset); });
       box(mx + 28 * d + bw, by, bw, bh, panelBg, accent, 1.5 * d);
       txt('SKIRMISH SETUP', mx + 28 * d + bw * 1.5, by + bh * 0.5, 11, accent, 'center');
       addBtn(mx + 28 * d + bw, by, bw, bh, () => { G.phase = 'play'; UI.menuOpen = true; });
     } else {
-      txt('NEW SKIRMISH SETUP', mx + mw * 0.5, my + 28 * d, 14, accent, 'center');
-      // Faction row
-      txt('FACTION', mx + 18 * d, my + 60 * d, 9.5, '#9ab2a4', 'left');
+      txt('NEW SKIRMISH SETUP', mx + mw * 0.5, my + 26 * d, 14, accent, 'center');
+      // Battle Preset row (Classic vs Epic Clash!)
+      txt('BATTLE MODE', mx + 18 * d, my + 54 * d, 9.5, '#9ab2a4', 'left');
       const fw = (mw - 42 * d) * 0.5;
+      const presets = [['epic', 'EPIC CLASH (Full Tech)'], ['classic', 'CLASSIC SKIRMISH']];
+      for (let i = 0; i < 2; i++) {
+        const [pk, pl] = presets[i], on = (G.preset === pk || (pk === 'classic' && G.preset === 'demo'));
+        const bx = mx + 16 * d + i * (fw + 10 * d), by = my + 66 * d;
+        box(bx, by, fw, 30 * d, on ? 'rgba(56,220,110,0.24)' : panelBg, on ? '#56f088' : '#46544c');
+        txt(pl, bx + fw * 0.5, by + 15 * d, 9.2, on ? '#fff' : '#a8bab0', 'center');
+        addBtn(bx, by, fw, 30 * d, () => { G.preset = pk; sfx('click', CAM.x, CAM.z, 0.5); });
+      }
+      // Faction row
+      txt('FACTION', mx + 18 * d, my + 112 * d, 9.5, '#9ab2a4', 'left');
       for (let i = 0; i < 2; i++) {
         const f = i === 0 ? 'gdi' : 'nod', on = G.playerFaction === f;
-        const bx = mx + 16 * d + i * (fw + 10 * d), by = my + 72 * d;
+        const bx = mx + 16 * d + i * (fw + 10 * d), by = my + 124 * d;
         box(bx, by, fw, 32 * d, on ? (f === 'gdi' ? 'rgba(240,184,68,0.28)' : 'rgba(255,58,68,0.28)') : panelBg, on ? (f === 'gdi' ? '#f0b844' : '#ff3a44') : '#46544c');
-        txt(f === 'gdi' ? 'GDI (Heavy Armor)' : 'NOD (Laser & Flame)', bx + fw * 0.5, by + 16 * d, 10, on ? '#fff' : '#a8bab0', 'center');
+        txt(f === 'gdi' ? 'GDI (Heavy Armor)' : 'NOD (Laser & Flame)', bx + fw * 0.5, by + 16 * d, 9.5, on ? '#fff' : '#a8bab0', 'center');
         addBtn(bx, by, fw, 32 * d, () => { G.playerFaction = f; sfx('click', CAM.x, CAM.z, 0.5); });
       }
       // Zone row
-      txt('TIBERIUM ZONE', mx + 18 * d, my + 122 * d, 9.5, '#9ab2a4', 'left');
+      txt('TIBERIUM ZONE', mx + 18 * d, my + 172 * d, 9.5, '#9ab2a4', 'left');
       const zw = (mw - 48 * d) / 3;
       for (let i = 0; i < 3; i++) {
         const on = G.zoneIdx === i;
-        const bx = mx + 16 * d + i * (zw + 8 * d), by = my + 134 * d;
-        box(bx, by, zw, 32 * d, on ? 'rgba(56,220,110,0.24)' : panelBg, on ? '#56f088' : '#46544c');
-        txt(['YELLOW', 'BLUE', 'RED'][i], bx + zw * 0.5, by + 16 * d, 10, on ? '#fff' : '#a8bab0', 'center');
-        addBtn(bx, by, zw, 32 * d, () => { G.zoneIdx = i; sfx('click', CAM.x, CAM.z, 0.5); });
+        const bx = mx + 16 * d + i * (zw + 8 * d), by = my + 184 * d;
+        box(bx, by, zw, 30 * d, on ? 'rgba(56,220,110,0.24)' : panelBg, on ? '#56f088' : '#46544c');
+        txt(['YELLOW', 'BLUE', 'RED'][i], bx + zw * 0.5, by + 15 * d, 10, on ? '#fff' : '#a8bab0', 'center');
+        addBtn(bx, by, zw, 30 * d, () => { G.zoneIdx = i; sfx('click', CAM.x, CAM.z, 0.5); });
       }
       // Difficulty row
-      txt('AI COMMANDER', mx + 18 * d, my + 184 * d, 9.5, '#9ab2a4', 'left');
+      txt('AI COMMANDER', mx + 18 * d, my + 230 * d, 9.5, '#9ab2a4', 'left');
       const diffs = ['easy', 'normal', 'hard'];
       for (let i = 0; i < 3; i++) {
         const on = G.diff === diffs[i];
-        const bx = mx + 16 * d + i * (zw + 8 * d), by = my + 196 * d;
-        box(bx, by, zw, 30 * d, on ? accentDim : panelBg, on ? accent : '#46544c');
-        txt(diffs[i].toUpperCase(), bx + zw * 0.5, by + 15 * d, 10, on ? '#fff' : '#a8bab0', 'center');
-        addBtn(bx, by, zw, 30 * d, () => { G.diff = diffs[i]; sfx('click', CAM.x, CAM.z, 0.5); });
+        const bx = mx + 16 * d + i * (zw + 8 * d), by = my + 242 * d;
+        box(bx, by, zw, 28 * d, on ? accentDim : panelBg, on ? accent : '#46544c');
+        txt(diffs[i].toUpperCase(), bx + zw * 0.5, by + 14 * d, 10, on ? '#fff' : '#a8bab0', 'center');
+        addBtn(bx, by, zw, 28 * d, () => { G.diff = diffs[i]; sfx('click', CAM.x, CAM.z, 0.5); });
       }
-      // Deploy / Resume buttons
-      const bw = (mw - 42 * d) * 0.5, by = my + mh - 50 * d;
-      box(mx + 16 * d, by, bw, 36 * d, 'rgba(38,120,66,0.9)', '#56ff88', 1.5 * d);
-      txt('DEPLOY MATCH', mx + 16 * d + bw * 0.5, by + 18 * d, 11, '#fff', 'center');
-      addBtn(mx + 16 * d, by, bw, 36 * d, () => { UI.menuOpen = false; startSectorTransition(G.zoneIdx); });
-      box(mx + 26 * d + bw, by, bw, 36 * d, panelBg, '#708478');
-      txt('RESUME', mx + 26 * d + bw * 1.5, by + 18 * d, 11, '#c8d8ce', 'center');
-      addBtn(mx + 26 * d + bw, by, bw, 36 * d, () => { UI.menuOpen = false; });
+      // Deploy / Title / Resume buttons
+      const by = my + mh - 50 * d, b1w = (mw - 48 * d) * 0.44, b2w = (mw - 48 * d) * 0.28;
+      box(mx + 16 * d, by, b1w, 36 * d, 'rgba(38,120,66,0.9)', '#56ff88', 1.5 * d);
+      txt('DEPLOY MATCH', mx + 16 * d + b1w * 0.5, by + 18 * d, 10.5, '#fff', 'center');
+      addBtn(mx + 16 * d, by, b1w, 36 * d, () => { UI.menuOpen = false; CAM.tyaw = PI / 4; startSectorTransition(G.zoneIdx, 'play', G.preset === 'epic' ? 'epic' : 'classic'); });
+      const x2 = mx + 24 * d + b1w;
+      box(x2, by, b2w, 36 * d, panelBg, accent);
+      txt('TITLE', x2 + b2w * 0.5, by + 18 * d, 10, accent, 'center');
+      addBtn(x2, by, b2w, 36 * d, () => { UI.menuOpen = false; UI.titleHide = false; startSectorTransition(G.zoneIdx, 'title', 'demo'); });
+      const x3 = x2 + b2w + 8 * d;
+      box(x3, by, b2w, 36 * d, panelBg, '#708478');
+      txt('RESUME', x3 + b2w * 0.5, by + 18 * d, 10, '#c8d8ce', 'center');
+      addBtn(x3, by, b2w, 36 * d, () => { UI.menuOpen = false; });
     }
   }
 
