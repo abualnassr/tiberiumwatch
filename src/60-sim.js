@@ -1667,6 +1667,7 @@ function updateSpikes(dt) {
 // Skirmish AI (5 Personalities: Balanced, Rusher, Turtle, Steamroller, Guerrilla!)
 // =========================================================================
 function updateEnemyAI(dt, teamId = 1) {
+  if (typeof TUT !== 'undefined' && TUT.active && TUT.step < 6) return;
   const ai = G.teams[teamId]; if (!ai) return;
   const style = ai.aiStyle || 'balanced';
   const mul = G.phase === 'title' ? 1.25 : (G.diff === 'easy' ? 0.68 : (G.diff === 'hard' ? 1.42 : 1.0));

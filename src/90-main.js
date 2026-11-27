@@ -76,6 +76,7 @@ function step(dt) {
       for (const tm of G.teams) {
         if (G.phase === 'title' || !tm.isPlayer) updateEnemyAI(dt, tm.id);
       }
+      if (typeof TUT !== 'undefined' && TUT.active) TUT.update(dt);
       NET.tickHost(dt);
     } else {
       for (const tm of G.teams) tm.creditsShown = damp(tm.creditsShown, tm.credits, 9, dt);
@@ -130,11 +131,15 @@ function boot() {
   if (HASH.ai) G.aiStyle = HASH.ai;
   const directPlay = !!(HASH.play || HASH.ff || HASH.preset);
   const startPreset = HASH.preset === 'epic' ? 'epic' : (directPlay ? 'classic' : 'demo');
-  setupSkirmish(zIdx, fac, HASH.diff || 'normal', startPreset, directPlay ? 'play' : 'title');
+  if (HASH.tutorial === '1') {
+    TUT.start();
+  } else {
+    setupSkirmish(zIdx, fac, HASH.diff || 'normal', startPreset, directPlay ? 'play' : 'title');
+  }
   initPortraits();
   if (typeof initGLBDropZone === 'function') initGLBDropZone();
   if (HASH.ff) { const n = Math.round(+HASH.ff * 20); for (let i = 0; i < n; i++) step(1 / 20); R.fade = 1; }
-  else if (!directPlay) {
+  else if (!directPlay && HASH.tutorial !== '1') {
     for (let i = 0; i < 65; i++) step(1 / 20);
     R.fade = 0.25;
   }
@@ -145,11 +150,11 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); if (!document.hidden) _last = performance.now(); });
 
   window.__tw = {
-    G, R, CAM, UI, NET, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
+    G, R, CAM, UI, NET, TUT, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
     garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
-    setVisualMode, registerCustomModel, applyCustomGLB, initPortraits,
+    setVisualMode, registerCustomModel, applyCustomGLB, initPortraits, setLang, T,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
   _last = performance.now();

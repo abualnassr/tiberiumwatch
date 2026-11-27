@@ -755,9 +755,35 @@ function drawUI() {
     }
   };
   const txt = (str, x, y, sz, col = '#e8f0ec', align = 'left', bold = true) => {
-    ctx.font = (bold ? '700 ' : '500 ') + Math.round(sz * d) + 'px ui-monospace,Menlo,Consolas,monospace';
+    const ar = isAr();
+    const s = ar ? T(String(str)) : String(str);
+    const hasAr = ar && /[\u0600-\u06FF]/.test(s);
+    const px = Math.round(sz * (hasAr ? 1.04 : 1.0) * d);
+    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    ctx.direction = hasAr ? 'rtl' : 'ltr';
     ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
-    ctx.fillText(str, x, y);
+    ctx.fillText(s, x, y);
+    ctx.direction = 'ltr';
+  };
+  const wrapTxt = (str, cx, y0, maxW, lineH, sz, col = '#dceee2', bold = false) => {
+    const ar = isAr();
+    const hasAr = ar && /[\u0600-\u06FF]/.test(str);
+    const px = Math.round(sz * (hasAr ? 1.05 : 1.0) * d);
+    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    ctx.direction = hasAr ? 'rtl' : 'ltr';
+    ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const words = str.split(' ');
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? (cur + ' ' + w) : w;
+      if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; }
+      else cur = test;
+    }
+    if (cur) lines.push(cur);
+    for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], cx, y0 + i * lineH);
+    ctx.direction = 'ltr';
+    return lines.length;
   };
   const addBtn = (x, y, w, h, onClick, onRight = null) => UI.btns.push({ x, y, w, h, onClick, onRight });
 
@@ -771,16 +797,16 @@ function drawUI() {
     return;
   }
 
-  // 0B. Live Diorama Title Screen (3 Factions: GDI · NOD · SCRIN + 2v2 + VS Brother P2P!)
+  // 0B. Live Diorama Title Screen (3 Factions: GDI · NOD · SCRIN + Tutorial + EN/عربي + VS Brother P2P!)
   if (G.phase === 'title') {
     const pf = G.playerFaction, pAcc = factionHex(pf);
     const pDim = pf === 'gdi' ? 'rgba(240,184,68,0.24)' : pf === 'scrin' ? 'rgba(168,108,255,0.26)' : 'rgba(255,58,68,0.24)';
     const gTop = ctx.createLinearGradient(0, 0, 0, Math.min(H * 0.30, 220 * d));
     gTop.addColorStop(0, 'rgba(3,7,6,0.88)'); gTop.addColorStop(1, 'rgba(3,7,6,0)');
     ctx.fillStyle = gTop; ctx.fillRect(0, 0, W, Math.min(H * 0.30, 220 * d));
-    const gBot = ctx.createLinearGradient(0, H - Math.min(H * 0.48, 370 * d), 0, H);
-    gBot.addColorStop(0, 'rgba(3,7,6,0)'); gBot.addColorStop(0.55, 'rgba(3,7,6,0.80)'); gBot.addColorStop(1, 'rgba(3,7,6,0.95)');
-    ctx.fillStyle = gBot; ctx.fillRect(0, H - Math.min(H * 0.48, 370 * d), W, Math.min(H * 0.48, 370 * d));
+    const gBot = ctx.createLinearGradient(0, H - Math.min(H * 0.54, 420 * d), 0, H);
+    gBot.addColorStop(0, 'rgba(3,7,6,0)'); gBot.addColorStop(0.50, 'rgba(3,7,6,0.82)'); gBot.addColorStop(1, 'rgba(3,7,6,0.96)');
+    ctx.fillStyle = gBot; ctx.fillRect(0, H - Math.min(H * 0.54, 420 * d), W, Math.min(H * 0.54, 420 * d));
 
     const spW = (UI.titleHide ? 96 : 82) * d, spX = W - sR - pad - spW;
     box(spX, topY, spW, 30 * d, 'rgba(8,14,12,0.78)', 'rgba(120,210,155,0.55)');
@@ -791,6 +817,12 @@ function drawUI() {
     box(hdX, topY, hdW, 30 * d, R.hdMode ? 'rgba(28,84,112,0.84)' : 'rgba(18,22,20,0.82)', R.hdMode ? '#58d8ff' : '#96a89c');
     txt(R.hdMode ? 'HD PBR' : 'RETRO', hdX + hdW * 0.5, topY + 15 * d, 9.5, R.hdMode ? '#e6fbff' : '#d0dcd4', 'center');
     addBtn(hdX, topY, hdW, 30 * d, () => { setVisualMode(!R.hdMode); sfx('click', CAM.x, CAM.z, 0.5); });
+
+    // Language Toggle Pill (EN | عربي)
+    const lgW = 72 * d, lgX = hdX - lgW - 6 * d;
+    box(lgX, topY, lgW, 30 * d, isAr() ? 'rgba(32,96,62,0.88)' : 'rgba(18,24,22,0.84)', isAr() ? '#56ff88' : '#a8c8b6');
+    txt(isAr() ? 'EN | عربي' : 'EN | عربي', lgX + lgW * 0.5, topY + 15 * d, 9.2, '#f2fff6', 'center');
+    addBtn(lgX, topY, lgW, 30 * d, () => { setLang(isAr() ? 'en' : 'ar'); sfx('click', CAM.x, CAM.z, 0.55); });
 
     const titleY = sT + (narrow ? 56 : 52) * d;
     ctx.save();
@@ -808,23 +840,23 @@ function drawUI() {
       return;
     }
 
-    const deckW = Math.min(W - 24 * d, 460 * d);
-    const deckH = (narrow ? 228 : 220) * d;
+    const deckW = Math.min(W - 24 * d, 464 * d);
+    const deckH = (narrow ? 270 : 262) * d;
     const dx = (W - deckW) * 0.5, dy = H - sB - pad - deckH - 4 * d;
-    box(dx, dy, deckW, deckH, 'rgba(6,11,9,0.90)', pAcc, 1.5 * d);
+    box(dx, dy, deckW, deckH, 'rgba(6,11,9,0.92)', pAcc, 1.5 * d);
     addBtn(dx, dy, deckW, deckH, () => {});
     ctx.fillStyle = '#56f088'; ctx.fillRect(dx, dy, 28 * d, 2.5 * d); ctx.fillRect(dx + deckW - 28 * d, dy, 28 * d, 2.5 * d);
 
     // Row 1: 3 Faction Cards (GDI | NOD | SCRIN!)
-    const fPad = 10 * d, fw = (deckW - fPad * 2 - 12 * d) / 3, fh = 44 * d, fy = dy + 11 * d;
+    const fPad = 10 * d, fw = (deckW - fPad * 2 - 12 * d) / 3, fh = 42 * d, fy = dy + 10 * d;
     const facs = [['gdi', 'GDI', 'Rail · Ion'], ['nod', 'NOD', 'Stealth · Nuke'], ['scrin', 'SCRIN', 'Tripod · Rift']];
     for (let i = 0; i < 3; i++) {
       const [f, fn, fsub] = facs[i], on = pf === f, fc = factionHex(f);
       const fx = dx + fPad + i * (fw + 6 * d);
       box(fx, fy, fw, fh, on ? (f === 'gdi' ? 'rgba(240,184,68,0.24)' : f === 'scrin' ? 'rgba(168,108,255,0.26)' : 'rgba(255,58,68,0.24)') : 'rgba(14,20,18,0.85)', on ? fc : 'rgba(110,135,122,0.38)', on ? 1.6 * d : 1 * d);
       drawFactionEmblem(ctx, fx + 18 * d, fy + fh * 0.5, 10 * d, f, on ? fc : '#708478');
-      txt(fn, fx + 34 * d, fy + 16 * d, 11, on ? '#ffffff' : '#9eb2a6', 'left');
-      txt(fsub, fx + 34 * d, fy + 31 * d, narrow ? 7.2 : 8, on ? fc : '#62746a', 'left', false);
+      txt(fn, fx + 34 * d, fy + 15 * d, 11, on ? '#ffffff' : '#9eb2a6', 'left');
+      txt(fsub, fx + 34 * d, fy + 30 * d, narrow ? 7.2 : 8, on ? fc : '#62746a', 'left', false);
       addBtn(fx, fy, fw, fh, () => {
         if (G.playerFaction !== f) {
           G.playerFaction = f;
@@ -836,14 +868,14 @@ function drawUI() {
     }
 
     // Row 2: Live Map / Zone Switcher
-    const zy = fy + fh + 9 * d, zh = 36 * d, zw = (deckW - fPad * 2 - 12 * d) / 3;
+    const zy = fy + fh + 8 * d, zh = 34 * d, zw = (deckW - fPad * 2 - 12 * d) / 3;
     const zLabels = [['YELLOW', 'Dustbowl', '#e8c458'], ['BLUE', 'Small Town', '#58b8ff'], ['RED', 'Rampage', '#48ff7c']];
     for (let i = 0; i < 3; i++) {
       const on = G.zoneIdx === i, zc = zLabels[i][2];
       const zx = dx + fPad + i * (zw + 6 * d);
       box(zx, zy, zw, zh, on ? 'rgba(32,56,42,0.82)' : 'rgba(12,18,16,0.82)', on ? zc : 'rgba(105,128,116,0.35)', on ? 1.5 * d : 1 * d);
-      txt(zLabels[i][0], zx + zw * 0.5, zy + 13 * d, 9.5, on ? '#ffffff' : '#9ab0a4', 'center');
-      txt(zLabels[i][1], zx + zw * 0.5, zy + 26 * d, 8, on ? zc : '#62766b', 'center', false);
+      txt(zLabels[i][0], zx + zw * 0.5, zy + 12 * d, 9.2, on ? '#ffffff' : '#9ab0a4', 'center');
+      txt(zLabels[i][1], zx + zw * 0.5, zy + 24.5 * d, 8, on ? zc : '#62766b', 'center', false);
       addBtn(zx, zy, zw, zh, () => {
         if (G.zoneIdx !== i) startSectorTransition(i, 'title', 'demo');
         sfx('click', CAM.x, CAM.z, 0.55);
@@ -851,36 +883,45 @@ function drawUI() {
     }
 
     // Row 3: Launch Buttons (EPIC CLASH | CLASSIC)
-    const py = zy + zh + 10 * d, ph = 42 * d, pw = (deckW - fPad * 2 - 8 * d) * 0.5;
+    const py = zy + zh + 8 * d, ph = 40 * d, pw = (deckW - fPad * 2 - 8 * d) * 0.5;
     box(dx + fPad, py, pw, ph, 'rgba(32,118,62,0.92)', '#56ff88', 1.8 * d);
-    txt('EPIC CLASH', dx + fPad + pw * 0.5, py + 15 * d, 11.5, '#ffffff', 'center');
-    txt('Full Tech · Superweapons', dx + fPad + pw * 0.5, py + 30 * d, 8, '#b8ffd0', 'center', false);
+    txt('EPIC CLASH', dx + fPad + pw * 0.5, py + 14 * d, 11.2, '#ffffff', 'center');
+    txt('Full Tech · Superweapons', dx + fPad + pw * 0.5, py + 28.5 * d, 7.8, '#b8ffd0', 'center', false);
     addBtn(dx + fPad, py, pw, ph, () => {
-      AU.unlock(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'epic'); sfx('deploy', 0, 0, 0.9);
     });
     const sx2 = dx + fPad + pw + 8 * d;
     box(sx2, py, pw, ph, pDim, pAcc, 1.5 * d);
-    txt('CLASSIC 1v1', sx2 + pw * 0.5, py + 15 * d, 11, '#ffffff', 'center');
-    txt('Build Base · Fog of War', sx2 + pw * 0.5, py + 30 * d, 8, '#e8d8b0', 'center', false);
+    txt('CLASSIC 1v1', sx2 + pw * 0.5, py + 14 * d, 10.8, '#ffffff', 'center');
+    txt('Build Base · Fog of War', sx2 + pw * 0.5, py + 28.5 * d, 7.8, '#e8d8b0', 'center', false);
     addBtn(sx2, py, pw, ph, () => {
-      AU.unlock(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
 
     // Row 4: 2v2 SKIRMISH | PLAY WITH BROTHER (P2P)!
-    const r4y = py + ph + 8 * d, r4h = 34 * d;
+    const r4y = py + ph + 7 * d, r4h = 32 * d;
     box(dx + fPad, r4y, pw, r4h, 'rgba(26,56,74,0.88)', '#58d8ff', 1.4 * d);
-    txt('2v2 ALLIED SKIRMISH', dx + fPad + pw * 0.5, r4y + r4h * 0.5, 9.8, '#e0f8ff', 'center');
+    txt('2v2 ALLIED SKIRMISH', dx + fPad + pw * 0.5, r4y + r4h * 0.5, 9.5, '#e0f8ff', 'center');
     addBtn(dx + fPad, r4y, pw, r4h, () => {
-      AU.unlock(); G.matchMode = '2v2'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); G.matchMode = '2v2'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
     box(sx2, r4y, pw, r4h, 'rgba(72,36,112,0.9)', '#c078ff', 1.4 * d);
-    txt('VS BROTHER · P2P', sx2 + pw * 0.5, r4y + r4h * 0.5, 9.8, '#f4e4ff', 'center');
-    addBtn(sx2, r4y, pw, r4h, () => { AU.unlock(); NET.openModal(); sfx('click', 0, 0, 0.6); });
+    txt('VS BROTHER · P2P', sx2 + pw * 0.5, r4y + r4h * 0.5, 9.5, '#f4e4ff', 'center');
+    addBtn(sx2, r4y, pw, r4h, () => { AU.unlock(); TUT.stop(); NET.openModal(); sfx('click', 0, 0, 0.6); });
 
-    txt('Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers', W * 0.5, dy + deckH - 11 * d, 8, 'rgba(175,208,190,0.75)', 'center', false);
+    // Row 5: Interactive Guided Boot-Camp Tutorial for New Commanders!
+    const r5y = r4y + r4h + 7 * d, r5h = 36 * d, fullW = deckW - fPad * 2;
+    box(dx + fPad, r5y, fullW, r5h, 'rgba(22,74,64,0.90)', '#ffd84a', 1.5 * d);
+    txt('PLAY TUTORIAL', dx + deckW * 0.5, r5y + 13 * d, 10.4, '#fff6cc', 'center');
+    txt('Learn Controls · Build Base · Command Army', dx + deckW * 0.5, r5y + 26 * d, 7.6, '#b8f4d4', 'center', false);
+    addBtn(dx + fPad, r5y, fullW, r5h, () => {
+      AU.unlock(); CAM.tyaw = PI / 4; TUT.start(); sfx('deploy', 0, 0, 0.85);
+    });
+
+    txt('Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers', W * 0.5, dy + deckH - 10 * d, 7.6, 'rgba(175,208,190,0.75)', 'center', false);
     return;
   }
 
@@ -1012,14 +1053,14 @@ function drawUI() {
   const pRat = team.powGen > 0 ? sat(team.powUse / team.powGen) : 1;
   ctx.fillStyle = team.lowPow ? (Math.sin(G.t * 10) > 0 ? '#ff3838' : '#881818') : (pRat > 0.85 ? '#f0b840' : '#48e878');
   ctx.fillRect(pwX + 1, topY + 13 * d, (pwW - 2) * sat(1 - Math.max(0, pRat - 0.15) * 0.5), pwH - 2);
-  txt((team.lowPow ? 'LOW ' : (narrow ? '' : 'PWR ')) + team.powGen + '/' + team.powUse, pwX + pwW + 5 * d, topY + barH * 0.5, narrow ? 9 : 10, team.lowPow ? '#ff5444' : '#b8d0c0', 'left');
+  txt((team.lowPow ? (T('LOW') + ' ') : (narrow ? '' : (T('PWR') + ' '))) + team.powGen + '/' + team.powUse, pwX + pwW + 5 * d, topY + barH * 0.5, narrow ? 9 : 10, team.lowPow ? '#ff5444' : '#b8d0c0', 'left');
 
-  if (W > 820 * d) {
-    const midW = 248 * d, midX = (W - midW) * 0.5 - (UI.sidebarOpen ? 90 * d : 0);
-    box(midX, topY, midW, barH, panelBg, NET.active ? '#c078ff' : 'rgba(130,170,150,0.45)');
+  if (W > 860 * d) {
+    const midW = 216 * d, midX = Math.max(sL + pad + statW + 8 * d, (W - midW) * 0.5 - (UI.sidebarOpen ? 112 * d : 0));
+    box(midX, topY, midW, barH, panelBg, TUT.active ? '#ffd84a' : NET.active ? '#c078ff' : 'rgba(130,170,150,0.45)');
     const mm = String(Math.floor(G.t / 60)).padStart(2, '0'), ss = String(Math.floor(G.t % 60)).padStart(2, '0');
-    const tag = NET.active ? 'P2P · ' : (G.matchMode === '2v2' ? '2v2 · ' : '');
-    txt(tag + (G.M ? G.M.zone.mapName : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.8, '#d2e2d8', 'center');
+    const tag = TUT.active ? (T('TUTORIAL') + ' · ') : NET.active ? 'P2P · ' : (G.matchMode === '2v2' ? '2v2 · ' : '');
+    txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, TUT.active ? '#ffe878' : '#d2e2d8', 'center');
   }
 
   const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
@@ -1040,6 +1081,7 @@ function drawUI() {
       { label: G.speed + 'x', w: 28 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: G.fogEnabled ? 'FOG' : 'MAP', w: 34 * d, fn: () => { G.fogEnabled = !G.fogEnabled; updateFog(1); sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: R.hdMode ? 'HD' : 'RET', w: 32 * d, fn: () => { setVisualMode(!R.hdMode); sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: isAr() ? 'EN' : 'عربي', w: 36 * d, fn: () => { setLang(isAr() ? 'en' : 'ar'); sfx('click', CAM.x, CAM.z, 0.5); } },
     ];
     let bx = W - sR - pad;
     const by = H - sB - pad - 34 * d;
@@ -1052,24 +1094,25 @@ function drawUI() {
     }
   } else {
     const qBtns = [
-      { label: 'SKIRMISH', w: 68 * d, fn: () => { UI.menuOpen = !UI.menuOpen; sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: R.hdMode ? 'HD' : 'RETRO', w: 46 * d, hd: R.hdMode, fn: () => { setVisualMode(!R.hdMode); evaAlert('Visuals: ' + (R.hdMode ? 'FULL HD PBR' : 'RETRO DIORAMA'), '#74e0ff', 'click'); sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: G.fogEnabled ? 'FOG:ON' : 'FOG:OFF', w: 54 * d, fn: () => { G.fogEnabled = !G.fogEnabled; updateFog(1); sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: 'CAM', w: 36 * d, fn: () => { UI.cinema = true; sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: G.speed + 'x', w: 28 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: G.paused ? 'PLAY' : 'II', w: 32 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
-      { label: AU.muted ? 'MUTE' : 'SFX', w: 36 * d, fn: () => { AU.setMuted(!AU.muted); } },
+      { label: 'SKIRMISH', w: 64 * d, fn: () => { UI.menuOpen = !UI.menuOpen; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: isAr() ? 'EN' : 'عربي', w: 42 * d, lang: isAr(), fn: () => { setLang(isAr() ? 'en' : 'ar'); sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: R.hdMode ? 'HD' : 'RETRO', w: 44 * d, hd: R.hdMode, fn: () => { setVisualMode(!R.hdMode); evaAlert(isAr() ? (R.hdMode ? 'الرسومات: دقة HD عالية' : 'الرسومات: نمط كلاسيك') : ('Visuals: ' + (R.hdMode ? 'FULL HD PBR' : 'RETRO DIORAMA')), '#74e0ff', 'click'); sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: G.fogEnabled ? 'FOG:ON' : 'FOG:OFF', w: 52 * d, fn: () => { G.fogEnabled = !G.fogEnabled; updateFog(1); sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: 'CAM', w: 34 * d, fn: () => { UI.cinema = true; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: G.speed + 'x', w: 26 * d, fn: () => { G.speed = G.speed === 1 ? 2 : 1; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: G.paused ? 'PLAY' : 'II', w: 30 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { label: AU.muted ? 'MUTE' : 'SFX', w: 34 * d, fn: () => { AU.setMuted(!AU.muted); } },
     ];
     if (compact) qBtns.unshift({ label: UI.sidebarOpen ? 'CLOSE' : 'BUILD', w: 54 * d, hi: true, fn: () => { UI.sidebarOpen = !UI.sidebarOpen; sfx('click', CAM.x, CAM.z, 0.5); } });
     let qx = ctrlRight;
     for (const qb of qBtns) {
       qx -= qb.w;
-      const bg = qb.hi ? accentDim : qb.hd ? 'rgba(26,74,98,0.88)' : panelBg;
-      const bd = qb.hi ? accent : qb.hd ? '#58d8ff' : 'rgba(130,170,150,0.45)';
+      const bg = qb.hi ? accentDim : qb.lang ? 'rgba(28,88,54,0.88)' : qb.hd ? 'rgba(26,74,98,0.88)' : panelBg;
+      const bd = qb.hi ? accent : qb.lang ? '#56ff88' : qb.hd ? '#58d8ff' : 'rgba(130,170,150,0.45)';
       box(qx, topY, qb.w, barH, bg, bd);
-      txt(qb.label, qx + qb.w * 0.5, topY + barH * 0.5, 9.2, (qb.hi || qb.hd) ? '#ffffff' : '#dce8e0', 'center');
+      txt(qb.label, qx + qb.w * 0.5, topY + barH * 0.5, 9.0, (qb.hi || qb.hd || qb.lang) ? '#ffffff' : '#dce8e0', 'center');
       addBtn(qx, topY, qb.w, barH, qb.fn);
-      qx -= 4 * d;
+      qx -= 3.5 * d;
     }
   }
 
@@ -1145,7 +1188,7 @@ function drawUI() {
       ctx.fillStyle = 'rgba(60,120,80,0.08)';
       for (let i = 0; i < 14; i++) ctx.fillRect(mx + 2, my + ((G.t * 36 + i * 9) % (mapSize - 4)), mapSize - 4, 1.5 * d);
       txt(team.lowPow ? 'LOW POWER' : 'RADAR OFFLINE', mx + mapSize * 0.5, my + mapSize * 0.44, 9.5, '#8aa092', 'center');
-      txt(team.lowPow ? 'Build Power Plant' : 'Build ' + BDEF.tech[fac].name, mx + mapSize * 0.5, my + mapSize * 0.58, 8, '#5a7264', 'center', false);
+      txt(team.lowPow ? 'Build Power Plant' : (isAr() ? ('ابنِ ' + tBldgName('tech', fac)) : ('Build ' + tBldgName('tech', fac))), mx + mapSize * 0.5, my + mapSize * 0.58, 8, '#5a7264', 'center', false);
     }
 
     // Utility Row: Repair, Sell, HQ
@@ -1189,23 +1232,26 @@ function drawUI() {
         const rdy = canUsePower(team, pid);
         const on = G.mode === ('pow:' + pid);
         box(px, curY, pW, pH, on ? 'rgba(50,120,140,0.6)' : rdy ? 'rgba(18,32,28,0.92)' : 'rgba(10,14,13,0.75)', on ? '#fff' : rdy ? pd.col : 'rgba(90,110,100,0.35)');
-        const lbl = cd > 0 ? (pd.short + ' ' + Math.ceil(cd) + 's') : (pd.short + ' $' + pd.cost);
+        const lbl = cd > 0 ? (tPowShort(pid) + ' ' + Math.ceil(cd) + 's') : (tPowShort(pid) + ' $' + pd.cost);
         txt(lbl, px + pW * 0.5, curY + pH * 0.5, 7.8, on ? '#fff' : rdy ? pd.col : '#607468', 'center');
         if (rdy) addBtn(px, curY, pW, pH, () => { G.mode = on ? null : ('pow:' + pid); G.placing = null; sfx('click', CAM.x, CAM.z, 0.6); });
       }
       curY += pH + 5 * d;
     }
 
-    // 5 Production Tabs: BLDG | DEF | INF | VEH | UPG
+    // 5 Production Tabs: BLDG | DEF | INF | VEH | UPG (with pulsing gold tutorial highlight!)
+    const tutHi = (typeof TUT !== 'undefined' && TUT.active) ? TUT.getHighlight() : null;
+    const tutPulse = 0.55 + 0.45 * Math.sin(G.t * 7.5);
     const tabY = curY, tabH = 22 * d, tw = (sbW - 14 * d) / 5;
     const tabs = ['BLDG', 'DEF', 'INF', 'VEH', 'UPG'];
     for (let i = 0; i < 5; i++) {
       const tx = sx + 7 * d + i * tw;
       const act = UI.tab === i;
+      const hiTab = tutHi && tutHi.tab === i && !act;
       const readyDot = (i === 0 && team.qBldg && team.qBldg.ready) || (i === 1 && team.qDef && team.qDef.ready)
         || (i === 4 && hasBuilding(G.myTeam, 'tech') && Object.keys(UPGDEF).some(k => canResearchUpgrade(team, k)));
-      box(tx, tabY, tw - 1.5 * d, tabH, act ? accentDim : 'rgba(15,20,18,0.85)', act ? accent : 'rgba(120,150,135,0.35)');
-      txt(tabs[i], tx + (tw - 1.5 * d) * 0.5, tabY + tabH * 0.5, 8.2, act ? '#fff' : '#a8beb0', 'center');
+      box(tx, tabY, tw - 1.5 * d, tabH, hiTab ? 'rgba(92,74,16,0.92)' : act ? accentDim : 'rgba(15,20,18,0.85)', hiTab ? '#ffd84a' : act ? accent : 'rgba(120,150,135,0.35)', hiTab ? (1.8 + tutPulse * 1.2) * d : 1.1 * d);
+      txt(tabs[i], tx + (tw - 1.5 * d) * 0.5, tabY + tabH * 0.5, isAr() ? 7.6 : 8.2, (act || hiTab) ? '#fff' : '#a8beb0', 'center');
       if (readyDot) { ctx.fillStyle = i === 4 ? '#58e4ff' : '#48ff78'; ctx.beginPath(); ctx.arc(tx + tw - 5.5 * d, tabY + 4.5 * d, 2.5 * d, 0, TAU); ctx.fill(); }
       addBtn(tx, tabY, tw - 1.5 * d, tabH, () => { UI.tab = i; sfx('click', CAM.x, CAM.z, 0.5); });
     }
@@ -1217,7 +1263,7 @@ function drawUI() {
       const pCount = getProducers(G.myTeam, pType).length;
       if (pCount >= 2) {
         box(sx + 7 * d, gridY, sbW - 14 * d, 16 * d, 'rgba(30,78,52,0.72)', '#56ff88', 1 * d);
-        txt('⚡ AUTO-PARALLEL ×' + pCount + ' ACTIVE', sx + sbW * 0.5, gridY + 8 * d, 7.8, '#a6ffc4', 'center');
+        txt(isAr() ? ('⚡ إنتاج متوازي ×' + pCount) : ('⚡ AUTO-PARALLEL ×' + pCount + ' ACTIVE'), sx + sbW * 0.5, gridY + 8 * d, 7.8, '#a6ffc4', 'center');
         gridY += 19 * d;
       }
     }
@@ -1226,17 +1272,17 @@ function drawUI() {
     const items = [];
     if (UI.tab <= 1) {
       for (const k of BUILD_ORDER) {
-        if (BDEF[k].tab === UI.tab) items.push({ kind: 'bldg', id: k, name: (BDEF[k][fac] || BDEF[k].gdi).name, cost: BDEF[k].cost, avail: canBuildStructure(team, k) });
+        if (BDEF[k].tab === UI.tab) items.push({ kind: 'bldg', id: k, name: tBldgName(k, fac), cost: BDEF[k].cost, avail: canBuildStructure(team, k) });
       }
     } else if (UI.tab <= 3) {
       for (const k in UDEF) {
-        if (UDEF[k].faction === fac && UDEF[k].tab === UI.tab) items.push({ kind: 'unit', id: k, name: UDEF[k].name, cost: UDEF[k].cost, avail: canTrainUnit(team, k) });
+        if (UDEF[k].faction === fac && UDEF[k].tab === UI.tab) items.push({ kind: 'unit', id: k, name: tUnitName(k), cost: UDEF[k].cost, avail: canTrainUnit(team, k) });
       }
     } else {
       for (const k in UPGDEF) {
         if (UPGDEF[k].faction === fac) {
           const done = !!team.upgrades[k];
-          items.push({ kind: 'upg', id: k, name: UPGDEF[k].short, desc: UPGDEF[k].desc, cost: UPGDEF[k].cost, avail: canResearchUpgrade(team, k), done });
+          items.push({ kind: 'upg', id: k, name: tUpgShort(k), desc: tUpgDesc(k), cost: UPGDEF[k].cost, avail: canResearchUpgrade(team, k), done });
         }
       }
     }
@@ -1264,8 +1310,9 @@ function drawUI() {
         if (team.qUpg && team.qUpg.id === it.id) prog = team.qUpg.prog;
       }
       const placingThis = G.placing === it.id;
-      const border = it.done ? '#58e4ff' : (placingThis || ready) ? '#48ff78' : (it.avail ? accent : 'rgba(90,105,98,0.3)');
-      box(cx, cy, cellW, cellH, it.done ? 'rgba(20,56,64,0.85)' : it.avail ? 'rgba(18,26,23,0.92)' : 'rgba(10,13,12,0.65)', border, (placingThis || ready || it.done) ? 1.8 * d : 1 * d);
+      const hiCard = tutHi && tutHi.item === it.id && it.avail;
+      const border = it.done ? '#58e4ff' : (placingThis || ready) ? '#48ff78' : hiCard ? '#ffd84a' : (it.avail ? accent : 'rgba(90,105,98,0.3)');
+      box(cx, cy, cellW, cellH, it.done ? 'rgba(20,56,64,0.85)' : it.avail ? 'rgba(18,26,23,0.92)' : 'rgba(10,13,12,0.65)', border, hiCard ? (2.0 + tutPulse * 1.4) * d : (placingThis || ready || it.done) ? 1.8 * d : 1 * d);
 
       if (it.kind === 'upg') {
         if (prog > 0 && !ready && !it.done) {
@@ -1275,7 +1322,7 @@ function drawUI() {
         drawItemIcon(ctx, cx + 22 * d, cy + cellH * 0.5, 22 * d, it.id, fac, it.done ? '#58e4ff' : it.avail ? accent : '#485850');
         txt(it.name, cx + 42 * d, cy + 16 * d, 9.5, it.done ? '#58f0ff' : it.avail ? '#fff' : '#687870', 'left');
         txt(it.desc, cx + 42 * d, cy + 33 * d, 7.6, it.avail || it.done ? '#b0cec0' : '#4c5c54', 'left', false);
-        txt(it.done ? 'RESEARCHED ✓' : (prog > 0 ? Math.round(prog * 100) + '%' : ('$' + it.cost + ' · Req Tech')), cx + 42 * d, cy + cellH - 12 * d, 8.2, it.done ? '#56ff88' : it.avail ? '#96e8aa' : '#586860', 'left');
+        txt(it.done ? 'RESEARCHED ✓' : (prog > 0 ? Math.round(prog * 100) + '%' : ('$' + it.cost + (isAr() ? ' · يتطلب قيادة' : ' · Req Tech'))), cx + 42 * d, cy + cellH - 12 * d, 8.2, it.done ? '#56ff88' : it.avail ? '#96e8aa' : '#586860', 'left');
       } else {
         const pKey = it.kind === 'bldg' ? (fac + ':' + it.id) : it.id;
         const cameo = (typeof PORTRAITS !== 'undefined') ? PORTRAITS[pKey] : null;
@@ -1307,12 +1354,16 @@ function drawUI() {
           ctx.fillRect(cx + 1, cy + cellH * (1 - prog), cellW - 2, 1.5 * d);
         }
         if (ready) { ctx.fillStyle = 'rgba(56,240,116,0.24)'; ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2); }
-        const shortName = it.name.replace('Tiberium ', '').replace('Operations', 'Ops').replace('Control', 'Ctrl').replace('Turret', '').replace('Squad', '').trim();
+        const shortName = isAr() ? it.name : it.name.replace('Tiberium ', '').replace('Operations', 'Ops').replace('Control', 'Ctrl').replace('Turret', '').replace('Squad', '').trim();
         txt(shortName.slice(0, 14), cx + cellW * 0.5, cy + cellH - 18.5 * d, 8.2, it.avail ? '#f6fff8' : '#687870', 'center');
         txt(ready ? 'PLACE' : ('$' + it.cost), cx + cellW * 0.5, cy + cellH - 8 * d, 8.4, ready ? '#56ff88' : (it.avail ? '#96f0b0' : '#4e5e56'), 'center');
         if (count > 0) {
           ctx.fillStyle = accent; ctx.fillRect(cx + cellW - 17 * d, cy + 2 * d, 15 * d, 13 * d);
           txt(String(count), cx + cellW - 9.5 * d, cy + 8.5 * d, 8.5, '#080c0a', 'center');
+        }
+        if (hiCard && !ready) {
+          ctx.fillStyle = 'rgba(255,216,74,' + (0.14 + 0.14 * tutPulse) + ')';
+          ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2);
         }
       }
       if (it.avail || (it.kind === 'upg' && prog > 0)) {
@@ -1349,6 +1400,55 @@ function drawUI() {
           }
         );
       }
+    }
+  }
+
+  // 5B. Interactive Guided Tutorial Coach Panel (Bilingual EN / عربي)
+  if (typeof TUT !== 'undefined' && TUT.active && G.phase === 'play' && !UI.menuOpen) {
+    const cur = TUT.current();
+    const fieldW = (UI.sidebarOpen && !compact) ? (W - sL - sR - sbW - pad * 2.5) : (W - sL - sR - pad * 2);
+    const tw = Math.min(fieldW - 12 * d, 430 * d);
+    const th = cur.isFinal ? 128 * d : 114 * d;
+    const tx = sL + pad + (fieldW - tw) * 0.5;
+    const ty = topY + barH + 10 * d;
+    const pulseCol = cur.isFinal ? '#56ff88' : '#ffd84a';
+    box(tx, ty, tw, th, 'rgba(7,14,12,0.94)', pulseCol, 1.8 * d);
+    addBtn(tx, ty, tw, th, () => {});
+    // Progress bar (7 tutorial segments)
+    const segN = TUT.steps.length - 1, segGap = 4 * d, segW = (tw - 24 * d - (segN - 1) * segGap) / segN;
+    for (let i = 0; i < segN; i++) {
+      ctx.fillStyle = i < TUT.step ? '#56ff88' : (i === TUT.step ? '#ffd84a' : 'rgba(120,150,135,0.25)');
+      ctx.fillRect(tx + 12 * d + i * (segW + segGap), ty + 8 * d, segW, 3.5 * d);
+    }
+    txt(isAr() ? cur.arTitle : cur.enTitle, tx + tw * 0.5, ty + 25 * d, 10.6, pulseCol, 'center');
+    wrapTxt(isAr() ? cur.arBody : cur.enBody, tx + tw * 0.5, ty + 47 * d, tw - 26 * d, 14 * d, 9.0, '#e4f6ea', false);
+
+    const bY = ty + th - 32 * d, bH = 24 * d;
+    if (cur.isFinal) {
+      const bw = (tw - 30 * d) * 0.5;
+      box(tx + 10 * d, bY, bw, bH, 'rgba(32,124,66,0.94)', '#56ff88', 1.4 * d);
+      txt(isAr() ? 'ابدأ معركة حقيقية' : 'PLAY FULL SKIRMISH', tx + 10 * d + bw * 0.5, bY + bH * 0.5, 9.4, '#fff', 'center');
+      addBtn(tx + 10 * d, bY, bw, bH, () => { TUT.stop(); G.fogEnabled = true; startSectorTransition(0, 'play', 'classic'); sfx('deploy', 0, 0, 0.85); });
+      box(tx + 20 * d + bw, bY, bw, bH, panelBg, accent, 1.3 * d);
+      txt('TITLE', tx + 20 * d + bw * 1.5, bY + bH * 0.5, 9.4, '#e0f0e6', 'center');
+      addBtn(tx + 20 * d + bw, bY, bw, bH, () => { TUT.stop(); G.fogEnabled = true; startSectorTransition(0, 'title', 'demo'); sfx('click', 0, 0, 0.6); });
+    } else if (cur.needNext) {
+      const nw = 116 * d, ew = 76 * d;
+      box(tx + tw * 0.5 - nw * 0.5 - 42 * d, bY, nw, bH, 'rgba(32,118,62,0.92)', '#56ff88', 1.4 * d);
+      txt(isAr() ? 'التالي ←' : 'NEXT →', tx + tw * 0.5 - 42 * d, bY + bH * 0.5, 9.5, '#fff', 'center');
+      addBtn(tx + tw * 0.5 - nw * 0.5 - 42 * d, bY, nw, bH, () => TUT.advance());
+      box(tx + tw * 0.5 + nw * 0.5 - 34 * d, bY, ew, bH, 'rgba(26,22,22,0.85)', 'rgba(180,140,140,0.45)');
+      txt(isAr() ? 'خروج' : 'EXIT', tx + tw * 0.5 + nw * 0.5 - 34 * d + ew * 0.5, bY + bH * 0.5, 8.8, '#d8c4c4', 'center');
+      addBtn(tx + tw * 0.5 + nw * 0.5 - 34 * d, bY, ew, bH, () => { TUT.stop(); G.fogEnabled = true; startSectorTransition(0, 'title', 'demo'); });
+    } else {
+      const sw = 82 * d, ew = 68 * d;
+      box(tx + tw - sw - ew - 16 * d, bY, sw, bH, 'rgba(26,38,34,0.88)', 'rgba(130,175,155,0.45)');
+      txt(isAr() ? 'تخطي الخطوة' : 'SKIP STEP', tx + tw - sw - ew - 16 * d + sw * 0.5, bY + bH * 0.5, 8.4, '#c8dcd0', 'center');
+      addBtn(tx + tw - sw - ew - 16 * d, bY, sw, bH, () => TUT.advance());
+      box(tx + tw - ew - 10 * d, bY, ew, bH, 'rgba(38,18,18,0.85)', 'rgba(220,110,110,0.5)');
+      txt(isAr() ? 'خروج' : 'EXIT', tx + tw - ew - 10 * d + ew * 0.5, bY + bH * 0.5, 8.4, '#f0b8b8', 'center');
+      addBtn(tx + tw - ew - 10 * d, bY, ew, bH, () => { TUT.stop(); G.fogEnabled = true; startSectorTransition(0, 'title', 'demo'); });
+      txt(isAr() ? 'أكمل المهمة للمتابعة...' : 'Complete objective to advance...', tx + 14 * d, bY + bH * 0.5, 8.2, '#ffd870', 'left', false);
     }
   }
 
@@ -1729,9 +1829,9 @@ function drawUI() {
 
       // Row 3: 3 Handcrafted Maps
       ry += 44 * d;
-      txt('TIBERIUM SECTOR & MAP', mx + padX, ry, 8.8, '#9ab2a4', 'left');
+      txt(isAr() ? 'خريطة المعركة' : 'TIBERIUM SECTOR & MAP', mx + padX, ry, 8.8, '#9ab2a4', 'left');
       ry += 11 * d;
-      const maps = ['DUSTBOWL', 'SMALL TOWN', 'RAMPAGE'];
+      const maps = ['Dustbowl', 'Small Town', 'Rampage'];
       for (let i = 0; i < 3; i++) {
         const on = G.zoneIdx === i, bx = mx + padX + i * (rw3 + 6 * d);
         box(bx, ry, rw3, 28 * d, on ? 'rgba(56,220,110,0.24)' : panelBg, on ? '#56f088' : '#46544c');
@@ -1741,7 +1841,7 @@ function drawUI() {
 
       // Row 4: AI Difficulty
       ry += 42 * d;
-      txt('AI DIFFICULTY', mx + padX, ry, 8.8, '#9ab2a4', 'left');
+      txt(isAr() ? 'مستوى الصعوبة' : 'AI DIFFICULTY', mx + padX, ry, 8.8, '#9ab2a4', 'left');
       ry += 11 * d;
       const diffs = ['easy', 'normal', 'hard'];
       for (let i = 0; i < 3; i++) {
@@ -1753,9 +1853,9 @@ function drawUI() {
 
       // Row 5: AI Personality (5 C&C 3 Personalities!)
       ry += 40 * d;
-      txt('AI PERSONALITY', mx + padX, ry, 8.8, '#9ab2a4', 'left');
+      txt(isAr() ? 'أسلوب الذكاء الاصطناعي' : 'AI PERSONALITY', mx + padX, ry, 8.8, '#9ab2a4', 'left');
       ry += 11 * d;
-      const styles = [['balanced', 'BAL'], ['rusher', 'RUSH'], ['turtle', 'TURT'], ['steamroller', 'STEAM'], ['guerrilla', 'GUER']];
+      const styles = [['balanced', isAr() ? 'متوازن' : 'BAL'], ['rusher', isAr() ? 'سريع' : 'RUSH'], ['turtle', isAr() ? 'دفاعي' : 'TURT'], ['steamroller', isAr() ? 'ثقيل' : 'STEAM'], ['guerrilla', isAr() ? 'عصابات' : 'GUER']];
       const rw5 = (fullW - 16 * d) / 5;
       for (let i = 0; i < 5; i++) {
         const [sk, sl] = styles[i], on = G.aiStyle === sk, bx = mx + padX + i * (rw5 + 4 * d);
@@ -1764,27 +1864,31 @@ function drawUI() {
         addBtn(bx, ry, rw5, 26 * d, () => { G.aiStyle = sk; sfx('click', CAM.x, CAM.z, 0.5); });
       }
 
-      // Row 6: Online P2P Play With Brother Button!
+      // Row 6: P2P Play With Brother | Guided Tutorial!
       ry += 38 * d;
-      box(mx + padX, ry, fullW, 30 * d, 'rgba(72,36,112,0.88)', '#c078ff', 1.4 * d);
-      txt('⚡ PLAY WITH BROTHER · DIRECT P2P (1v1 / 2v2 CO-OP)', mx + mw * 0.5, ry + 15 * d, 9.2, '#f4e4ff', 'center');
-      addBtn(mx + padX, ry, fullW, 30 * d, () => { UI.menuOpen = false; NET.openModal(); sfx('click', CAM.x, CAM.z, 0.6); });
+      const hw = (fullW - 8 * d) * 0.5;
+      box(mx + padX, ry, hw, 30 * d, 'rgba(72,36,112,0.88)', '#c078ff', 1.4 * d);
+      txt('VS BROTHER · P2P', mx + padX + hw * 0.5, ry + 15 * d, 9.0, '#f4e4ff', 'center');
+      addBtn(mx + padX, ry, hw, 30 * d, () => { UI.menuOpen = false; TUT.stop(); NET.openModal(); sfx('click', CAM.x, CAM.z, 0.6); });
+      box(mx + padX + hw + 8 * d, ry, hw, 30 * d, 'rgba(22,74,64,0.90)', '#ffd84a', 1.4 * d);
+      txt('PLAY TUTORIAL', mx + padX + hw * 1.5 + 8 * d, ry + 15 * d, 9.0, '#fff6cc', 'center');
+      addBtn(mx + padX + hw + 8 * d, ry, hw, 30 * d, () => { UI.menuOpen = false; TUT.start(); sfx('deploy', CAM.x, CAM.z, 0.8); });
 
       // Row 7: Deploy / Title / Resume
       const by = my + mh - 46 * d, b1w = (fullW - 16 * d) * 0.46, b2w = (fullW - 16 * d) * 0.27;
       box(mx + padX, by, b1w, 34 * d, 'rgba(38,120,66,0.9)', '#56ff88', 1.5 * d);
-      txt('DEPLOY MATCH', mx + padX + b1w * 0.5, by + 17 * d, 10.5, '#fff', 'center');
+      txt(isAr() ? 'ابدأ المعركة' : 'DEPLOY MATCH', mx + padX + b1w * 0.5, by + 17 * d, 10.5, '#fff', 'center');
       addBtn(mx + padX, by, b1w, 34 * d, () => {
-        UI.menuOpen = false; NET.disconnect(); CAM.tyaw = PI / 4;
+        UI.menuOpen = false; TUT.stop(); NET.disconnect(); CAM.tyaw = PI / 4;
         startSectorTransition(G.zoneIdx, 'play', G.preset === 'epic' ? 'epic' : 'classic');
       });
       const x2 = mx + padX + b1w + 8 * d;
       box(x2, by, b2w, 34 * d, panelBg, accent);
       txt('TITLE', x2 + b2w * 0.5, by + 17 * d, 9.8, accent, 'center');
-      addBtn(x2, by, b2w, 34 * d, () => { UI.menuOpen = false; UI.titleHide = false; NET.disconnect(); startSectorTransition(G.zoneIdx, 'title', 'demo'); });
+      addBtn(x2, by, b2w, 34 * d, () => { UI.menuOpen = false; TUT.stop(); UI.titleHide = false; NET.disconnect(); startSectorTransition(G.zoneIdx, 'title', 'demo'); });
       const x3 = x2 + b2w + 8 * d;
       box(x3, by, b2w, 34 * d, panelBg, '#708478');
-      txt('RESUME', x3 + b2w * 0.5, by + 17 * d, 9.8, '#c8d8ce', 'center');
+      txt(isAr() ? 'متابعة' : 'RESUME', x3 + b2w * 0.5, by + 17 * d, 9.8, '#c8d8ce', 'center');
       addBtn(x3, by, b2w, 34 * d, () => { UI.menuOpen = false; });
     }
   }
