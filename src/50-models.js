@@ -1,0 +1,404 @@
+class PartBatch {
+  constructor(build, cap, o = {}) {
+    const S = new Soup(); build(S); const geo = S.build();
+    this.cap = cap; this.n = 0;
+    const m = this.mesh = new THREE.InstancedMesh(geo, MAT.inst, cap);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    this.flash = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+    this.flash.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aFlash', this.flash);
+    m.frustumCulled = false; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.count = 0;
+    R.scene.add(m); PartBatch.all.push(this);
+  }
+  put(mat, flash = 0, tint = null) {
+    if (this.n >= this.cap) return;
+    const i = this.n++;
+    mat.toArray(this.mesh.instanceMatrix.array, i * 16);
+    const c = this.mesh.instanceColor.array;
+    if (tint) { c[i * 3] = tint[0]; c[i * 3 + 1] = tint[1]; c[i * 3 + 2] = tint[2]; }
+    else { c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = 1; }
+    this.flash.array[i] = flash;
+  }
+  end() {
+    const m = this.mesh; m.count = this.n; m.visible = this.n > 0;
+    if (this.n) {
+      for (const a of [m.instanceMatrix, m.instanceColor, this.flash]) {
+        a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true;
+      }
+    }
+  }
+}
+PartBatch.all = [];
+function beginParts() { for (const b of PartBatch.all) b.n = 0; }
+function endParts() { for (const b of PartBatch.all) b.end(); }
+
+const KIT = {};
+function initKits() {
+  // Glowing Tiberium Crystal Clusters (Green & Blue)
+  KIT.tibG = new PartBatch(S => {
+    S.shard(0.16, 0.92, 0, 0.42, 0, COL.tibG, { emis: 0.55, r: [0.06, 0.2, -0.05] });
+    S.shard(0.12, 0.68, 0.16, 0.30, 0.11, COL.tibG, { emis: 0.48, r: [0.24, 1.1, -0.22] });
+    S.shard(0.11, 0.62, -0.15, 0.27, 0.08, COL.tibGD, { emis: 0.42, r: [-0.22, 2.3, 0.26] });
+    S.shard(0.10, 0.52, 0.04, 0.22, -0.17, COL.tibG, { emis: 0.5, r: [-0.3, 0.7, -0.12] });
+  }, 160, { shadow: false });
+
+  KIT.tibB = new PartBatch(S => {
+    S.shard(0.17, 1.12, 0, 0.52, 0, COL.tibB, { emis: 0.68, r: [-0.04, 0.4, 0.06] });
+    S.shard(0.12, 0.78, 0.17, 0.35, -0.08, COL.tibB, { emis: 0.58, r: [0.22, 1.4, -0.24] });
+    S.shard(0.11, 0.70, -0.15, 0.32, 0.12, COL.tibBD, { emis: 0.48, r: [-0.26, 2.6, 0.18] });
+    S.shard(0.09, 0.55, -0.04, 0.24, -0.18, COL.tibB, { emis: 0.6, r: [-0.32, 0.2, -0.1] });
+  }, 120, { shadow: false });
+
+  // Helper for tracked vehicle hulls
+  const tracks = (S, w, h, l, c = COL.steelD) => {
+    for (const s of [-1, 1]) {
+      S.box(w * 0.26, h, l, s * w * 0.42, h * 0.5, 0, c, { l: L_STEEL, rough: 0.78 });
+      for (const z of [-l * 0.35, 0, l * 0.35]) S.cyl(h * 0.42, w * 0.28, s * w * 0.42, h * 0.44, z, COL.black, { n: 6, r: [0, 0, HPI] });
+    }
+  };
+
+  // --- GDI UNITS ---
+  KIT.gdi_harv = new PartBatch(S => {
+    tracks(S, 1.15, 0.34, 1.55, COL.steelD);
+    S.box(0.86, 0.42, 1.25, 0, 0.46, -0.12, COL.gdiA, { l: L_STEEL, rough: 0.55 });
+    S.box(0.76, 0.34, 0.46, 0, 0.74, 0.38, COL.gdiB, { l: L_STEEL, rough: 0.5 });
+    S.box(0.62, 0.14, 0.08, 0, 0.78, 0.62, COL.gdiGlow, { l: L_PLAIN, emis: 0.65, jit: 0 });
+    S.box(0.92, 0.18, 0.28, 0, 0.24, 0.84, COL.hazard, { l: L_HAZARD, jit: 0 });
+    // Rear Tiberium hopper glowing green
+    S.box(0.72, 0.28, 0.72, 0, 0.74, -0.34, COL.tibG, { l: L_CRYSTAL, emis: 0.45, jit: 0 });
+  }, 24);
+
+  KIT.gdi_rifle = new PartBatch(S => {
+    S.box(0.16, 0.26, 0.12, 0, 0.14, 0, COL.gdiB, { l: L_PLAIN });
+    S.box(0.24, 0.28, 0.16, 0, 0.40, 0, COL.gdiA, { l: L_STEEL });
+    S.sph(0.10, 0, 0.62, 0, COL.gdiTrim, { w: 6, h: 4, smooth: false });
+    S.box(0.10, 0.05, 0.06, 0, 0.62, 0.08, COL.gdiGlow, { emis: 0.5, jit: 0 });
+    S.box(0.05, 0.06, 0.36, 0.12, 0.42, 0.18, COL.steelD, { l: L_STEEL });
+  }, 140, { shadow: false });
+
+  KIT.gdi_missile = new PartBatch(S => {
+    S.box(0.17, 0.26, 0.13, 0, 0.14, 0, COL.gdiB, { l: L_PLAIN });
+    S.box(0.26, 0.30, 0.18, 0, 0.42, 0, COL.gdiA, { l: L_STEEL });
+    S.sph(0.10, 0, 0.64, 0, COL.steelL, { w: 6, h: 4, smooth: false });
+    S.cyl(0.06, 0.58, 0.16, 0.54, 0.08, COL.gdiTrim, { n: 6, r: [HPI, 0, 0], l: L_STEEL });
+  }, 100, { shadow: false });
+
+  KIT.gdi_pitbull_hull = new PartBatch(S => {
+    S.box(0.68, 0.28, 1.05, 0, 0.30, 0, COL.gdiA, { l: L_STEEL, rough: 0.55 });
+    S.box(0.54, 0.22, 0.46, 0, 0.50, 0.08, COL.gdiB, { l: L_STEEL });
+    S.box(0.46, 0.11, 0.06, 0, 0.52, 0.32, COL.gdiGlow, { emis: 0.6, jit: 0 });
+    for (const sx of [-0.38, 0.38]) for (const sz of [-0.34, 0.34]) S.cyl(0.17, 0.12, sx, 0.17, sz, COL.black, { n: 7, r: [0, 0, HPI] });
+  }, 40);
+  KIT.gdi_pitbull_tur = new PartBatch(S => {
+    S.box(0.36, 0.20, 0.36, 0, 0.12, -0.05, COL.steel, { l: L_STEEL });
+    for (const sx of [-0.1, 0.1]) S.cyl(0.045, 0.38, sx, 0.14, 0.16, COL.gdiTrim, { n: 6, r: [HPI, 0, 0], l: L_STEEL });
+  }, 40, { shadow: false });
+
+  KIT.gdi_pred_hull = new PartBatch(S => {
+    tracks(S, 1.08, 0.30, 1.42, COL.steelD);
+    S.box(0.76, 0.32, 1.24, 0, 0.36, 0, COL.gdiA, { l: L_STEEL, rough: 0.52 });
+    S.box(0.68, 0.16, 0.32, 0, 0.38, 0.62, COL.gdiB, { l: L_STEEL, r: [0.35, 0, 0] });
+    S.box(0.56, 0.08, 0.22, 0, 0.54, -0.44, COL.gdiTrim, { l: L_STEEL });
+  }, 50);
+  KIT.gdi_pred_tur = new PartBatch(S => {
+    S.box(0.58, 0.26, 0.66, 0, 0.14, -0.04, COL.gdiA, { l: L_STEEL, rough: 0.48 });
+    S.box(0.42, 0.10, 0.36, 0, 0.30, -0.10, COL.gdiTrim, { l: L_STEEL });
+    S.cyl(0.055, 0.92, 0, 0.16, 0.68, COL.steelL, { n: 6, r: [HPI, 0, 0], l: L_STEEL });
+  }, 50, { shadow: false });
+
+  KIT.gdi_mam_hull = new PartBatch(S => {
+    // Quad heavy treads!
+    for (const sx of [-0.72, 0.72]) for (const sz of [-0.52, 0.52]) {
+      S.box(0.38, 0.38, 0.76, sx, 0.20, sz, COL.steelD, { l: L_STEEL });
+      S.box(0.40, 0.08, 0.78, sx, 0.40, sz, COL.gdiB, { l: L_STEEL });
+    }
+    S.box(1.18, 0.44, 1.62, 0, 0.48, 0, COL.gdiA, { l: L_STEEL, rough: 0.5 });
+    S.box(0.96, 0.22, 0.42, 0, 0.42, 0.88, COL.hazard, { l: L_HAZARD, r: [0.3, 0, 0], jit: 0 });
+  }, 24);
+  KIT.gdi_mam_tur = new PartBatch(S => {
+    S.box(0.96, 0.36, 1.04, 0, 0.18, -0.06, COL.gdiA, { l: L_STEEL, rough: 0.45 });
+    S.box(0.68, 0.14, 0.62, 0, 0.40, -0.14, COL.gdiTrim, { l: L_STEEL });
+    // Twin heavy cannons
+    for (const sx of [-0.22, 0.22]) S.cyl(0.07, 1.25, sx, 0.20, 0.98, COL.steelL, { n: 6, r: [HPI, 0, 0], l: L_STEEL });
+    // Side Mammoth Tusk rocket pods
+    for (const sx of [-0.62, 0.62]) {
+      S.box(0.28, 0.28, 0.52, sx, 0.26, -0.08, COL.gdiB, { l: L_STEEL });
+      S.box(0.20, 0.18, 0.06, sx, 0.26, 0.20, COL.gdiWarm, { emis: 0.5, jit: 0 });
+    }
+  }, 24, { shadow: false });
+
+  KIT.gdi_orca = new PartBatch(S => {
+    S.box(0.46, 0.32, 1.38, 0, 0, 0, COL.gdiA, { l: L_STEEL, rough: 0.45 });
+    S.box(0.38, 0.22, 0.48, 0, 0.08, 0.58, COL.gdiGlow, { emis: 0.6, jit: 0 });
+    S.box(1.36, 0.08, 0.36, 0, 0.06, -0.10, COL.gdiB, { l: L_STEEL });
+    for (const sx of [-0.64, 0.64]) {
+      S.cyl(0.24, 0.34, sx, 0, -0.08, COL.steelD, { n: 8, l: L_STEEL });
+      S.cyl(0.16, 0.06, sx, -0.16, -0.08, COL.gdiGlow, { n: 8, emis: 0.9, jit: 0 });
+    }
+    S.box(0.10, 0.36, 0.44, 0, 0.16, -0.66, COL.gdiTrim, { l: L_STEEL });
+  }, 28);
+
+  // --- NOD UNITS ---
+  KIT.nod_harv = new PartBatch(S => {
+    tracks(S, 1.12, 0.32, 1.52, COL.black);
+    S.box(0.84, 0.40, 1.24, 0, 0.44, -0.10, COL.nodA, { l: L_STEEL, rough: 0.45 });
+    S.box(0.74, 0.28, 0.48, 0, 0.70, 0.38, COL.nodB, { l: L_STEEL });
+    S.box(0.58, 0.12, 0.08, 0, 0.72, 0.64, COL.nodGlow, { emis: 0.85, jit: 0 });
+    S.box(0.88, 0.16, 0.26, 0, 0.22, 0.82, COL.nodTrim, { l: L_STEEL });
+    S.box(0.70, 0.28, 0.68, 0, 0.70, -0.34, COL.tibG, { l: L_CRYSTAL, emis: 0.45, jit: 0 });
+  }, 24);
+
+  KIT.nod_militant = new PartBatch(S => {
+    S.box(0.15, 0.25, 0.12, 0, 0.13, 0, COL.nodB, { l: L_PLAIN });
+    S.box(0.22, 0.28, 0.15, 0, 0.39, 0, COL.nodA, { l: L_STEEL });
+    S.sph(0.095, 0, 0.60, 0, COL.nodB, { w: 6, h: 4, smooth: false });
+    S.box(0.11, 0.045, 0.06, 0, 0.60, 0.08, COL.nodGlow, { emis: 0.85, jit: 0 });
+    S.box(0.045, 0.055, 0.34, 0.11, 0.40, 0.17, COL.steelD, { l: L_STEEL });
+  }, 160, { shadow: false });
+
+  KIT.nod_rocket = new PartBatch(S => {
+    S.box(0.16, 0.25, 0.12, 0, 0.13, 0, COL.nodB, { l: L_PLAIN });
+    S.box(0.24, 0.29, 0.16, 0, 0.40, 0, COL.nodA, { l: L_STEEL });
+    S.sph(0.095, 0, 0.62, 0, COL.nodTrim, { w: 6, h: 4, smooth: false });
+    S.cyl(0.058, 0.56, 0.15, 0.52, 0.08, COL.nodTrim, { n: 6, r: [HPI, 0, 0], l: L_STEEL });
+  }, 100, { shadow: false });
+
+  KIT.nod_bike = new PartBatch(S => {
+    S.box(0.26, 0.30, 0.96, 0, 0.32, 0, COL.nodA, { l: L_STEEL });
+    S.box(0.22, 0.12, 0.36, 0, 0.48, 0.22, COL.nodTrim, { l: L_STEEL });
+    S.box(0.16, 0.08, 0.08, 0, 0.44, 0.48, COL.nodGlow, { emis: 0.95, jit: 0 });
+    for (const sz of [-0.36, 0.36]) S.cyl(0.22, 0.14, 0, 0.22, sz, COL.black, { n: 8, r: [0, 0, HPI] });
+    for (const sx of [-0.22, 0.22]) S.cyl(0.055, 0.42, sx, 0.38, 0.08, COL.nodTrim, { n: 6, r: [HPI, 0, 0] });
+  }, 48);
+
+  KIT.nod_scorp_hull = new PartBatch(S => {
+    tracks(S, 1.02, 0.26, 1.38, COL.black);
+    S.box(0.68, 0.28, 1.18, 0, 0.32, 0, COL.nodA, { l: L_STEEL, rough: 0.42 });
+    // Angular scorpion twin pincers at front
+    for (const sx of [-0.36, 0.36]) S.box(0.18, 0.20, 0.42, sx, 0.32, 0.70, COL.nodTrim, { l: L_STEEL });
+    // Raised curved scorpion tail spine
+    S.box(0.26, 0.28, 0.44, 0, 0.50, -0.44, COL.nodB, { l: L_STEEL, r: [0.4, 0, 0] });
+  }, 50);
+  KIT.nod_scorp_tur = new PartBatch(S => {
+    S.box(0.46, 0.22, 0.62, 0, 0.14, -0.02, COL.nodA, { l: L_STEEL });
+    S.box(0.24, 0.08, 0.30, 0, 0.28, -0.06, COL.nodGlow, { emis: 0.75, jit: 0 });
+    S.cyl(0.048, 0.88, 0, 0.15, 0.66, COL.steelL, { n: 6, r: [HPI, 0, 0], l: L_STEEL });
+  }, 50, { shadow: false });
+
+  KIT.nod_flame_hull = new PartBatch(S => {
+    tracks(S, 1.18, 0.34, 1.50, COL.black);
+    S.box(0.86, 0.38, 1.32, 0, 0.42, 0, COL.nodA, { l: L_STEEL, rough: 0.45 });
+    // Twin pressurized crimson napalm tanks on rear flanks
+    for (const sx of [-0.46, 0.46]) S.cyl(0.20, 0.82, sx, 0.62, -0.26, COL.nodTrim, { n: 8, r: [HPI, 0, 0], l: L_STEEL });
+    S.box(0.66, 0.16, 0.24, 0, 0.32, 0.74, COL.nodTrim, { l: L_STEEL });
+  }, 30);
+  KIT.nod_flame_tur = new PartBatch(S => {
+    S.box(0.64, 0.28, 0.64, 0, 0.16, 0, COL.nodB, { l: L_STEEL });
+    for (const sx of [-0.20, 0.20]) {
+      S.cyl(0.075, 0.76, sx, 0.16, 0.56, COL.steel, { n: 6, r: [HPI, 0, 0], l: L_STEEL });
+      S.box(0.10, 0.10, 0.08, sx, 0.16, 0.96, COL.ember, { emis: 0.9, jit: 0 });
+    }
+  }, 30, { shadow: false });
+
+  KIT.nod_venom = new PartBatch(S => {
+    S.box(0.42, 0.28, 1.24, 0, 0, 0, COL.nodA, { l: L_STEEL, rough: 0.4 });
+    S.box(0.32, 0.16, 0.42, 0, 0.08, 0.46, COL.nodGlow, { emis: 0.85, jit: 0 });
+    for (const sx of [-0.56, 0.56]) S.box(0.54, 0.06, 0.48, sx, 0.04, -0.14, COL.nodTrim, { l: L_STEEL, r: [0, 0, sx > 0 ? -0.35 : 0.35] });
+    S.cyl(0.18, 0.16, 0, -0.12, -0.18, COL.nodGlow, { n: 8, emis: 0.8, jit: 0 });
+  }, 28);
+
+  // Projectiles & Debris chunks
+  KIT.shell = new PartBatch(S => { S.box(0.10, 0.10, 0.34, 0, 0, 0, COL.gdiWarm, { emis: 1.0, jit: 0 }); }, 140, { shadow: false });
+  KIT.rocket = new PartBatch(S => {
+    S.cyl(0.05, 0.34, 0, 0, 0, COL.white, { n: 5, r: [HPI, 0, 0] });
+    S.box(0.08, 0.08, 0.10, 0, 0, -0.20, COL.ember, { emis: 1.0, jit: 0 });
+  }, 120, { shadow: false });
+  KIT.chunk = new PartBatch(S => { S.box(0.28, 0.20, 0.32, 0, 0, 0, COL.steelD, { l: L_STEEL }); }, 160, { shadow: false });
+}
+
+// Procedural Building Models (Returns { group, turret, dish })
+function buildStructureModel(faction, type) {
+  const gdi = faction === 'gdi';
+  const main = gdi ? COL.gdiA : COL.nodA;
+  const dark = gdi ? COL.gdiB : COL.nodB;
+  const trim = gdi ? COL.gdiTrim : COL.nodTrim;
+  const glow = gdi ? COL.gdiGlow : COL.nodGlow;
+  const warm = gdi ? COL.gdiWarm : COL.nodGlow;
+
+  const group = new THREE.Group();
+  const S = new Soup();
+  let turret = null, dish = null;
+
+  // Concrete foundation slab + corner lights helper
+  const basePad = (w, d) => {
+    S.box(w, 0.24, d, 0, 0.12, 0, COL.concD, { l: L_CONC });
+    S.box(w - 0.25, 0.06, d - 0.25, 0, 0.26, 0, COL.conc, { l: L_CONC });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      S.box(0.18, 0.14, 0.18, sx * (w * 0.45), 0.30, sz * (d * 0.45), warm, { emis: 0.75, jit: 0 });
+    }
+  };
+
+  if (type === 'cyard') {
+    basePad(4.2, 4.2);
+    if (gdi) {
+      S.box(3.2, 1.15, 2.8, 0, 0.85, -0.15, main, { l: L_STEEL });
+      S.box(2.0, 0.72, 1.8, -0.4, 1.72, -0.25, dark, { l: L_STEEL });
+      S.box(1.5, 0.22, 0.20, -0.4, 1.82, 0.68, glow, { emis: 0.9, jit: 0 });
+      // Construction crane arm
+      S.box(0.45, 2.1, 0.45, 1.05, 1.35, -0.65, COL.hazard, { l: L_HAZARD, jit: 0 });
+      S.box(1.75, 0.26, 0.30, 0.35, 2.35, -0.65, COL.hazard, { l: L_HAZARD, jit: 0 });
+      S.box(2.4, 0.12, 0.7, 0, 0.30, 1.55, COL.hazard, { l: L_HAZARD, jit: 0 });
+    } else {
+      // Angular Nod pyramid command hub
+      S.cyl(2.1, 1.25, 0, 0.88, 0, main, { n: 4, rt: 0.58, r: [0, PI / 4, 0], l: L_STEEL });
+      S.cyl(1.15, 0.95, 0, 1.92, 0, dark, { n: 4, rt: 0.35, r: [0, PI / 4, 0], l: L_STEEL });
+      for (let k = 0; k < 4; k++) {
+        const a = k * HPI;
+        S.box(0.16, 1.6, 0.16, Math.cos(a) * 1.15, 1.25, Math.sin(a) * 1.15, glow, { emis: 0.9, jit: 0 });
+      }
+      S.sph(0.32, 0, 2.55, 0, glow, { emis: 1.1, jit: 0 });
+    }
+  } else if (type === 'power') {
+    basePad(3.0, 2.8);
+    if (gdi) {
+      S.box(2.3, 0.75, 1.9, 0, 0.62, 0, main, { l: L_STEEL });
+      for (const sx of [-0.62, 0.62]) {
+        S.cyl(0.52, 1.45, sx, 1.35, -0.1, COL.concL, { n: 10, rt: 0.72, l: L_CONC });
+        S.cyl(0.34, 0.12, sx, 2.10, -0.1, glow, { n: 10, emis: 0.95, jit: 0 });
+      }
+      S.box(1.4, 0.28, 0.36, 0, 0.68, 0.92, trim, { l: L_STEEL });
+    } else {
+      S.box(2.2, 0.68, 2.0, 0, 0.58, 0, main, { l: L_STEEL });
+      S.cyl(0.76, 1.35, 0, 1.32, 0, dark, { n: 6, rt: 0.78, l: L_STEEL });
+      S.cyl(0.46, 1.48, 0, 1.38, 0, glow, { n: 6, emis: 0.95, jit: 0 });
+      for (let k = 0; k < 3; k++) {
+        const a = k * TAU / 3;
+        S.box(0.22, 1.5, 0.42, Math.cos(a) * 0.72, 1.3, Math.sin(a) * 0.72, trim, { r: [0, -a, 0], l: L_STEEL });
+      }
+    }
+  } else if (type === 'refinery') {
+    basePad(4.4, 3.8);
+    // Processing hall + glowing Tiberium silos + open Harvester unloading bay in front
+    S.box(3.4, 1.25, 1.75, 0, 0.88, -0.78, main, { l: L_STEEL });
+    S.box(1.3, 0.75, 1.1, -0.95, 1.75, -0.82, dark, { l: L_STEEL });
+    for (const sx of [0.55, 1.22]) {
+      S.cyl(0.34, 1.55, sx, 1.15, -0.78, COL.steel, { n: 8, l: L_STEEL });
+      S.cyl(0.24, 0.52, sx, 1.42, -0.78, COL.tibG, { n: 8, l: L_CRYSTAL, emis: 0.85, jit: 0 });
+    }
+    // Unloading dock bay with hazard stripes
+    S.box(2.1, 0.14, 1.55, 0, 0.30, 0.88, COL.hazard, { l: L_HAZARD, jit: 0 });
+    for (const sx of [-1.25, 1.25]) S.box(0.32, 0.75, 1.45, sx, 0.62, 0.88, trim, { l: L_STEEL });
+  } else if (type === 'barracks') {
+    basePad(3.2, 3.0);
+    if (gdi) {
+      S.box(2.5, 1.0, 2.1, 0, 0.75, -0.1, main, { l: L_CONC });
+      S.box(1.6, 0.55, 1.2, 0, 1.52, -0.2, dark, { l: L_STEEL });
+      S.box(0.95, 0.78, 0.25, 0, 0.64, 0.96, COL.black, { jit: 0 });
+      S.box(1.2, 0.14, 0.14, 0, 1.14, 0.98, glow, { emis: 0.9, jit: 0 });
+    } else {
+      // Iconic HAND OF NOD monument!
+      S.box(2.4, 0.85, 2.2, 0, 0.66, 0, main, { l: L_STEEL });
+      S.box(1.2, 1.35, 0.82, 0, 1.65, -0.15, dark, { l: L_STEEL });
+      // Sculpted fingers reaching skyward around crimson core
+      for (let f = -1.5; f <= 1.5; f += 1) {
+        S.box(0.22, 0.95 + (1.5 - Math.abs(f)) * 0.22, 0.26, f * 0.28, 2.55, -0.18, main, { l: L_STEEL });
+      }
+      S.sph(0.32, 0, 2.35, 0.18, glow, { emis: 1.2, jit: 0 });
+      S.box(0.92, 0.72, 0.24, 0, 0.60, 1.06, COL.black, { jit: 0 });
+    }
+  } else if (type === 'factory') {
+    basePad(4.4, 3.8);
+    // Heavy vehicle assembly bay with wide rollout ramp
+    S.box(3.5, 1.35, 2.2, 0, 0.92, -0.45, main, { l: L_STEEL });
+    S.box(2.9, 0.42, 1.7, 0, 1.78, -0.45, dark, { l: L_STEEL });
+    S.box(1.9, 1.05, 0.35, 0, 0.76, 0.68, COL.black, { jit: 0 });
+    S.box(2.2, 0.14, 1.15, 0, 0.30, 1.22, COL.hazard, { l: L_HAZARD, jit: 0 });
+    for (const sx of [-1.45, 1.45]) S.box(0.34, 1.25, 0.34, sx, 1.45, 0.48, trim, { l: L_STEEL });
+    S.box(2.0, 0.14, 0.14, 0, 1.42, 0.72, warm, { emis: 0.9, jit: 0 });
+  } else if (type === 'tech') {
+    basePad(3.4, 3.2);
+    S.box(2.5, 1.25, 2.2, 0, 0.88, 0, main, { l: L_STEEL });
+    S.box(1.5, 0.68, 1.4, 0, 1.82, 0, dark, { l: L_STEEL });
+    S.box(1.1, 0.16, 1.5, 0, 1.92, 0, glow, { emis: 0.95, jit: 0 });
+    // Rotating radar dish sub-group
+    const DS = new Soup();
+    DS.cyl(0.14, 0.65, 0, 0.32, 0, COL.steelL, { n: 6, l: L_STEEL });
+    DS.add(gDome(10, 4), { s: [0.85, 0.36, 0.85], p: [0, 0.78, 0.14], r: [0.75, 0, 0], c: COL.concL, l: L_STEEL });
+    DS.cyl(0.05, 0.52, 0, 0.88, 0.38, glow, { n: 5, r: [0.75, 0, 0], emis: 0.9, jit: 0 });
+    dish = new THREE.Mesh(DS.build(), MAT.world);
+    dish.position.set(0, 2.15, 0); dish.castShadow = true;
+    group.add(dish);
+  } else if (type === 'turret1') {
+    // Watchtower (GDI) / Shredder (Nod) — Anti-infantry rapid defense
+    basePad(2.0, 2.0);
+    S.cyl(0.68, 1.15, 0, 0.82, 0, dark, { n: 8, rt: 0.78, l: L_CONC });
+    const TS = new Soup();
+    TS.box(0.68, 0.42, 0.74, 0, 0.22, 0, main, { l: L_STEEL });
+    for (const sx of [-0.18, 0.18]) TS.cyl(0.05, 0.82, sx, 0.22, 0.66, COL.steelL, { n: 6, r: [HPI, 0, 0], l: L_STEEL });
+    TS.box(0.26, 0.12, 0.22, 0, 0.48, -0.05, warm, { emis: 0.85, jit: 0 });
+    turret = new THREE.Mesh(TS.build(), MAT.world);
+    turret.position.set(0, 1.38, 0); turret.castShadow = true;
+    group.add(turret);
+  } else if (type === 'turret2') {
+    // Guardian Cannon (GDI) / Laser Turret (Nod) — Anti-armor defense
+    basePad(2.2, 2.2);
+    S.cyl(0.84, 0.82, 0, 0.65, 0, dark, { n: 8, rt: 0.82, l: L_CONC });
+    const TS = new Soup();
+    TS.box(0.82, 0.46, 0.86, 0, 0.24, -0.04, main, { l: L_STEEL });
+    TS.cyl(0.08, 1.18, 0, 0.26, 0.84, gdi ? COL.steelL : trim, { n: 7, r: [HPI, 0, 0], l: L_STEEL });
+    TS.box(0.24, 0.16, 0.18, 0, 0.26, gdi ? 0.48 : 1.42, glow, { emis: 1.0, jit: 0 });
+    turret = new THREE.Mesh(TS.build(), MAT.world);
+    turret.position.set(0, 1.08, 0); turret.castShadow = true;
+    group.add(turret);
+  } else if (type === 'obelisk' || type === 'sonic') {
+    basePad(2.4, 2.4);
+    if (!gdi) {
+      // ICONIC OBELISK OF LIGHT!
+      S.cyl(0.95, 0.65, 0, 0.56, 0, dark, { n: 6, rt: 0.72, l: L_STEEL });
+      S.cyl(0.62, 3.1, 0, 2.38, 0, main, { n: 4, rt: 0.28, r: [0, PI / 4, 0], l: L_STEEL });
+      // Glowing crimson spine ribs + crystal emitter crown
+      for (const s of [-1, 1]) S.box(0.10, 2.7, 0.10, s * 0.26, 2.2, 0, glow, { emis: 0.85, jit: 0 });
+      S.shard(0.32, 0.92, 0, 4.15, 0, glow, { emis: 1.35, jit: 0 });
+    } else {
+      // GDI SONIC EMITTER!
+      S.cyl(0.92, 0.95, 0, 0.72, 0, dark, { n: 8, rt: 0.78, l: L_CONC });
+      const TS = new Soup();
+      TS.box(0.92, 0.62, 0.78, 0, 0.34, -0.1, main, { l: L_STEEL });
+      TS.add(gDome(10, 4), { s: [0.68, 0.35, 0.68], p: [0, 0.38, 0.42], r: [HPI, 0, 0], c: COL.steelL, l: L_STEEL });
+      TS.sph(0.24, 0, 0.38, 0.62, glow, { emis: 1.25, jit: 0 });
+      turret = new THREE.Mesh(TS.build(), MAT.world);
+      turret.position.set(0, 1.22, 0); turret.castShadow = true;
+      group.add(turret);
+    }
+  } else if (type === 'super') {
+    basePad(4.4, 4.2);
+    if (gdi) {
+      // ION CANNON CONTROL
+      S.box(3.4, 1.1, 3.0, 0, 0.80, 0, main, { l: L_STEEL });
+      S.cyl(1.15, 1.0, 0, 1.82, 0, dark, { n: 8, rt: 0.8, l: L_STEEL });
+      S.cyl(0.62, 0.24, 0, 2.42, 0, glow, { n: 8, emis: 1.3, jit: 0 });
+      for (const sx of [-1.2, 1.2]) S.box(0.36, 1.65, 0.36, sx, 1.65, -0.8, trim, { l: L_STEEL });
+      const DS = new Soup();
+      DS.add(gDome(12, 5), { s: [1.35, 0.55, 1.35], p: [0, 0.2, 0], r: [0.35, 0, 0], c: COL.concL, l: L_STEEL });
+      DS.cyl(0.08, 0.9, 0, 0.65, 0.25, glow, { n: 6, r: [0.35, 0, 0], emis: 1.2, jit: 0 });
+      dish = new THREE.Mesh(DS.build(), MAT.world);
+      dish.position.set(0, 2.45, 0); dish.castShadow = true;
+      group.add(dish);
+    } else {
+      // TEMPLE OF NOD (Nuclear Missile Silo)
+      S.cyl(2.25, 1.1, 0, 0.80, 0, main, { n: 4, rt: 0.65, r: [0, PI / 4, 0], l: L_STEEL });
+      S.cyl(1.45, 1.2, 0, 1.92, 0, dark, { n: 4, rt: 0.45, r: [0, PI / 4, 0], l: L_STEEL });
+      S.cyl(0.55, 0.32, 0, 2.65, 0, glow, { n: 8, emis: 1.35, jit: 0 });
+      // Standing rocket tip peeking from silo
+      S.cone(0.34, 1.2, 0, 3.18, 0, COL.tibG, { n: 8, emis: 0.85, jit: 0 });
+      for (const sx of [-1.15, 1.15]) S.box(0.28, 2.1, 0.48, sx, 1.45, 0.85, trim, { l: L_STEEL, r: [-0.25, 0, 0] });
+    }
+  }
+
+  const mesh = new THREE.Mesh(S.build(), MAT.world);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  group.add(mesh);
+  return { group, turret, dish };
+}

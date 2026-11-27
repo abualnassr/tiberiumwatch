@@ -1,0 +1,376 @@
+const LT = {
+  hemi: null, moon: null, fill: null, spots: [], flashes: [], tibLights: [], env: [],
+  tick: 0, shadowsAt: -1,
+};
+
+function initLights() {
+  const S = R.scene;
+  LT.hemi = new THREE.HemisphereLight(0x7e8ba8, 0x2a2018, 1.15); S.add(LT.hemi);
+  const sm = window.matchMedia && matchMedia('(pointer: coarse)').matches ? 0.75 : 1;
+  const moon = LT.moon = new THREE.DirectionalLight(0xffd8a8, 1.65);
+  moon.castShadow = true; moon.shadow.mapSize.set(2048 * sm, 2048 * sm);
+  const sc = moon.shadow.camera;
+  sc.left = -36; sc.right = 36; sc.top = 36; sc.bottom = -36; sc.near = 4; sc.far = 140;
+  moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.06;
+  S.add(moon); S.add(moon.target);
+  LT.fill = new THREE.DirectionalLight(0x488068, 0.36); LT.fill.position.set(28, 16, 32); S.add(LT.fill);
+
+  // 3 shadow-casting spotlights for major base landmarks / superweapons
+  for (let i = 0; i < 3; i++) {
+    const s = new THREE.SpotLight(0xffb44c, 0, 22, 1.05, 0.8, 2);
+    s.castShadow = true; s.shadow.mapSize.set(1024 * sm, 1024 * sm);
+    s.shadow.camera.near = 0.5; s.shadow.camera.far = 24; s.shadow.bias = -0.0025; s.shadow.normalBias = 0.04;
+    S.add(s); S.add(s.target);
+    LT.spots.push({ l: s });
+  }
+  // 4 Tiberium field lights
+  for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0x2ef064, 0, 15, 2); S.add(l); LT.tibLights.push(l); }
+  // 4 Streetlamp / environmental lights
+  for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffaa48, 0, 12, 2); S.add(l); LT.env.push(l); }
+  // 8 Dynamic combat/explosion/beam flash lights
+  for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(0xffa040, 0, 26, 2); S.add(l); LT.flashes.push({ l, t: 1, dur: 1, i0: 0 }); }
+}
+
+function scheduleShadows(busy) {
+  const f = LT.tick = (LT.tick + 1) % 3, all = LT.shadowsAt < 0; LT.shadowsAt = 0;
+  const set = (l, on) => { l.shadow.autoUpdate = false; l.shadow.needsUpdate = (on || all) && l.intensity > 0; };
+  set(LT.moon, busy || f === 0);
+  set(LT.spots[0].l, f === 1); set(LT.spots[1].l, f === 2); set(LT.spots[2].l, f === 0);
+}
+
+function lightFlash(x, y, z, color, intensity, dur, range = 22) {
+  let best = LT.flashes[0];
+  for (const f of LT.flashes) { if (f.t >= 1) { best = f; break; } if (f.l.intensity < best.l.intensity) best = f; }
+  best.l.position.set(x, y, z); best.l.color.set(color); best.l.distance = range;
+  best.i0 = intensity; best.t = 0; best.dur = dur; best.l.intensity = intensity;
+}
+
+function updateLights(dt, t) {
+  const M = G.M; if (!M) return;
+  const live = G.phase === 'play' || G.phase === 'over';
+  // Update combat flash lights
+  for (const f of LT.flashes) {
+    if (f.t < 1) { f.t += dt / f.dur; const k = Math.max(0, 1 - f.t); f.l.intensity = f.i0 * k * k; }
+    else f.l.intensity = 0;
+  }
+  // Tiberium field eerie pulsing emerald/cyan lights
+  for (let i = 0; i < LT.tibLights.length; i++) {
+    const l = LT.tibLights[i], fis = M.fissures[i];
+    if (fis && live) {
+      const pulse = 0.85 + 0.15 * Math.sin(t * 2.2 + i * 1.9);
+      l.position.set(fis.x, fis.y + 1.4, fis.z);
+      l.color.setHex(fis.blue ? 0x38c8ff : 0x32f068);
+      l.intensity = (fis.blue ? 72 : 64) * pulse;
+    } else l.intensity = 0;
+  }
+  // Streetlamps
+  for (let i = 0; i < LT.env.length; i++) {
+    const l = LT.env[i], e = M.envLights[i];
+    if (e && live) {
+      l.position.set(e.x, e.y, e.z); l.color.setHex(e.c); l.distance = e.d;
+      l.intensity = e.I * (0.9 + 0.1 * n1(t * 5 + i * 7, i));
+    } else l.intensity = 0;
+  }
+  // Assign base spotlights to Player HQ, Enemy HQ, and Superweapon/Obelisk
+  const keyB = [];
+  for (const b of G.buildings) {
+    if (b.dead) continue;
+    if (b.type === 'cyard' || b.type === 'super' || b.type === 'obelisk' || b.type === 'sonic') keyB.push(b);
+  }
+  keyB.sort((a, b) => (b.type === 'super' ? 3 : b.type === 'cyard' ? 2 : 1) - (a.type === 'super' ? 3 : a.type === 'cyard' ? 2 : 1));
+  for (let i = 0; i < LT.spots.length; i++) {
+    const s = LT.spots[i].l, b = keyB[i];
+    if (b && live) {
+      s.position.set(b.x, b.y + 6.5, b.z);
+      s.target.position.set(b.x, b.y, b.z);
+      s.color.setHex(b.faction === 'gdi' ? 0xffbb55 : 0xff2c38);
+      s.intensity = b.lowPow ? 25 : 155;
+    } else s.intensity = 0;
+  }
+}
+
+function collectMistLights() {
+  let k = 0;
+  const add = (x, y, z, r, g, b, sc) => {
+    if (k >= R.NL) return;
+    R.lightPos[k].set(x, y, z);
+    R.lightCol[k].set(r * sc, g * sc, b * sc);
+    k++;
+  };
+  for (const l of LT.tibLights) if (l.intensity > 1) add(l.position.x, l.position.y, l.position.z, l.color.r, l.color.g, l.color.b, l.intensity * 0.045);
+  for (const s of LT.spots) if (s.l.intensity > 1) add(s.l.position.x, s.l.position.y - 4.5, s.l.position.z, s.l.color.r, s.l.color.g, s.l.color.b, s.l.intensity * 0.025);
+  for (const f of LT.flashes) if (f.l.intensity > 4) add(f.l.position.x, f.l.position.y, f.l.position.z, f.l.color.r, f.l.color.g, f.l.color.b, f.l.intensity * 0.025);
+  for (const l of LT.env) if (l.intensity > 1) add(l.position.x, l.position.y, l.position.z, l.color.r, l.color.g, l.color.b, l.intensity * 0.03);
+  while (k < R.NL) { R.lightPos[k].set(0, -100, 0); R.lightCol[k].set(0, 0, 0); k++; }
+}
+
+// =========================================================================
+// Sprite / Ring / Particle / Beam / Debris FX Engine
+// =========================================================================
+const FX = {
+  add: [], alpha: [], parts: [], smoke: [], timed: [], beams: [], debris: [], weather: [],
+  shake: 0, shakeX: 0, shakeY: 0,
+  addMesh: null, alphaMesh: null, beamMesh: null,
+};
+
+function makeSpriteBatch(cap, additive) {
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const inst = new THREE.InstancedBufferGeometry();
+  inst.index = geo.index;
+  inst.attributes.position = geo.attributes.position;
+  inst.attributes.uv = geo.attributes.uv;
+  const aPos = new Float32Array(cap * 3), aSz = new Float32Array(cap * 4), aCol = new Float32Array(cap * 4), aKind = new Float32Array(cap * 4);
+  inst.setAttribute('aPos', new THREE.InstancedBufferAttribute(aPos, 3));
+  inst.setAttribute('aSz', new THREE.InstancedBufferAttribute(aSz, 4));
+  inst.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 4));
+  inst.setAttribute('aKind', new THREE.InstancedBufferAttribute(aKind, 4));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms: { uTime: SH.uTime },
+    vertexShader: `
+attribute vec3 aPos; attribute vec4 aSz; attribute vec4 aCol; attribute vec4 aKind;
+varying vec2 vUv; varying vec4 vCol; varying vec4 vKind;
+void main(){
+  vUv = uv; vCol = aCol; vKind = aKind;
+  vec2 p = position.xy * aSz.xy;
+  vec3 wp;
+  if (aKind.w > 0.5) {
+    float c = cos(aSz.z), s = sin(aSz.z);
+    wp = aPos + vec3(p.x * c - p.y * s, 0.0, p.x * s + p.y * c);
+  } else {
+    float c = cos(aSz.z), s = sin(aSz.z);
+    vec2 rp = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+    vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    wp = aPos + r * rp.x + u * rp.y;
+  }
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}`,
+    fragmentShader: `
+precision highp float;
+varying vec2 vUv; varying vec4 vCol; varying vec4 vKind;
+void main(){
+  vec2 q = vUv * 2.0 - 1.0;
+  float r = length(q);
+  float k = vKind.x;
+  float a = 0.0;
+  if (k < 0.5) {
+    // Soft radial glow / spark
+    a = exp(-r * r * 4.2) * (1.0 - smoothstep(0.75, 1.0, r));
+  } else if (k < 1.5) {
+    // Crisp tactical ring (selection / shockwave / build radius)
+    float w = max(0.03, vKind.y);
+    a = smoothstep(w, 0.0, abs(r - 0.88)) * (1.0 - step(1.0, r));
+    if (vKind.z > 0.5) {
+      float ang = atan(q.y, q.x);
+      a *= step(0.0, sin(ang * 12.0));
+    }
+  } else if (k < 2.5) {
+    // Soft smoke puff
+    a = smoothstep(1.0, 0.15, r) * 0.85;
+  } else {
+    // Diamond / crosshair target marker
+    float d = abs(q.x) + abs(q.y);
+    a = smoothstep(0.12, 0.0, abs(d - 0.7)) + smoothstep(0.22, 0.0, r);
+  }
+  a *= vCol.a;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(vCol.rgb, a);
+}`,
+  });
+  const mesh = new THREE.Mesh(inst, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = additive ? 12 : 10;
+  R.scene.add(mesh);
+  return { mesh, cap, aPos, aSz, aCol, aKind, inst };
+}
+
+function initFX() {
+  FX.addMesh = makeSpriteBatch(1400, true);
+  FX.alphaMesh = makeSpriteBatch(900, false);
+  // Pre-seed ambient weather particles
+  for (let i = 0; i < 120; i++) {
+    FX.weather.push({
+      x: rr(-28, 28), y: rr(0.3, 9), z: rr(-28, 28),
+      vx: rr(0.35, 0.9), vy: rr(-0.25, 0.35), vz: rr(0.15, 0.45),
+      sz: rr(0.08, 0.16), spore: i < 48, ph: rr(0, TAU),
+    });
+  }
+}
+
+function fxPush(arr, x, y, z, sx, sy, rot, r, g, b, a, kind, param1 = 0.08, dashed = 0, flat = 0) {
+  arr.push(x, y, z, sx, sy, rot, 0, r, g, b, a, kind, param1, dashed, flat);
+}
+function fxRing(x, y, z, diam, r, g, b, a, thick = 0.09, dashed = 0) {
+  fxPush(FX.add, x, y + 0.08, z, diam, diam, 0, r, g, b, a, 1, thick, dashed, 1);
+}
+function fxPart(x, y, z, vx, vy, vz, life, sz, r, g, b, o = {}) {
+  if (FX.parts.length > 520) return;
+  FX.parts.push({ x, y, z, vx, vy, vz, t: 0, life, sz, r, g, b, grav: o.grav === undefined ? 6 : o.grav, drag: o.drag || 0.3 });
+}
+function fxSmoke(x, y, z, vx, vy, vz, life, sz0, sz1, r, g, b, a = 0.5) {
+  if (FX.smoke.length > 320) return;
+  FX.smoke.push({ x, y, z, vx, vy, vz, t: 0, life, sz0, sz1, r, g, b, a });
+}
+function fxTimed(x, y, z, sz0, sz1, r, g, b, a, life, kind = 0, flat = 0, thick = 0.1) {
+  FX.timed.push({ x, y, z, sz0, sz1, r, g, b, a, t: 0, life, kind, flat, thick });
+}
+
+// 3D Energy Beam (Obelisk of Light, Laser Turret, Sonic Emitter, Ion Cannon, Harvester beam)
+const _beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+function fxBeam(x0, y0, z0, x1, y1, z1, rad, colorHex, dur, coreWhite = true) {
+  const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(_beamGeo, mat);
+  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, len = Math.max(0.05, Math.hypot(dx, dy, dz));
+  mesh.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len));
+  mesh.scale.set(rad, len, rad);
+  R.scene.add(mesh);
+  let core = null;
+  if (coreWhite) {
+    const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+    core = new THREE.Mesh(_beamGeo, cm);
+    core.position.copy(mesh.position); core.quaternion.copy(mesh.quaternion);
+    core.scale.set(rad * 0.42, len, rad * 0.42);
+    R.scene.add(core);
+  }
+  FX.beams.push({ mesh, core, rad, len, t: 0, dur });
+}
+
+function fxExplosion(x, y, z, sc = 1, nuke = false) {
+  const col = nuke ? 0x60ff70 : 0xff8c30;
+  lightFlash(x, y + 1.2 * sc, z, col, (nuke ? 1800 : 460) * sc, nuke ? 1.4 : 0.45, (nuke ? 45 : 18) * sc);
+  FX.shake = Math.min(2.2, FX.shake + (nuke ? 1.8 : 0.35 * sc));
+  fxTimed(x, y + 0.25, z, 0.6 * sc, 3.8 * sc, nuke ? 0.5 : 2.8, nuke ? 2.6 : 1.4, nuke ? 0.6 : 0.3, 0.95, 0.38 * sc, 0, 0);
+  fxTimed(x, y + 0.12, z, 0.4 * sc, 5.2 * sc, nuke ? 0.4 : 2.2, nuke ? 2.4 : 1.2, nuke ? 0.5 : 0.3, 0.85, 0.55 * sc, 1, 1, 0.14);
+  const n = Math.min(36, Math.round(14 * sc));
+  for (let i = 0; i < n; i++) {
+    const a = rr(0, TAU), sp = rr(1.8, 6.5) * sc;
+    fxPart(x, y + 0.3, z, Math.cos(a) * sp, rr(2.5, 8.5) * sc, Math.sin(a) * sp, rr(0.35, 0.95), rr(0.14, 0.32) * sc,
+      nuke ? rr(0.4, 1.2) : rr(2.0, 3.2), nuke ? rr(1.8, 3.0) : rr(0.7, 1.5), nuke ? 0.4 : 0.15, { grav: 11 });
+  }
+  for (let i = 0; i < Math.round(6 * sc); i++) {
+    fxSmoke(x + rr(-0.4, 0.4) * sc, y + 0.4, z + rr(-0.4, 0.4) * sc, rr(-0.6, 0.6), rr(1.2, 3.0) * sc, rr(-0.6, 0.6),
+      rr(1.1, 2.4) * sc, 0.55 * sc, 2.2 * sc, 0.12, 0.12, 0.13, 0.62);
+  }
+}
+
+function addDebris(batch, x, y, z, vx, vy, vz, scale = 1, tint = null) {
+  if (FX.debris.length > 140) FX.debris.shift();
+  FX.debris.push({
+    batch, x, y, z, vx, vy, vz,
+    rx: rr(0, TAU), ry: rr(0, TAU), rz: rr(0, TAU),
+    vrx: rr(-7, 7), vry: rr(-7, 7), vrz: rr(-7, 7),
+    scale, tint, t: 0, life: rr(2.2, 3.8),
+  });
+}
+
+function clearFX() {
+  FX.parts.length = 0; FX.smoke.length = 0; FX.timed.length = 0; FX.debris.length = 0;
+  for (const b of FX.beams) {
+    R.scene.remove(b.mesh); b.mesh.material.dispose();
+    if (b.core) { R.scene.remove(b.core); b.core.material.dispose(); }
+  }
+  FX.beams.length = 0;
+}
+
+const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dv = new THREE.Vector3(), _ds = new THREE.Vector3();
+function updateFX(dt, t) {
+  FX.add.length = 0; FX.alpha.length = 0;
+  FX.shake = Math.max(0, FX.shake - dt * 2.4);
+  const sh = FX.shake * FX.shake * 0.35;
+  FX.shakeX = (rnd() * 2 - 1) * sh; FX.shakeY = (rnd() * 2 - 1) * sh;
+
+  // Sparks & fire particles
+  for (let i = FX.parts.length - 1; i >= 0; i--) {
+    const p = FX.parts[i]; p.t += dt;
+    if (p.t >= p.life) { swapRemove(FX.parts, i); continue; }
+    p.vy -= p.grav * dt;
+    const d = Math.exp(-p.drag * dt); p.vx *= d; p.vz *= d;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    if (G.M && p.y < G.M.heightAt(p.x, p.z) + 0.05) { p.y = G.M.heightAt(p.x, p.z) + 0.05; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; }
+    const k = 1 - p.t / p.life;
+    fxPush(FX.add, p.x, p.y, p.z, p.sz * (0.4 + 0.6 * k), p.sz * (0.4 + 0.6 * k), 0, p.r, p.g, p.b, k, 0);
+  }
+  // Smoke plumes
+  for (let i = FX.smoke.length - 1; i >= 0; i--) {
+    const s = FX.smoke[i]; s.t += dt;
+    if (s.t >= s.life) { swapRemove(FX.smoke, i); continue; }
+    s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+    const u = s.t / s.life, sz = lerp(s.sz0, s.sz1, easeOut(u));
+    fxPush(FX.alpha, s.x, s.y, s.z, sz, sz, u * 1.5, s.r, s.g, s.b, s.a * (1 - u) * smooth(0, 0.12, u), 2);
+  }
+  // Timed flashes / shockwaves
+  for (let i = FX.timed.length - 1; i >= 0; i--) {
+    const e = FX.timed[i]; e.t += dt;
+    if (e.t >= e.life) { swapRemove(FX.timed, i); continue; }
+    const u = e.t / e.life, sz = lerp(e.sz0, e.sz1, easeOut(u));
+    fxPush(FX.add, e.x, e.y, e.z, sz, sz, 0, e.r, e.g, e.b, e.a * (1 - u), e.kind, e.thick, 0, e.flat);
+  }
+  // 3D Energy Beams
+  for (let i = FX.beams.length - 1; i >= 0; i--) {
+    const b = FX.beams[i]; b.t += dt;
+    if (b.t >= b.dur) {
+      R.scene.remove(b.mesh); b.mesh.material.dispose();
+      if (b.core) { R.scene.remove(b.core); b.core.material.dispose(); }
+      swapRemove(FX.beams, i); continue;
+    }
+    const k = 1 - b.t / b.dur;
+    b.mesh.material.opacity = k;
+    b.mesh.scale.set(b.rad * (0.5 + 0.6 * k), b.len, b.rad * (0.5 + 0.6 * k));
+    if (b.core) { b.core.material.opacity = k; b.core.scale.set(b.rad * 0.42 * k, b.len, b.rad * 0.42 * k); }
+  }
+  // Tumbling physics debris
+  for (let i = FX.debris.length - 1; i >= 0; i--) {
+    const d = FX.debris[i]; d.t += dt;
+    if (d.t >= d.life) { swapRemove(FX.debris, i); continue; }
+    d.vy -= 14 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    d.rx += d.vrx * dt; d.ry += d.vry * dt; d.rz += d.vrz * dt;
+    const gy = G.M ? G.M.heightAt(d.x, d.z) : 0;
+    if (d.y < gy + 0.12) { d.y = gy + 0.12; d.vy *= -0.35; d.vx *= 0.65; d.vz *= 0.65; d.vrx *= 0.6; d.vry *= 0.6; d.vrz *= 0.6; }
+    const sc = d.scale * smooth(d.life, d.life - 0.5, d.t);
+    _dq.setFromEuler(_de.set(d.rx, d.ry, d.rz));
+    _dm.compose(_dv.set(d.x, d.y, d.z), _dq, _ds.set(sc, sc, sc));
+    d.batch.put(_dm, 0, d.tint);
+  }
+  // Ambient floating dust & glowing Tiberium spores
+  if (G.M && G.phase === 'play') {
+    const dc = G.M.zone.dustCol, sc = G.M.zone.sporeCol;
+    for (const w of FX.weather) {
+      w.x += (w.vx + Math.sin(t + w.ph) * 0.25) * dt;
+      w.y += (w.spore ? 0.32 : w.vy) * dt;
+      w.z += (w.vz + Math.cos(t * 0.8 + w.ph) * 0.2) * dt;
+      if (w.x > 28) w.x -= 56; if (w.z > 28) w.z -= 56;
+      if (w.y > 9) w.y = 0.2; if (w.y < 0.2) w.y = 8.5;
+      if (w.spore) {
+        const pulse = 0.45 + 0.45 * Math.sin(t * 3 + w.ph);
+        fxPush(FX.add, w.x, w.y, w.z, w.sz * 1.4, w.sz * 1.4, 0, sc[0], sc[1], sc[2], pulse * 0.65, 0);
+      } else {
+        fxPush(FX.alpha, w.x, w.y, w.z, w.sz, w.sz, 0, dc[0], dc[1], dc[2], 0.28, 0);
+      }
+    }
+  }
+}
+
+function flushSpriteBatch(b, arr) {
+  const n = Math.min(b.cap, (arr.length / 15) | 0);
+  for (let i = 0; i < n; i++) {
+    const o = i * 15;
+    b.aPos[i * 3] = arr[o]; b.aPos[i * 3 + 1] = arr[o + 1]; b.aPos[i * 3 + 2] = arr[o + 2];
+    b.aSz[i * 4] = arr[o + 3]; b.aSz[i * 4 + 1] = arr[o + 4]; b.aSz[i * 4 + 2] = arr[o + 5]; b.aSz[i * 4 + 3] = arr[o + 6];
+    b.aCol[i * 4] = arr[o + 7]; b.aCol[i * 4 + 1] = arr[o + 8]; b.aCol[i * 4 + 2] = arr[o + 9]; b.aCol[i * 4 + 3] = arr[o + 10];
+    b.aKind[i * 4] = arr[o + 11]; b.aKind[i * 4 + 1] = arr[o + 12]; b.aKind[i * 4 + 2] = arr[o + 13]; b.aKind[i * 4 + 3] = arr[o + 14];
+  }
+  b.inst.instanceCount = n;
+  b.mesh.visible = n > 0;
+  if (n > 0) {
+    for (const k of ['aPos', 'aSz', 'aCol', 'aKind']) {
+      const a = b.inst.attributes[k];
+      a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true;
+    }
+  }
+}
+function endFX() {
+  flushSpriteBatch(FX.addMesh, FX.add);
+  flushSpriteBatch(FX.alphaMesh, FX.alpha);
+}
