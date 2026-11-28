@@ -6,16 +6,54 @@ const NET = (() => {
   const api = {
     active: false, isHost: false, isGuest: false, coop: false, guestTeam: 1,
     status: 'OFFLINE', pc: null, dc: null, _syncT: 0,
-    openModal, closeModal, sendCmd, tickHost, disconnect,
+    openModal, closeModal, sendCmd, sendNet, tickHost, disconnect, checkUrlInvite,
   };
 
   let modal = null;
 
-  function encodeSignal(obj) {
-    return btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
+  function toB64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
-  function decodeSignal(str) {
-    return JSON.parse(decodeURIComponent(escape(atob(str.trim()))));
+  function fromB64Url(s) {
+    let b = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    const bin = atob(b), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  async function encodeSignal(obj) {
+    const raw = JSON.stringify(obj);
+    try {
+      if (typeof CompressionStream !== 'undefined') {
+        const cs = new CompressionStream('deflate-raw');
+        const w = cs.writable.getWriter();
+        w.write(new TextEncoder().encode(raw));
+        w.close();
+        const buf = await new Response(cs.readable).arrayBuffer();
+        return 'z1_' + toB64Url(new Uint8Array(buf));
+      }
+    } catch (e) {}
+    return btoa(unescape(encodeURIComponent(raw)));
+  }
+  async function decodeSignal(str) {
+    let s = String(str || '').trim();
+    const m = s.match(/#(?:p2p|p2pans)=([A-Za-z0-9_\-+=]+)/);
+    if (m) s = m[1];
+    if (s.startsWith('z1_') && typeof DecompressionStream !== 'undefined') {
+      const ds = new DecompressionStream('deflate-raw');
+      const w = ds.writable.getWriter();
+      w.write(fromB64Url(s.slice(3)));
+      w.close();
+      const buf = await new Response(ds.readable).arrayBuffer();
+      return JSON.parse(new TextDecoder().decode(buf));
+    }
+    return JSON.parse(decodeURIComponent(escape(atob(s))));
+  }
+  function makeInviteUrl(param, code) {
+    const base = location.href.split('#')[0];
+    return base + '#' + param + '=' + encodeURIComponent(code);
   }
 
   function makePC() {
@@ -68,8 +106,15 @@ const NET = (() => {
         if (api.isHost && msg.k === 'cmd') applyGuestCmd(msg);
         else if (api.isGuest && msg.k === 'init') applyHostInit(msg);
         else if (api.isGuest && msg.k === 'snap') applyHostSnapshot(msg);
+        else if (msg.k === 'ping' && isAlly(msg.team, G.myTeam)) spawnTacticalPing(msg.x, msg.z, msg.team, msg.kind || 'ping', true);
+        else if (msg.k === 'chat') pushBattleChat(msg.text, msg.team, msg.quickId || null, true);
       } catch (e) {}
     };
+  }
+
+  function sendNet(obj) {
+    if (!api.active || !api.dc || api.dc.readyState !== 'open') return false;
+    try { api.dc.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
   }
 
   function sendCmd(cmd) {
@@ -208,64 +253,77 @@ const NET = (() => {
     G.myTeam = 0;
   }
 
-  function openModal() {
+  function openModal(autoOffer = null) {
     closeModal();
     const ar = (typeof isAr === 'function') && isAr();
     const L = ar ? {
       title: 'لعب مباشر مع أخوك · P2P',
-      sub: 'بدون خادم (WebRTC مباشر). المضيف ينشئ رمز الدعوة، وأخوك يلصقه ويرسل لك رمز الرد!',
+      sub: 'بدون خادم (WebRTC مباشر). انسخ رابط الدعوة المضغوط بضغطة واحدة وأرسله لأخوك!',
       m1v1: '1 ضد 1 مع أخوك',
       mCoop: '2 ضد 2 حلفاء ضد AI',
       hostBtn: '1. إنشاء غرفة (مضيف)',
       joinBtn: '2. انضمام لغرفة (ضيف)',
       choose: 'اختر <b>إنشاء غرفة</b> أو <b>انضمام لغرفة</b> بالأعلى.',
-      genIce: 'جاري إنشاء رمز الدعوة (ICE)...',
-      stepAH: 'الخطوة أ: أرسل رمز المضيف هذا إلى أخوك:',
-      copyH: 'نسخ رمز المضيف',
+      genIce: 'جاري إنشاء رابط الدعوة المضغوط (ICE)...',
+      stepAH: 'الخطوة أ: أرسل رابط الدعوة أو الرمز إلى أخوك:',
+      copyLink: 'نسخ رابط الدعوة',
+      copyH: 'نسخ الرمز',
+      share: 'مشاركة',
       copied: 'تم النسخ ✓',
-      stepBH: 'الخطوة ب: الصق رمز الرد من أخوك هنا واضغط اتصال:',
-      phReply: 'الصق رمز الرد هنا...',
+      stepBH: 'الخطوة ب: الصق رمز الرد (أو رابط الرد) من أخوك واضغط اتصال:',
+      phReply: 'الصق رمز الرد أو الرابط هنا...',
       connect: 'اتصال وبدء المعركة',
       connecting: 'جاري الاتصال...',
       badReply: 'رمز الرد غير صالح — تأكد من نسخ النص بالكامل.',
-      stepAJ: 'الخطوة أ: الصق رمز المضيف من أخوك هنا:',
-      phHost: 'الصق رمز المضيف هنا...',
+      stepAJ: 'الخطوة أ: الصق رابط الدعوة أو رمز المضيف من أخوك هنا:',
+      phHost: 'الصق رمز المضيف أو الرابط هنا...',
       genReply: 'توليد رمز الرد',
       stepBJ: 'الخطوة ب: أرسل رمز الرد هذا لأخوك (تبدأ المعركة تلقائياً عند اتصاله!):',
       copyR: 'نسخ رمز الرد',
+      copyRLink: 'نسخ رابط الرد',
       copiedWait: 'تم النسخ ✓ بانتظار المضيف...',
       badHost: 'رمز المضيف غير صالح — تأكد من نسخ النص بالكامل.',
     } : {
       title: 'PLAY WITH BROTHER · DIRECT P2P',
-      sub: 'Zero server required (WebRTC). Host creates a code, Brother pastes it &amp; sends back a reply code!',
+      sub: 'Zero server required (WebRTC). Copy a compressed 1-click Invite Link &amp; send it to your brother!',
       m1v1: '1v1 VS BROTHER',
       mCoop: '2v2 CO-OP VS AI',
       hostBtn: '1. HOST MATCH',
       joinBtn: '2. JOIN MATCH',
       choose: 'Choose <b>HOST</b> or <b>JOIN</b> above.',
-      genIce: 'Generating Host Code (ICE)...',
-      stepAH: 'Step A: Send this HOST CODE to your brother:',
-      copyH: 'COPY HOST CODE',
+      genIce: 'Generating compressed Invite Link (ICE)...',
+      stepAH: 'Step A: Send this 1-Click Invite Link (or code) to your brother:',
+      copyLink: 'COPY INVITE LINK',
+      copyH: 'COPY CODE',
+      share: 'SHARE',
       copied: 'COPIED!',
-      stepBH: 'Step B: Paste his REPLY CODE here &amp; connect:',
-      phReply: 'Paste reply code here...',
+      stepBH: 'Step B: Paste his REPLY CODE (or reply link) here &amp; connect:',
+      phReply: 'Paste reply code or link here...',
       connect: 'CONNECT &amp; LAUNCH MATCH',
       connecting: 'CONNECTING...',
       badReply: 'Invalid reply code — make sure you pasted the full text.',
-      stepAJ: "Step A: Paste your brother's HOST CODE here:",
-      phHost: 'Paste host code here...',
+      stepAJ: "Step A: Paste your brother's Invite Link or HOST CODE here:",
+      phHost: 'Paste host code or invite link here...',
       genReply: 'GENERATE REPLY CODE',
       stepBJ: 'Step B: Send this REPLY CODE back to your brother (game starts automatically when he connects!):',
       copyR: 'COPY REPLY CODE',
+      copyRLink: 'COPY REPLY LINK',
       copiedWait: 'COPIED! Waiting for Host...',
       badHost: 'Invalid host code — make sure you pasted the full text.',
+    };
+    const copyStr = (val, btn, lbl) => {
+      try { navigator.clipboard.writeText(val); } catch (e) {
+        const tmp = document.createElement('textarea'); tmp.value = val; document.body.appendChild(tmp);
+        tmp.select(); document.execCommand('copy'); tmp.remove();
+      }
+      if (btn) btn.textContent = lbl;
     };
     const el = modal = document.createElement('div');
     el.id = 'mpModal';
     el.dir = ar ? 'rtl' : 'ltr';
     el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.82);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace') + ';color:#e6f4ec;user-select:text;-webkit-user-select:text;';
     el.innerHTML = `
-      <div style="width:min(440px,96vw);background:#09110e;border:2px solid #56f088;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.75);">
+      <div style="width:min(460px,96vw);background:#09110e;border:2px solid #56f088;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.75);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <div style="font-size:15px;color:#56f088;letter-spacing:${ar ? '0' : '.08em'};">${L.title}</div>
           <button id="mpClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
@@ -306,59 +364,76 @@ const NET = (() => {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await waitIce(pc);
-      const code = encodeSignal(pc.localDescription);
+      const code = await encodeSignal(pc.localDescription);
+      const url = makeInviteUrl('p2p', code);
+      const canShare = !!(navigator && navigator.share);
       body.innerHTML = `
         <div style="margin-bottom:6px;color:#56ff88;">${L.stepAH}</div>
-        <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
-        <button id="mpCopy" style="margin:6px 0 10px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">${L.copyH}</button>
+        <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:56px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${url}</textarea>
+        <div style="display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap;">
+          <button id="mpCopyLink" style="flex:1;padding:7px 10px;background:#1f5838;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.copyLink}</button>
+          <button id="mpCopy" style="padding:7px 10px;background:#142820;color:#88f0b0;border:1px solid #488060;cursor:pointer;font:inherit;">${L.copyH}</button>
+          ${canShare ? `<button id="mpShare" style="padding:7px 10px;background:#1e3650;color:#74e0ff;border:1px solid #58c8ff;cursor:pointer;font:inherit;">${L.share}</button>` : ''}
+        </div>
         <div style="margin-bottom:6px;color:#74e0ff;">${L.stepBH}</div>
-        <textarea id="mpIn" dir="ltr" placeholder="${L.phReply}" style="width:100%;height:56px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
+        <textarea id="mpIn" dir="ltr" placeholder="${L.phReply}" style="width:100%;height:54px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
         <button id="mpLink" style="margin-top:6px;width:100%;padding:9px;background:#267844;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.connect}</button>`;
-      body.querySelector('#mpCopy').onclick = () => {
-        const ta = body.querySelector('#mpOut'); ta.select();
-        try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand('copy'); }
-        body.querySelector('#mpCopy').textContent = L.copied;
-      };
+      body.querySelector('#mpCopyLink').onclick = () => copyStr(url, body.querySelector('#mpCopyLink'), L.copied);
+      body.querySelector('#mpCopy').onclick = () => copyStr(code, body.querySelector('#mpCopy'), L.copied);
+      if (canShare) body.querySelector('#mpShare').onclick = () => navigator.share({ title: 'Tiberium Watch P2P', url }).catch(() => {});
       body.querySelector('#mpLink').onclick = async () => {
         try {
-          const ans = decodeSignal(body.querySelector('#mpIn').value);
+          const ans = await decodeSignal(body.querySelector('#mpIn').value);
           await pc.setRemoteDescription(ans);
           body.querySelector('#mpLink').textContent = L.connecting;
         } catch (e) { alert(L.badReply); }
       };
     };
 
-    el.querySelector('#mpJoinBtn').onclick = () => {
+    const startJoinUI = (prefill = null) => {
       disconnect();
       api.isGuest = true;
       body.innerHTML = `
         <div style="margin-bottom:6px;color:#74e0ff;">${L.stepAJ}</div>
-        <textarea id="mpIn" dir="ltr" placeholder="${L.phHost}" style="width:100%;height:62px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
+        <textarea id="mpIn" dir="ltr" placeholder="${L.phHost}" style="width:100%;height:56px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${prefill || ''}</textarea>
         <button id="mpGen" style="margin:6px 0 10px;width:100%;padding:9px;background:#1e4d6c;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">${L.genReply}</button>
         <div id="mpAnsWrap"></div>`;
-      body.querySelector('#mpGen').onclick = async () => {
+      const doGen = async () => {
         try {
-          const offer = decodeSignal(body.querySelector('#mpIn').value);
+          const offer = await decodeSignal(body.querySelector('#mpIn').value);
           const pc = api.pc = makePC();
           pc.ondatachannel = ev => wireChannel(ev.channel);
           await pc.setRemoteDescription(offer);
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
           await waitIce(pc);
-          const code = encodeSignal(pc.localDescription);
+          const code = await encodeSignal(pc.localDescription);
+          const rUrl = makeInviteUrl('p2pans', code);
           const wrap = body.querySelector('#mpAnsWrap');
           wrap.innerHTML = `
             <div style="margin-bottom:6px;color:#56ff88;">${L.stepBJ}</div>
-            <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
-            <button id="mpCopy" style="margin-top:6px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">${L.copyR}</button>`;
-          wrap.querySelector('#mpCopy').onclick = () => {
-            const ta = wrap.querySelector('#mpOut'); ta.select();
-            try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand('copy'); }
-            wrap.querySelector('#mpCopy').textContent = L.copiedWait;
-          };
+            <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:56px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button id="mpCopy" style="flex:1;padding:7px 10px;background:#1a3628;color:#56ff88;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.copyR}</button>
+              <button id="mpCopyL" style="padding:7px 10px;background:#142834;color:#74e0ff;border:1px solid #58c8ff;cursor:pointer;font:inherit;">${L.copyRLink}</button>
+            </div>`;
+          wrap.querySelector('#mpCopy').onclick = () => copyStr(code, wrap.querySelector('#mpCopy'), L.copiedWait);
+          wrap.querySelector('#mpCopyL').onclick = () => copyStr(rUrl, wrap.querySelector('#mpCopyL'), L.copiedWait);
         } catch (e) { alert(L.badHost); }
       };
+      body.querySelector('#mpGen').onclick = doGen;
+      if (prefill) doGen();
     };
+    el.querySelector('#mpJoinBtn').onclick = () => startJoinUI(null);
+    if (autoOffer) startJoinUI(autoOffer);
+  }
+
+  function checkUrlInvite() {
+    if (typeof HASH !== 'undefined' && HASH.p2p) {
+      openModal(decodeURIComponent(HASH.p2p));
+      return true;
+    }
+    return false;
   }
 
   function closeModal() {

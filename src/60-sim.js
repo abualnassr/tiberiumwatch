@@ -13,9 +13,11 @@ const G = {
   // Player interaction state
   sel: [],
   placing: null,
-  mode: null, // null | 'move' | 'attackMove' | 'reverse' | 'jump' | 'rally' | 'repair' | 'sell' | 'super' | 'pow:...'
+  mode: null, // null | 'move' | 'attackMove' | 'reverse' | 'jump' | 'ping' | 'rally' | 'repair' | 'sell' | 'super' | 'pow:...'
   groups: {},
   alerts: [],
+  pings: [],
+  chats: [],
 };
 
 function isAlly(tA, tB) {
@@ -2171,8 +2173,34 @@ function clearMatchEntities() {
   G.buildings.length = 0; G.units.length = 0; G.projs.length = 0; G.strikes.length = 0; G.spikes.length = 0;
   G.garrisons.length = 0; G.scans.length = 0; G.storms.length = 0; G.repairDrones.length = 0; G.history.length = 0;
   G.sel.length = 0; G.placing = null; G.mode = null; G.groups = {}; G.alerts.length = 0;
+  G.pings.length = 0; G.chats.length = 0;
   G.fog.fill(0); G._fogT = 0; G._histT = 0;
   clearFX();
+}
+
+function spawnTacticalPing(x, z, teamId = G.myTeam, kind = 'ping', remote = false) {
+  if (!G.M) return;
+  const px = clamp(x, -MAP_H + 1.5, MAP_H - 1.5), pz = clamp(z, -MAP_H + 1.5, MAP_H - 1.5);
+  const py = G.M.heightAt(px, pz);
+  const isMe = teamId === G.myTeam;
+  const al = !isMe && isAlly(teamId, G.myTeam);
+  const colHex = isMe ? '#58e8ff' : al ? '#56ff88' : '#ff6858';
+  const rgb = isMe ? [0.35, 2.1, 2.8] : al ? [0.35, 2.6, 0.9] : [2.8, 0.55, 0.45];
+  G.pings.push({ x: px, y: py, z: pz, team: teamId, kind, col: colHex, rgb, t: 5.5, maxT: 5.5 });
+  if (G.pings.length > 8) G.pings.shift();
+  fxTimed(px, py + 0.2, pz, 0.6, 4.8, rgb[0], rgb[1], rgb[2], 0.95, 0.9, 1, 1, 0.22);
+  sfx('upgrade', px, pz, 0.72);
+  evaAlert(isMe ? 'Tactical Ping!' : al ? 'Ally Ping!' : 'Enemy Signal!', colHex, null);
+  if (!remote && NET.active) NET.sendNet({ k: 'ping', x: px, z: pz, team: teamId, kind });
+}
+
+function pushBattleChat(text, teamId = G.myTeam, quickId = null, remote = false) {
+  const clean = String(text || '').trim().slice(0, 72);
+  if (!clean && !quickId) return;
+  G.chats.unshift({ text: clean, quickId, team: teamId, t: 8.5 });
+  if (G.chats.length > 4) G.chats.pop();
+  sfx('click', CAM.x, CAM.z, 0.45);
+  if (!remote && NET.active) NET.sendNet({ k: 'chat', text: clean, quickId, team: teamId });
 }
 
 function pickOtherFaction(f, skip = null) {

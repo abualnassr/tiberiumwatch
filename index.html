@@ -216,6 +216,9 @@ const STR_AR = {
 
   // Selection & Commands
   'ARMY': 'الجيش',
+  'PING': 'تنبيه',
+  'CHAT': 'دردشة',
+  'SEND': 'إرسال',
   'BOX': 'تحديد',
   'BOX:ON': 'تحديد:نعم',
   'MOVE': 'تحرك',
@@ -292,9 +295,22 @@ const STR_AR = {
   'JUMPJETS · Tap landing zone': 'محركات القفز · اختر نقطة الهبوط',
   'MIND CONTROL · Tap an enemy unit': 'السيطرة الذهنية · اضغط على وحدة للعدو',
   'PHASE BLINK · Tap teleport destination': 'انتقال فضائي · اختر نقطة الانتقال الفوري',
+  'PING · Tap map or radar to signal': 'تنبيه تكتيكي · اضغط الخريطة أو الرادار للإشارة',
   'RALLY POINT · Tap spawn destination': 'نقطة التجمع · اختر مكان تجمع الوحدات الجديدة',
   'REPAIR · Tap a friendly structure': 'إصلاح · اضغط على مبنى صديق لإصلاحه',
   'SELL · Tap a friendly structure': 'بيع · اضغط على مبنى صديق لبيعه',
+
+  // Quick Battle Chat & Taunts
+  'Attack now!': 'اهجم الآن!',
+  'Need backup!': 'أحتاج دعماً!',
+  'Defend base!': 'دافع عن القاعدة!',
+  'On my way!': 'أنا في الطريق!',
+  'Watch out — Epic!': 'احذر — وحدة عملاقة!',
+  'GG! Well played!': 'مباراة رائعة! أحسنت!',
+  '[YOU]': '[أنت]',
+  '[ALLY]': '[حليف]',
+  '[FOE]': '[خصم]',
+  'PING!': 'تنبيه!',
 
   // Skirmish Setup & Debrief
   'SKIRMISH COMMAND SETUP': 'إعدادات المعركة',
@@ -434,6 +450,9 @@ const ALERT_AR = {
   'CONNECTED TO HOST · 2v2 CO-OP!': 'تم الاتصال بالمضيف · اللعب التعاوني بدأ!',
   'Fog of War: ON': 'ضباب الحرب: مفعل',
   'Fog of War: OFF': 'ضباب الحرب: معطل',
+  'Tactical Ping!': 'تنبيه تكتيكي على الخريطة!',
+  'Ally Ping!': 'إشارة تكتيكية من حليفك!',
+  'Enemy Signal!': 'إشارة معادية!',
 };
 
 let _enToArMap = null;
@@ -4025,9 +4044,11 @@ const G = {
   // Player interaction state
   sel: [],
   placing: null,
-  mode: null, // null | 'move' | 'attackMove' | 'reverse' | 'jump' | 'rally' | 'repair' | 'sell' | 'super' | 'pow:...'
+  mode: null, // null | 'move' | 'attackMove' | 'reverse' | 'jump' | 'ping' | 'rally' | 'repair' | 'sell' | 'super' | 'pow:...'
   groups: {},
   alerts: [],
+  pings: [],
+  chats: [],
 };
 
 function isAlly(tA, tB) {
@@ -6183,8 +6204,34 @@ function clearMatchEntities() {
   G.buildings.length = 0; G.units.length = 0; G.projs.length = 0; G.strikes.length = 0; G.spikes.length = 0;
   G.garrisons.length = 0; G.scans.length = 0; G.storms.length = 0; G.repairDrones.length = 0; G.history.length = 0;
   G.sel.length = 0; G.placing = null; G.mode = null; G.groups = {}; G.alerts.length = 0;
+  G.pings.length = 0; G.chats.length = 0;
   G.fog.fill(0); G._fogT = 0; G._histT = 0;
   clearFX();
+}
+
+function spawnTacticalPing(x, z, teamId = G.myTeam, kind = 'ping', remote = false) {
+  if (!G.M) return;
+  const px = clamp(x, -MAP_H + 1.5, MAP_H - 1.5), pz = clamp(z, -MAP_H + 1.5, MAP_H - 1.5);
+  const py = G.M.heightAt(px, pz);
+  const isMe = teamId === G.myTeam;
+  const al = !isMe && isAlly(teamId, G.myTeam);
+  const colHex = isMe ? '#58e8ff' : al ? '#56ff88' : '#ff6858';
+  const rgb = isMe ? [0.35, 2.1, 2.8] : al ? [0.35, 2.6, 0.9] : [2.8, 0.55, 0.45];
+  G.pings.push({ x: px, y: py, z: pz, team: teamId, kind, col: colHex, rgb, t: 5.5, maxT: 5.5 });
+  if (G.pings.length > 8) G.pings.shift();
+  fxTimed(px, py + 0.2, pz, 0.6, 4.8, rgb[0], rgb[1], rgb[2], 0.95, 0.9, 1, 1, 0.22);
+  sfx('upgrade', px, pz, 0.72);
+  evaAlert(isMe ? 'Tactical Ping!' : al ? 'Ally Ping!' : 'Enemy Signal!', colHex, null);
+  if (!remote && NET.active) NET.sendNet({ k: 'ping', x: px, z: pz, team: teamId, kind });
+}
+
+function pushBattleChat(text, teamId = G.myTeam, quickId = null, remote = false) {
+  const clean = String(text || '').trim().slice(0, 72);
+  if (!clean && !quickId) return;
+  G.chats.unshift({ text: clean, quickId, team: teamId, t: 8.5 });
+  if (G.chats.length > 4) G.chats.pop();
+  sfx('click', CAM.x, CAM.z, 0.45);
+  if (!remote && NET.active) NET.sendNet({ k: 'chat', text: clean, quickId, team: teamId });
 }
 
 function pickOtherFaction(f, skip = null) {
@@ -6412,16 +6459,54 @@ const NET = (() => {
   const api = {
     active: false, isHost: false, isGuest: false, coop: false, guestTeam: 1,
     status: 'OFFLINE', pc: null, dc: null, _syncT: 0,
-    openModal, closeModal, sendCmd, tickHost, disconnect,
+    openModal, closeModal, sendCmd, sendNet, tickHost, disconnect, checkUrlInvite,
   };
 
   let modal = null;
 
-  function encodeSignal(obj) {
-    return btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
+  function toB64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
-  function decodeSignal(str) {
-    return JSON.parse(decodeURIComponent(escape(atob(str.trim()))));
+  function fromB64Url(s) {
+    let b = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    const bin = atob(b), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  async function encodeSignal(obj) {
+    const raw = JSON.stringify(obj);
+    try {
+      if (typeof CompressionStream !== 'undefined') {
+        const cs = new CompressionStream('deflate-raw');
+        const w = cs.writable.getWriter();
+        w.write(new TextEncoder().encode(raw));
+        w.close();
+        const buf = await new Response(cs.readable).arrayBuffer();
+        return 'z1_' + toB64Url(new Uint8Array(buf));
+      }
+    } catch (e) {}
+    return btoa(unescape(encodeURIComponent(raw)));
+  }
+  async function decodeSignal(str) {
+    let s = String(str || '').trim();
+    const m = s.match(/#(?:p2p|p2pans)=([A-Za-z0-9_\-+=]+)/);
+    if (m) s = m[1];
+    if (s.startsWith('z1_') && typeof DecompressionStream !== 'undefined') {
+      const ds = new DecompressionStream('deflate-raw');
+      const w = ds.writable.getWriter();
+      w.write(fromB64Url(s.slice(3)));
+      w.close();
+      const buf = await new Response(ds.readable).arrayBuffer();
+      return JSON.parse(new TextDecoder().decode(buf));
+    }
+    return JSON.parse(decodeURIComponent(escape(atob(s))));
+  }
+  function makeInviteUrl(param, code) {
+    const base = location.href.split('#')[0];
+    return base + '#' + param + '=' + encodeURIComponent(code);
   }
 
   function makePC() {
@@ -6474,8 +6559,15 @@ const NET = (() => {
         if (api.isHost && msg.k === 'cmd') applyGuestCmd(msg);
         else if (api.isGuest && msg.k === 'init') applyHostInit(msg);
         else if (api.isGuest && msg.k === 'snap') applyHostSnapshot(msg);
+        else if (msg.k === 'ping' && isAlly(msg.team, G.myTeam)) spawnTacticalPing(msg.x, msg.z, msg.team, msg.kind || 'ping', true);
+        else if (msg.k === 'chat') pushBattleChat(msg.text, msg.team, msg.quickId || null, true);
       } catch (e) {}
     };
+  }
+
+  function sendNet(obj) {
+    if (!api.active || !api.dc || api.dc.readyState !== 'open') return false;
+    try { api.dc.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
   }
 
   function sendCmd(cmd) {
@@ -6614,64 +6706,77 @@ const NET = (() => {
     G.myTeam = 0;
   }
 
-  function openModal() {
+  function openModal(autoOffer = null) {
     closeModal();
     const ar = (typeof isAr === 'function') && isAr();
     const L = ar ? {
       title: 'لعب مباشر مع أخوك · P2P',
-      sub: 'بدون خادم (WebRTC مباشر). المضيف ينشئ رمز الدعوة، وأخوك يلصقه ويرسل لك رمز الرد!',
+      sub: 'بدون خادم (WebRTC مباشر). انسخ رابط الدعوة المضغوط بضغطة واحدة وأرسله لأخوك!',
       m1v1: '1 ضد 1 مع أخوك',
       mCoop: '2 ضد 2 حلفاء ضد AI',
       hostBtn: '1. إنشاء غرفة (مضيف)',
       joinBtn: '2. انضمام لغرفة (ضيف)',
       choose: 'اختر <b>إنشاء غرفة</b> أو <b>انضمام لغرفة</b> بالأعلى.',
-      genIce: 'جاري إنشاء رمز الدعوة (ICE)...',
-      stepAH: 'الخطوة أ: أرسل رمز المضيف هذا إلى أخوك:',
-      copyH: 'نسخ رمز المضيف',
+      genIce: 'جاري إنشاء رابط الدعوة المضغوط (ICE)...',
+      stepAH: 'الخطوة أ: أرسل رابط الدعوة أو الرمز إلى أخوك:',
+      copyLink: 'نسخ رابط الدعوة',
+      copyH: 'نسخ الرمز',
+      share: 'مشاركة',
       copied: 'تم النسخ ✓',
-      stepBH: 'الخطوة ب: الصق رمز الرد من أخوك هنا واضغط اتصال:',
-      phReply: 'الصق رمز الرد هنا...',
+      stepBH: 'الخطوة ب: الصق رمز الرد (أو رابط الرد) من أخوك واضغط اتصال:',
+      phReply: 'الصق رمز الرد أو الرابط هنا...',
       connect: 'اتصال وبدء المعركة',
       connecting: 'جاري الاتصال...',
       badReply: 'رمز الرد غير صالح — تأكد من نسخ النص بالكامل.',
-      stepAJ: 'الخطوة أ: الصق رمز المضيف من أخوك هنا:',
-      phHost: 'الصق رمز المضيف هنا...',
+      stepAJ: 'الخطوة أ: الصق رابط الدعوة أو رمز المضيف من أخوك هنا:',
+      phHost: 'الصق رمز المضيف أو الرابط هنا...',
       genReply: 'توليد رمز الرد',
       stepBJ: 'الخطوة ب: أرسل رمز الرد هذا لأخوك (تبدأ المعركة تلقائياً عند اتصاله!):',
       copyR: 'نسخ رمز الرد',
+      copyRLink: 'نسخ رابط الرد',
       copiedWait: 'تم النسخ ✓ بانتظار المضيف...',
       badHost: 'رمز المضيف غير صالح — تأكد من نسخ النص بالكامل.',
     } : {
       title: 'PLAY WITH BROTHER · DIRECT P2P',
-      sub: 'Zero server required (WebRTC). Host creates a code, Brother pastes it &amp; sends back a reply code!',
+      sub: 'Zero server required (WebRTC). Copy a compressed 1-click Invite Link &amp; send it to your brother!',
       m1v1: '1v1 VS BROTHER',
       mCoop: '2v2 CO-OP VS AI',
       hostBtn: '1. HOST MATCH',
       joinBtn: '2. JOIN MATCH',
       choose: 'Choose <b>HOST</b> or <b>JOIN</b> above.',
-      genIce: 'Generating Host Code (ICE)...',
-      stepAH: 'Step A: Send this HOST CODE to your brother:',
-      copyH: 'COPY HOST CODE',
+      genIce: 'Generating compressed Invite Link (ICE)...',
+      stepAH: 'Step A: Send this 1-Click Invite Link (or code) to your brother:',
+      copyLink: 'COPY INVITE LINK',
+      copyH: 'COPY CODE',
+      share: 'SHARE',
       copied: 'COPIED!',
-      stepBH: 'Step B: Paste his REPLY CODE here &amp; connect:',
-      phReply: 'Paste reply code here...',
+      stepBH: 'Step B: Paste his REPLY CODE (or reply link) here &amp; connect:',
+      phReply: 'Paste reply code or link here...',
       connect: 'CONNECT &amp; LAUNCH MATCH',
       connecting: 'CONNECTING...',
       badReply: 'Invalid reply code — make sure you pasted the full text.',
-      stepAJ: "Step A: Paste your brother's HOST CODE here:",
-      phHost: 'Paste host code here...',
+      stepAJ: "Step A: Paste your brother's Invite Link or HOST CODE here:",
+      phHost: 'Paste host code or invite link here...',
       genReply: 'GENERATE REPLY CODE',
       stepBJ: 'Step B: Send this REPLY CODE back to your brother (game starts automatically when he connects!):',
       copyR: 'COPY REPLY CODE',
+      copyRLink: 'COPY REPLY LINK',
       copiedWait: 'COPIED! Waiting for Host...',
       badHost: 'Invalid host code — make sure you pasted the full text.',
+    };
+    const copyStr = (val, btn, lbl) => {
+      try { navigator.clipboard.writeText(val); } catch (e) {
+        const tmp = document.createElement('textarea'); tmp.value = val; document.body.appendChild(tmp);
+        tmp.select(); document.execCommand('copy'); tmp.remove();
+      }
+      if (btn) btn.textContent = lbl;
     };
     const el = modal = document.createElement('div');
     el.id = 'mpModal';
     el.dir = ar ? 'rtl' : 'ltr';
     el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.82);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace') + ';color:#e6f4ec;user-select:text;-webkit-user-select:text;';
     el.innerHTML = `
-      <div style="width:min(440px,96vw);background:#09110e;border:2px solid #56f088;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.75);">
+      <div style="width:min(460px,96vw);background:#09110e;border:2px solid #56f088;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.75);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <div style="font-size:15px;color:#56f088;letter-spacing:${ar ? '0' : '.08em'};">${L.title}</div>
           <button id="mpClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
@@ -6712,59 +6817,76 @@ const NET = (() => {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await waitIce(pc);
-      const code = encodeSignal(pc.localDescription);
+      const code = await encodeSignal(pc.localDescription);
+      const url = makeInviteUrl('p2p', code);
+      const canShare = !!(navigator && navigator.share);
       body.innerHTML = `
         <div style="margin-bottom:6px;color:#56ff88;">${L.stepAH}</div>
-        <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
-        <button id="mpCopy" style="margin:6px 0 10px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">${L.copyH}</button>
+        <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:56px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${url}</textarea>
+        <div style="display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap;">
+          <button id="mpCopyLink" style="flex:1;padding:7px 10px;background:#1f5838;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.copyLink}</button>
+          <button id="mpCopy" style="padding:7px 10px;background:#142820;color:#88f0b0;border:1px solid #488060;cursor:pointer;font:inherit;">${L.copyH}</button>
+          ${canShare ? `<button id="mpShare" style="padding:7px 10px;background:#1e3650;color:#74e0ff;border:1px solid #58c8ff;cursor:pointer;font:inherit;">${L.share}</button>` : ''}
+        </div>
         <div style="margin-bottom:6px;color:#74e0ff;">${L.stepBH}</div>
-        <textarea id="mpIn" dir="ltr" placeholder="${L.phReply}" style="width:100%;height:56px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
+        <textarea id="mpIn" dir="ltr" placeholder="${L.phReply}" style="width:100%;height:54px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
         <button id="mpLink" style="margin-top:6px;width:100%;padding:9px;background:#267844;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.connect}</button>`;
-      body.querySelector('#mpCopy').onclick = () => {
-        const ta = body.querySelector('#mpOut'); ta.select();
-        try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand('copy'); }
-        body.querySelector('#mpCopy').textContent = L.copied;
-      };
+      body.querySelector('#mpCopyLink').onclick = () => copyStr(url, body.querySelector('#mpCopyLink'), L.copied);
+      body.querySelector('#mpCopy').onclick = () => copyStr(code, body.querySelector('#mpCopy'), L.copied);
+      if (canShare) body.querySelector('#mpShare').onclick = () => navigator.share({ title: 'Tiberium Watch P2P', url }).catch(() => {});
       body.querySelector('#mpLink').onclick = async () => {
         try {
-          const ans = decodeSignal(body.querySelector('#mpIn').value);
+          const ans = await decodeSignal(body.querySelector('#mpIn').value);
           await pc.setRemoteDescription(ans);
           body.querySelector('#mpLink').textContent = L.connecting;
         } catch (e) { alert(L.badReply); }
       };
     };
 
-    el.querySelector('#mpJoinBtn').onclick = () => {
+    const startJoinUI = (prefill = null) => {
       disconnect();
       api.isGuest = true;
       body.innerHTML = `
         <div style="margin-bottom:6px;color:#74e0ff;">${L.stepAJ}</div>
-        <textarea id="mpIn" dir="ltr" placeholder="${L.phHost}" style="width:100%;height:62px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;"></textarea>
+        <textarea id="mpIn" dir="ltr" placeholder="${L.phHost}" style="width:100%;height:56px;background:#050a08;color:#fff;border:1px solid #486472;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${prefill || ''}</textarea>
         <button id="mpGen" style="margin:6px 0 10px;width:100%;padding:9px;background:#1e4d6c;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">${L.genReply}</button>
         <div id="mpAnsWrap"></div>`;
-      body.querySelector('#mpGen').onclick = async () => {
+      const doGen = async () => {
         try {
-          const offer = decodeSignal(body.querySelector('#mpIn').value);
+          const offer = await decodeSignal(body.querySelector('#mpIn').value);
           const pc = api.pc = makePC();
           pc.ondatachannel = ev => wireChannel(ev.channel);
           await pc.setRemoteDescription(offer);
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
           await waitIce(pc);
-          const code = encodeSignal(pc.localDescription);
+          const code = await encodeSignal(pc.localDescription);
+          const rUrl = makeInviteUrl('p2pans', code);
           const wrap = body.querySelector('#mpAnsWrap');
           wrap.innerHTML = `
             <div style="margin-bottom:6px;color:#56ff88;">${L.stepBJ}</div>
-            <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:62px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
-            <button id="mpCopy" style="margin-top:6px;padding:6px 12px;background:#1a3628;color:#56ff88;border:1px solid #56ff88;cursor:pointer;font:inherit;">${L.copyR}</button>`;
-          wrap.querySelector('#mpCopy').onclick = () => {
-            const ta = wrap.querySelector('#mpOut'); ta.select();
-            try { navigator.clipboard.writeText(ta.value); } catch (e) { document.execCommand('copy'); }
-            wrap.querySelector('#mpCopy').textContent = L.copiedWait;
-          };
+            <textarea id="mpOut" dir="ltr" readonly style="width:100%;height:56px;background:#050a08;color:#88f0b0;border:1px solid #3c5448;padding:6px;font:10px ui-monospace,monospace;box-sizing:border-box;">${code}</textarea>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button id="mpCopy" style="flex:1;padding:7px 10px;background:#1a3628;color:#56ff88;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.copyR}</button>
+              <button id="mpCopyL" style="padding:7px 10px;background:#142834;color:#74e0ff;border:1px solid #58c8ff;cursor:pointer;font:inherit;">${L.copyRLink}</button>
+            </div>`;
+          wrap.querySelector('#mpCopy').onclick = () => copyStr(code, wrap.querySelector('#mpCopy'), L.copiedWait);
+          wrap.querySelector('#mpCopyL').onclick = () => copyStr(rUrl, wrap.querySelector('#mpCopyL'), L.copiedWait);
         } catch (e) { alert(L.badHost); }
       };
+      body.querySelector('#mpGen').onclick = doGen;
+      if (prefill) doGen();
     };
+    el.querySelector('#mpJoinBtn').onclick = () => startJoinUI(null);
+    if (autoOffer) startJoinUI(autoOffer);
+  }
+
+  function checkUrlInvite() {
+    if (typeof HASH !== 'undefined' && HASH.p2p) {
+      openModal(decodeURIComponent(HASH.p2p));
+      return true;
+    }
+    return false;
   }
 
   function closeModal() {
@@ -6979,8 +7101,9 @@ const UI = {
   lastTapT: 0, lastTapId: 0,
   cmdMarker: null,
   sellConfirmId: null,
-  cinema: false, titleHide: false,
+  cinema: false, titleHide: false, chatOpen: false,
 };
+const QUICK_CHATS = ['Attack now!', 'Need backup!', 'Defend base!', 'On my way!', 'Watch out — Epic!', 'GG! Well played!'];
 
 function screenToWorld(sx, sy) {
   const ndcX = (sx / R.dw) * 2 - 1, ndcY = -(sy / R.dh) * 2 + 1;
@@ -7226,6 +7349,11 @@ function handleWorldClick(sx, sy, isRight = false) {
       if (NET.isGuest) NET.sendCmd({ a: 'blink', id: hex.id, x: w.x, z: w.z });
       else blinkUnit(hex, w.x, w.z);
     }
+    G.mode = null; return;
+  }
+  // Tactical Map Ping Beacon
+  if (G.mode === 'ping') {
+    spawnTacticalPing(w.x, w.z, G.myTeam, 'ping');
     G.mode = null; return;
   }
   // Building placement
@@ -7477,6 +7605,7 @@ function initUI() {
     else if (k === 'a' && selectedUnits().length) { G.mode = 'attackMove'; }
     else if (k === 'v' && selectedUnits().some(u => !u.def.air && u.def.armor !== 'inf')) { G.mode = 'reverse'; }
     else if (k === 'j' && selectedUnits().some(u => u.def.jumpjet)) { G.mode = 'jump'; }
+    else if (k === 'g' && G.phase === 'play') { G.mode = G.mode === 'ping' ? null : 'ping'; G.placing = null; }
     else if (k === 's') { stopUnits(selectedUnits()); }
     else if (k === 'r') { G.mode = G.mode === 'repair' ? null : 'repair'; G.placing = null; }
     else if (k === 'x') { G.mode = G.mode === 'sell' ? null : 'sell'; G.placing = null; }
@@ -7501,6 +7630,11 @@ function jumpCameraMinimap(sx, sy) {
   const rx = (u - 0.5) * 2 * MAP_H * 1.15, ry = (v - 0.5) * 2 * MAP_H * 1.15;
   const syw = Math.sin(CAM.yaw), cyw = Math.cos(CAM.yaw);
   const wx = rx * cyw + ry * syw, wz = -rx * syw + ry * cyw;
+  if (G.mode === 'ping') {
+    spawnTacticalPing(wx, wz, G.myTeam, 'ping');
+    G.mode = null;
+    return;
+  }
   CAM.tx = clamp(wx, -MAP_H + 5, MAP_H - 5); CAM.tz = clamp(wz, -MAP_H + 5, MAP_H - 5);
 }
 
@@ -7516,6 +7650,15 @@ function updateUI(dt) {
   if (UI.keys['e'] || UI.keys['E']) CAM.tyaw += dt * 1.45;
 
   for (let i = G.alerts.length - 1; i >= 0; i--) { G.alerts[i].t -= dt; if (G.alerts[i].t <= 0) G.alerts.splice(i, 1); }
+  for (let i = G.pings.length - 1; i >= 0; i--) {
+    const pg = G.pings[i]; pg.t -= dt;
+    if (pg.t <= 0) G.pings.splice(i, 1);
+    else {
+      const pulse = (pg.maxT - pg.t) % 1.1;
+      fxRing(pg.x, pg.y + 0.12, pg.z, 0.7 + pulse * 2.8, pg.rgb[0], pg.rgb[1], pg.rgb[2], sat(pg.t * 1.2) * (1 - pulse / 1.1), 0.16, 0);
+    }
+  }
+  for (let i = G.chats.length - 1; i >= 0; i--) { G.chats[i].t -= dt; if (G.chats[i].t <= 0) G.chats.splice(i, 1); }
   if (UI.cmdMarker) {
     UI.cmdMarker.t -= dt;
     const m = UI.cmdMarker;
@@ -7986,6 +8129,24 @@ function drawUI() {
       }
     }
 
+    // Tactical Map Ping Beacons
+    for (const pg of G.pings) {
+      const p0 = worldToScreen(pg.x, pg.y + 0.15, pg.z);
+      const p1 = worldToScreen(pg.x, pg.y + 3.6, pg.z);
+      const a = sat(pg.t * 1.4), bob = Math.sin(G.t * 7) * 4 * d;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = pg.col; ctx.lineWidth = 2.2 * d;
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      ctx.fillStyle = pg.col;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y - 9 * d + bob); ctx.lineTo(p1.x + 7 * d, p1.y + bob);
+      ctx.lineTo(p1.x, p1.y + 9 * d + bob); ctx.lineTo(p1.x - 7 * d, p1.y + bob);
+      ctx.closePath(); ctx.fill();
+      txt('PING!', p1.x, p1.y - 16 * d + bob, 9.2, pg.col, 'center');
+      ctx.restore();
+    }
+
     // Unit Health, Cargo, Stealth & Veterancy
     for (const u of G.units) {
       if (u.dead || !isEntityVisibleToPlayer(u)) continue;
@@ -8138,6 +8299,24 @@ function drawUI() {
     ay += 26 * d;
   }
 
+  // 4b. Live Battle Chat Feed
+  for (const ch of G.chats) {
+    const a = sat(ch.t * 1.3);
+    const isMe = ch.team === G.myTeam, isAl = !isMe && isAlly(ch.team, G.myTeam);
+    const tag = T(isMe ? '[YOU]' : isAl ? '[ALLY]' : '[FOE]');
+    const bodyTxt = ch.quickId ? T(ch.quickId) : ch.text;
+    const line = tag + ' ' + bodyTxt;
+    const col = isMe ? '#74e8ff' : isAl ? '#56ff88' : '#ff8c68';
+    const hasAr = /[\u0600-\u06FF]/.test(line);
+    ctx.font = '700 ' + Math.round(9.5 * d) + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    const tw = Math.min(W - pad * 2, Math.max(92 * d, ctx.measureText(line).width + 20 * d));
+    ctx.globalAlpha = a;
+    box(sL + pad, ay - 10 * d, tw, 20 * d, 'rgba(6,12,15,0.82)', col, 0.9 * d);
+    txt(line, hasAr ? (sL + pad + tw - 9 * d) : (sL + pad + 9 * d), ay, 9.2, col, hasAr ? 'right' : 'left');
+    ctx.globalAlpha = 1;
+    ay += 23 * d;
+  }
+
   // 5. Classic C&C 3 Right Tactical Sidebar (5 Tabs + Support Powers + Parallel Indicators!)
   if (UI.sidebarOpen) {
     const sx = W - sR - sbW - pad * 0.5, sy = topY + (compact ? barH + 6 * d : 0), sh = H - sy - sB - pad * 0.5;
@@ -8188,6 +8367,13 @@ function drawUI() {
         const foeC = G.matchMode === '1v1v1' && G.teams[u.team] ? factionHex(G.teams[u.team].faction) : '#ff444c';
         ctx.fillStyle = u.team === G.myTeam ? '#62ff9a' : isAlly(u.team, G.myTeam) ? '#48d8ff' : foeC;
         ctx.fillRect(px - 1.4 * d, py - 1.4 * d, 2.8 * d, 2.8 * d);
+      }
+      for (const pg of G.pings) {
+        const [px, py] = toMap(pg.x, pg.z);
+        const pr = (3 + ((pg.maxT - pg.t) * 14 % 11)) * d;
+        ctx.strokeStyle = pg.col; ctx.lineWidth = 1.6 * d;
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.stroke();
+        ctx.fillStyle = pg.col; ctx.fillRect(px - 2 * d, py - 2 * d, 4 * d, 4 * d);
       }
       ctx.strokeStyle = 'rgba(72,240,128,0.16)'; ctx.lineWidth = 1 * d;
       const sweepY = my + ((G.t * 32) % mapSize);
@@ -8517,17 +8703,48 @@ function drawUI() {
           sfx('click', CAM.x, CAM.z, 0.55); AU.bark(fac, 'select');
         } else evaAlert('No combat units · Train from Barracks or War Factory', '#f0c450', 'alert');
       } },
+      { l: 'PING', on: G.mode === 'ping', col: '#58e8ff', show: true, fn: () => { G.mode = G.mode === 'ping' ? null : 'ping'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { l: 'CHAT', on: UI.chatOpen, col: '#56ff88', show: true, fn: () => { UI.chatOpen = !UI.chatOpen; sfx('click', CAM.x, CAM.z, 0.5); } },
     ].filter(c => c.show);
     let cx = sL + pad;
-    const cw = (narrow ? 58 : 64) * d;
+    const cw = (narrow ? 50 : 58) * d;
     for (const c of uCmds) {
-      box(cx, botRowY, cw, botRowH, c.on ? accentDim : panelBg, c.on ? accent : 'rgba(130,170,150,0.45)');
-      txt(c.l, cx + cw * 0.5, botRowY + botRowH * 0.5, 9.5, c.on ? '#fff' : '#d2e2d8', 'center');
+      box(cx, botRowY, cw, botRowH, c.on ? (c.col ? 'rgba(30,85,105,0.55)' : accentDim) : panelBg, c.on ? (c.col || accent) : 'rgba(130,170,150,0.45)');
+      txt(c.l, cx + cw * 0.5, botRowY + botRowH * 0.5, 9.2, c.on ? '#fff' : '#d2e2d8', 'center');
       addBtn(cx, botRowY, cw, botRowH, c.fn);
-      cx += cw + 6 * d;
+      cx += cw + 5 * d;
     }
-    if (!UI.touch && !selU.length && !selB && !selG && !selE && G.t < 20) {
+    if (!UI.touch && !selU.length && !selB && !selG && !selE && !UI.chatOpen && G.t < 20) {
       txt('Right-click: Move/Attack · V: Reverse · J: Jumpjet · F: Fog · Q/E: Orbit', cx + 6 * d, botRowY + botRowH * 0.5, 9.2, 'rgba(195,215,205,0.72)', 'left', false);
+    }
+
+    // Quick Battle Comms & Custom Chat Drawer
+    if (UI.chatOpen && G.phase === 'play' && !(compact && UI.sidebarOpen)) {
+      const qCols = 2, qRows = 3, qGap = 4 * d, qH = 24 * d, qPad = 6 * d;
+      const dW = Math.min(cardW, 340 * d), dH = qRows * qH + (qRows - 1) * qGap + qPad * 2 + 28 * d;
+      const dY = stackTopY - dH - 6 * d;
+      stackTopY = dY;
+      box(cardX, dY, dW, dH, 'rgba(6,12,15,0.94)', '#58e8ff', 1.3 * d);
+      addBtn(cardX, dY, dW, dH, () => {});
+      const bW = (dW - qPad * 2 - qGap) / qCols;
+      for (let i = 0; i < QUICK_CHATS.length; i++) {
+        const r = Math.floor(i / qCols), c = i % qCols;
+        const bx = cardX + qPad + c * (bW + qGap), by = dY + qPad + r * (qH + qGap);
+        box(bx, by, bW, qH, 'rgba(18,34,42,0.9)', 'rgba(88,232,255,0.4)');
+        txt(QUICK_CHATS[i], bx + bW * 0.5, by + qH * 0.5, 8.6, '#d8f6ff', 'center');
+        addBtn(bx, by, bW, qH, () => {
+          pushBattleChat(QUICK_CHATS[i], G.myTeam, QUICK_CHATS[i]);
+          UI.chatOpen = false;
+        });
+      }
+      const ty = dY + dH - 25 * d;
+      box(cardX + qPad, ty, dW - qPad * 2, 20 * d, 'rgba(26,64,46,0.9)', '#56ff88');
+      txt(isAr() ? 'اكتب رسالة مخصصة...' : 'TYPE CUSTOM MESSAGE...', cardX + dW * 0.5, ty + 10 * d, 8.6, '#b8ffd0', 'center');
+      addBtn(cardX + qPad, ty, dW - qPad * 2, 20 * d, () => {
+        const msg = prompt(isAr() ? 'أدخل رسالتك:' : 'Enter battle message:');
+        if (msg && msg.trim()) pushBattleChat(msg.trim(), G.myTeam, null);
+        UI.chatOpen = false;
+      });
     }
 
     // Contextual Selection Command Card
@@ -8763,6 +8980,7 @@ function drawUI() {
         jump:       { msg: 'JUMPJETS · Tap landing zone', col: '#58e4ff' },
         mindctrl:   { msg: 'MIND CONTROL · Tap an enemy unit', col: '#e868ff' },
         blink:      { msg: 'PHASE BLINK · Tap teleport destination', col: '#b878ff' },
+        ping:       { msg: 'PING · Tap map or radar to signal', col: '#58e8ff' },
         rally:      { msg: 'RALLY POINT · Tap spawn destination', col: '#58d8ff' },
         repair:     { msg: 'REPAIR · Tap a friendly structure', col: '#58d8ff' },
         sell:       { msg: 'SELL · Tap a friendly structure', col: '#ff5448' },
@@ -9359,11 +9577,12 @@ function boot() {
     G, R, CAM, UI, NET, TUT, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
-    mindControlUnit, triggerRedeemerRage, blinkUnit,
+    mindControlUnit, triggerRedeemerRage, blinkUnit, spawnTacticalPing, pushBattleChat,
     garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
     setVisualMode, registerCustomModel, applyCustomGLB, initPortraits, setLang, T,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
+  NET.checkUrlInvite();
   _last = performance.now();
   requestAnimationFrame(frame);
 }

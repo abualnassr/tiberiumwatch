@@ -10,8 +10,9 @@ const UI = {
   lastTapT: 0, lastTapId: 0,
   cmdMarker: null,
   sellConfirmId: null,
-  cinema: false, titleHide: false,
+  cinema: false, titleHide: false, chatOpen: false,
 };
+const QUICK_CHATS = ['Attack now!', 'Need backup!', 'Defend base!', 'On my way!', 'Watch out — Epic!', 'GG! Well played!'];
 
 function screenToWorld(sx, sy) {
   const ndcX = (sx / R.dw) * 2 - 1, ndcY = -(sy / R.dh) * 2 + 1;
@@ -257,6 +258,11 @@ function handleWorldClick(sx, sy, isRight = false) {
       if (NET.isGuest) NET.sendCmd({ a: 'blink', id: hex.id, x: w.x, z: w.z });
       else blinkUnit(hex, w.x, w.z);
     }
+    G.mode = null; return;
+  }
+  // Tactical Map Ping Beacon
+  if (G.mode === 'ping') {
+    spawnTacticalPing(w.x, w.z, G.myTeam, 'ping');
     G.mode = null; return;
   }
   // Building placement
@@ -508,6 +514,7 @@ function initUI() {
     else if (k === 'a' && selectedUnits().length) { G.mode = 'attackMove'; }
     else if (k === 'v' && selectedUnits().some(u => !u.def.air && u.def.armor !== 'inf')) { G.mode = 'reverse'; }
     else if (k === 'j' && selectedUnits().some(u => u.def.jumpjet)) { G.mode = 'jump'; }
+    else if (k === 'g' && G.phase === 'play') { G.mode = G.mode === 'ping' ? null : 'ping'; G.placing = null; }
     else if (k === 's') { stopUnits(selectedUnits()); }
     else if (k === 'r') { G.mode = G.mode === 'repair' ? null : 'repair'; G.placing = null; }
     else if (k === 'x') { G.mode = G.mode === 'sell' ? null : 'sell'; G.placing = null; }
@@ -532,6 +539,11 @@ function jumpCameraMinimap(sx, sy) {
   const rx = (u - 0.5) * 2 * MAP_H * 1.15, ry = (v - 0.5) * 2 * MAP_H * 1.15;
   const syw = Math.sin(CAM.yaw), cyw = Math.cos(CAM.yaw);
   const wx = rx * cyw + ry * syw, wz = -rx * syw + ry * cyw;
+  if (G.mode === 'ping') {
+    spawnTacticalPing(wx, wz, G.myTeam, 'ping');
+    G.mode = null;
+    return;
+  }
   CAM.tx = clamp(wx, -MAP_H + 5, MAP_H - 5); CAM.tz = clamp(wz, -MAP_H + 5, MAP_H - 5);
 }
 
@@ -547,6 +559,15 @@ function updateUI(dt) {
   if (UI.keys['e'] || UI.keys['E']) CAM.tyaw += dt * 1.45;
 
   for (let i = G.alerts.length - 1; i >= 0; i--) { G.alerts[i].t -= dt; if (G.alerts[i].t <= 0) G.alerts.splice(i, 1); }
+  for (let i = G.pings.length - 1; i >= 0; i--) {
+    const pg = G.pings[i]; pg.t -= dt;
+    if (pg.t <= 0) G.pings.splice(i, 1);
+    else {
+      const pulse = (pg.maxT - pg.t) % 1.1;
+      fxRing(pg.x, pg.y + 0.12, pg.z, 0.7 + pulse * 2.8, pg.rgb[0], pg.rgb[1], pg.rgb[2], sat(pg.t * 1.2) * (1 - pulse / 1.1), 0.16, 0);
+    }
+  }
+  for (let i = G.chats.length - 1; i >= 0; i--) { G.chats[i].t -= dt; if (G.chats[i].t <= 0) G.chats.splice(i, 1); }
   if (UI.cmdMarker) {
     UI.cmdMarker.t -= dt;
     const m = UI.cmdMarker;
@@ -1017,6 +1038,24 @@ function drawUI() {
       }
     }
 
+    // Tactical Map Ping Beacons
+    for (const pg of G.pings) {
+      const p0 = worldToScreen(pg.x, pg.y + 0.15, pg.z);
+      const p1 = worldToScreen(pg.x, pg.y + 3.6, pg.z);
+      const a = sat(pg.t * 1.4), bob = Math.sin(G.t * 7) * 4 * d;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = pg.col; ctx.lineWidth = 2.2 * d;
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      ctx.fillStyle = pg.col;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y - 9 * d + bob); ctx.lineTo(p1.x + 7 * d, p1.y + bob);
+      ctx.lineTo(p1.x, p1.y + 9 * d + bob); ctx.lineTo(p1.x - 7 * d, p1.y + bob);
+      ctx.closePath(); ctx.fill();
+      txt('PING!', p1.x, p1.y - 16 * d + bob, 9.2, pg.col, 'center');
+      ctx.restore();
+    }
+
     // Unit Health, Cargo, Stealth & Veterancy
     for (const u of G.units) {
       if (u.dead || !isEntityVisibleToPlayer(u)) continue;
@@ -1169,6 +1208,24 @@ function drawUI() {
     ay += 26 * d;
   }
 
+  // 4b. Live Battle Chat Feed
+  for (const ch of G.chats) {
+    const a = sat(ch.t * 1.3);
+    const isMe = ch.team === G.myTeam, isAl = !isMe && isAlly(ch.team, G.myTeam);
+    const tag = T(isMe ? '[YOU]' : isAl ? '[ALLY]' : '[FOE]');
+    const bodyTxt = ch.quickId ? T(ch.quickId) : ch.text;
+    const line = tag + ' ' + bodyTxt;
+    const col = isMe ? '#74e8ff' : isAl ? '#56ff88' : '#ff8c68';
+    const hasAr = /[\u0600-\u06FF]/.test(line);
+    ctx.font = '700 ' + Math.round(9.5 * d) + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    const tw = Math.min(W - pad * 2, Math.max(92 * d, ctx.measureText(line).width + 20 * d));
+    ctx.globalAlpha = a;
+    box(sL + pad, ay - 10 * d, tw, 20 * d, 'rgba(6,12,15,0.82)', col, 0.9 * d);
+    txt(line, hasAr ? (sL + pad + tw - 9 * d) : (sL + pad + 9 * d), ay, 9.2, col, hasAr ? 'right' : 'left');
+    ctx.globalAlpha = 1;
+    ay += 23 * d;
+  }
+
   // 5. Classic C&C 3 Right Tactical Sidebar (5 Tabs + Support Powers + Parallel Indicators!)
   if (UI.sidebarOpen) {
     const sx = W - sR - sbW - pad * 0.5, sy = topY + (compact ? barH + 6 * d : 0), sh = H - sy - sB - pad * 0.5;
@@ -1219,6 +1276,13 @@ function drawUI() {
         const foeC = G.matchMode === '1v1v1' && G.teams[u.team] ? factionHex(G.teams[u.team].faction) : '#ff444c';
         ctx.fillStyle = u.team === G.myTeam ? '#62ff9a' : isAlly(u.team, G.myTeam) ? '#48d8ff' : foeC;
         ctx.fillRect(px - 1.4 * d, py - 1.4 * d, 2.8 * d, 2.8 * d);
+      }
+      for (const pg of G.pings) {
+        const [px, py] = toMap(pg.x, pg.z);
+        const pr = (3 + ((pg.maxT - pg.t) * 14 % 11)) * d;
+        ctx.strokeStyle = pg.col; ctx.lineWidth = 1.6 * d;
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.stroke();
+        ctx.fillStyle = pg.col; ctx.fillRect(px - 2 * d, py - 2 * d, 4 * d, 4 * d);
       }
       ctx.strokeStyle = 'rgba(72,240,128,0.16)'; ctx.lineWidth = 1 * d;
       const sweepY = my + ((G.t * 32) % mapSize);
@@ -1548,17 +1612,48 @@ function drawUI() {
           sfx('click', CAM.x, CAM.z, 0.55); AU.bark(fac, 'select');
         } else evaAlert('No combat units · Train from Barracks or War Factory', '#f0c450', 'alert');
       } },
+      { l: 'PING', on: G.mode === 'ping', col: '#58e8ff', show: true, fn: () => { G.mode = G.mode === 'ping' ? null : 'ping'; G.placing = null; sfx('click', CAM.x, CAM.z, 0.5); } },
+      { l: 'CHAT', on: UI.chatOpen, col: '#56ff88', show: true, fn: () => { UI.chatOpen = !UI.chatOpen; sfx('click', CAM.x, CAM.z, 0.5); } },
     ].filter(c => c.show);
     let cx = sL + pad;
-    const cw = (narrow ? 58 : 64) * d;
+    const cw = (narrow ? 50 : 58) * d;
     for (const c of uCmds) {
-      box(cx, botRowY, cw, botRowH, c.on ? accentDim : panelBg, c.on ? accent : 'rgba(130,170,150,0.45)');
-      txt(c.l, cx + cw * 0.5, botRowY + botRowH * 0.5, 9.5, c.on ? '#fff' : '#d2e2d8', 'center');
+      box(cx, botRowY, cw, botRowH, c.on ? (c.col ? 'rgba(30,85,105,0.55)' : accentDim) : panelBg, c.on ? (c.col || accent) : 'rgba(130,170,150,0.45)');
+      txt(c.l, cx + cw * 0.5, botRowY + botRowH * 0.5, 9.2, c.on ? '#fff' : '#d2e2d8', 'center');
       addBtn(cx, botRowY, cw, botRowH, c.fn);
-      cx += cw + 6 * d;
+      cx += cw + 5 * d;
     }
-    if (!UI.touch && !selU.length && !selB && !selG && !selE && G.t < 20) {
+    if (!UI.touch && !selU.length && !selB && !selG && !selE && !UI.chatOpen && G.t < 20) {
       txt('Right-click: Move/Attack · V: Reverse · J: Jumpjet · F: Fog · Q/E: Orbit', cx + 6 * d, botRowY + botRowH * 0.5, 9.2, 'rgba(195,215,205,0.72)', 'left', false);
+    }
+
+    // Quick Battle Comms & Custom Chat Drawer
+    if (UI.chatOpen && G.phase === 'play' && !(compact && UI.sidebarOpen)) {
+      const qCols = 2, qRows = 3, qGap = 4 * d, qH = 24 * d, qPad = 6 * d;
+      const dW = Math.min(cardW, 340 * d), dH = qRows * qH + (qRows - 1) * qGap + qPad * 2 + 28 * d;
+      const dY = stackTopY - dH - 6 * d;
+      stackTopY = dY;
+      box(cardX, dY, dW, dH, 'rgba(6,12,15,0.94)', '#58e8ff', 1.3 * d);
+      addBtn(cardX, dY, dW, dH, () => {});
+      const bW = (dW - qPad * 2 - qGap) / qCols;
+      for (let i = 0; i < QUICK_CHATS.length; i++) {
+        const r = Math.floor(i / qCols), c = i % qCols;
+        const bx = cardX + qPad + c * (bW + qGap), by = dY + qPad + r * (qH + qGap);
+        box(bx, by, bW, qH, 'rgba(18,34,42,0.9)', 'rgba(88,232,255,0.4)');
+        txt(QUICK_CHATS[i], bx + bW * 0.5, by + qH * 0.5, 8.6, '#d8f6ff', 'center');
+        addBtn(bx, by, bW, qH, () => {
+          pushBattleChat(QUICK_CHATS[i], G.myTeam, QUICK_CHATS[i]);
+          UI.chatOpen = false;
+        });
+      }
+      const ty = dY + dH - 25 * d;
+      box(cardX + qPad, ty, dW - qPad * 2, 20 * d, 'rgba(26,64,46,0.9)', '#56ff88');
+      txt(isAr() ? 'اكتب رسالة مخصصة...' : 'TYPE CUSTOM MESSAGE...', cardX + dW * 0.5, ty + 10 * d, 8.6, '#b8ffd0', 'center');
+      addBtn(cardX + qPad, ty, dW - qPad * 2, 20 * d, () => {
+        const msg = prompt(isAr() ? 'أدخل رسالتك:' : 'Enter battle message:');
+        if (msg && msg.trim()) pushBattleChat(msg.trim(), G.myTeam, null);
+        UI.chatOpen = false;
+      });
     }
 
     // Contextual Selection Command Card
@@ -1794,6 +1889,7 @@ function drawUI() {
         jump:       { msg: 'JUMPJETS · Tap landing zone', col: '#58e4ff' },
         mindctrl:   { msg: 'MIND CONTROL · Tap an enemy unit', col: '#e868ff' },
         blink:      { msg: 'PHASE BLINK · Tap teleport destination', col: '#b878ff' },
+        ping:       { msg: 'PING · Tap map or radar to signal', col: '#58e8ff' },
         rally:      { msg: 'RALLY POINT · Tap spawn destination', col: '#58d8ff' },
         repair:     { msg: 'REPAIR · Tap a friendly structure', col: '#58d8ff' },
         sell:       { msg: 'SELL · Tap a friendly structure', col: '#ff5448' },

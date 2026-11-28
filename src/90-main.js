@@ -154,11 +154,12 @@ function boot() {
     G, R, CAM, UI, NET, TUT, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
-    mindControlUnit, triggerRedeemerRage, blinkUnit,
+    mindControlUnit, triggerRedeemerRage, blinkUnit, spawnTacticalPing, pushBattleChat,
     garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
     setVisualMode, registerCustomModel, applyCustomGLB, initPortraits, setLang, T,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
+  NET.checkUrlInvite();
   _last = performance.now();
   requestAnimationFrame(frame);
 }

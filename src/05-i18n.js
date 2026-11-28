@@ -98,6 +98,9 @@ const STR_AR = {
 
   // Selection & Commands
   'ARMY': 'الجيش',
+  'PING': 'تنبيه',
+  'CHAT': 'دردشة',
+  'SEND': 'إرسال',
   'BOX': 'تحديد',
   'BOX:ON': 'تحديد:نعم',
   'MOVE': 'تحرك',
@@ -174,9 +177,22 @@ const STR_AR = {
   'JUMPJETS · Tap landing zone': 'محركات القفز · اختر نقطة الهبوط',
   'MIND CONTROL · Tap an enemy unit': 'السيطرة الذهنية · اضغط على وحدة للعدو',
   'PHASE BLINK · Tap teleport destination': 'انتقال فضائي · اختر نقطة الانتقال الفوري',
+  'PING · Tap map or radar to signal': 'تنبيه تكتيكي · اضغط الخريطة أو الرادار للإشارة',
   'RALLY POINT · Tap spawn destination': 'نقطة التجمع · اختر مكان تجمع الوحدات الجديدة',
   'REPAIR · Tap a friendly structure': 'إصلاح · اضغط على مبنى صديق لإصلاحه',
   'SELL · Tap a friendly structure': 'بيع · اضغط على مبنى صديق لبيعه',
+
+  // Quick Battle Chat & Taunts
+  'Attack now!': 'اهجم الآن!',
+  'Need backup!': 'أحتاج دعماً!',
+  'Defend base!': 'دافع عن القاعدة!',
+  'On my way!': 'أنا في الطريق!',
+  'Watch out — Epic!': 'احذر — وحدة عملاقة!',
+  'GG! Well played!': 'مباراة رائعة! أحسنت!',
+  '[YOU]': '[أنت]',
+  '[ALLY]': '[حليف]',
+  '[FOE]': '[خصم]',
+  'PING!': 'تنبيه!',
 
   // Skirmish Setup & Debrief
   'SKIRMISH COMMAND SETUP': 'إعدادات المعركة',
@@ -316,6 +332,9 @@ const ALERT_AR = {
   'CONNECTED TO HOST · 2v2 CO-OP!': 'تم الاتصال بالمضيف · اللعب التعاوني بدأ!',
   'Fog of War: ON': 'ضباب الحرب: مفعل',
   'Fog of War: OFF': 'ضباب الحرب: معطل',
+  'Tactical Ping!': 'تنبيه تكتيكي على الخريطة!',
+  'Ally Ping!': 'إشارة تكتيكية من حليفك!',
+  'Enemy Signal!': 'إشارة معادية!',
 };
 
 let _enToArMap = null;
