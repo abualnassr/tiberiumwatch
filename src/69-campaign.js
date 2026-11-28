@@ -248,29 +248,29 @@ const CAMP = (() => {
     const el = modal = document.createElement('div');
     el.id = 'campModal';
     el.dir = ar ? 'rtl' : 'ltr';
-    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.84);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace') + ';color:#e6f4ec;';
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,11,0.84);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;font:600 clamp(13px,1.05vw,15px)/1.5 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : "'Segoe UI','Inter','Roboto',system-ui,sans-serif") + ';color:#edf8f2;';
     const cards = MISSIONS.map((m, i) => {
       const done = api.isDone(m.id);
       const title = ar ? m.titleAr : m.titleEn;
       const brief = ar ? m.briefAr : m.briefEn;
       const badge = done ? (ar ? '✓ مكتمل' : '✓ COMPLETED') : (ar ? 'جاهز' : 'READY');
-      const badgeCol = done ? '#56ff88' : '#ffd84a';
+      const badgeCol = done ? '#56ff88' : '#ffe058';
       const btnLbl = ar ? 'ابدأ المهمة' : 'LAUNCH MISSION';
       return `
-        <div style="background:#0d1714;border:1.5px solid ${done ? '#56ff88' : '#42584d'};padding:10px 12px;margin-bottom:9px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px;">
-            <span style="color:#ffd84a;font-size:12.5px;">${title}</span>
-            <span style="color:${badgeCol};font-size:10.5px;">${badge}</span>
+        <div style="background:linear-gradient(180deg,rgba(16,28,32,0.92),rgba(10,18,22,0.95));border:1.5px solid ${done ? '#56ff88' : '#4a6268'};border-radius:6px;padding:14px 16px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px;">
+            <span style="color:#ffe058;font-size:clamp(14px,1.15vw,16.5px);font-weight:800;">${title}</span>
+            <span style="color:${badgeCol};font-size:clamp(11.5px,0.9vw,13px);font-weight:700;padding:2px 8px;background:rgba(0,0,0,0.35);border-radius:4px;">${badge}</span>
           </div>
-          <div style="color:#b8ccc0;font-size:11px;margin-bottom:8px;">${brief}</div>
-          <button data-m="${i}" style="width:100%;padding:8px;background:#1e663a;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${btnLbl}</button>
+          <div style="color:#c2d8ce;font-size:clamp(12.5px,0.95vw,14px);margin-bottom:11px;">${brief}</div>
+          <button data-m="${i}" style="width:100%;padding:11px;background:linear-gradient(180deg,#267e46,#18522d);color:#fff;border:1.5px solid #62ff96;border-radius:5px;cursor:pointer;font:inherit;font-weight:800;letter-spacing:${ar ? '0' : '.04em'};">${btnLbl}</button>
         </div>`;
     }).join('');
     el.innerHTML = `
-      <div style="width:min(480px,96vw);max-height:90vh;overflow:auto;background:#08100d;border:2px solid #ffd84a;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.8);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="font-size:15px;color:#ffd84a;">${ar ? 'حملة تايبيريوم ووتش · 3 مهام' : 'TIBERIUM WATCH · STORY CAMPAIGN'}</div>
-          <button id="campClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
+      <div style="width:min(620px,95vw);max-height:92vh;overflow:auto;background:linear-gradient(180deg,rgba(10,18,22,0.97),rgba(6,11,14,0.98));border:2px solid #ffe058;border-radius:8px;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,0.88),0 0 32px rgba(255,216,74,0.18);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div style="font-size:clamp(17px,1.45vw,22px);font-weight:800;color:#ffe058;text-shadow:0 0 14px rgba(255,216,74,0.4);">${ar ? 'حملة تايبيريوم ووتش · 3 مهام' : 'TIBERIUM WATCH · STORY CAMPAIGN'}</div>
+          <button id="campClose" style="background:rgba(28,42,48,0.9);color:#e4f4ec;border:1.5px solid #4e6c72;border-radius:5px;padding:6px 13px;cursor:pointer;font:inherit;">✕</button>
         </div>
         ${cards}
       </div>`;

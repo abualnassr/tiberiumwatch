@@ -847,6 +847,10 @@ function killUnit(u) {
   if (u.def.armor !== 'inf') {
     const tint = factionCol(u.faction);
     for (let i = 0; i < (ep ? 14 : big ? 7 : 4); i++) addDebris(KIT.chunk, u.x, u.y + 0.4, u.z, rr(-4.5, 4.5), rr(4.0, 9.5), rr(-4.5, 4.5), ep ? 1.4 : (big ? 1.0 : 0.7), tint);
+    if (!u.def.air && typeof addWreck === 'function') {
+      const wb = (u.def.turret && TURRET_MAP[u.type]) ? KIT[TURRET_MAP[u.type][0]] : KIT[u.type];
+      if (wb) addWreck(wb, u.x, G.M ? G.M.heightAt(u.x, u.z) : u.y, u.z, u.yaw, 1);
+    }
   }
   // Eradicator Hexapod passive Salvage Assimilation (+$120 & +140 HP on nearby enemy kills!)
   for (const h of G.units) {
@@ -1572,6 +1576,24 @@ function updateUnits(dt) {
     if (u.vet >= 3 && rnd() < dt * 2.5) {
       fxPart(u.x + rr(-0.35, 0.35), u.y + 0.4, u.z + rr(-0.35, 0.35), 0, 1.2, 0, 0.3, 0.09, 2.8, 2.1, 0.35, { grav: -0.5 });
     }
+    // Damaged vehicle smoke & fire sparks (< 50% HP) + movement tracks & wasteland dust trails!
+    if (u.def.armor !== 'inf' && u.hp < u.maxHp * 0.50 && rnd() < dt * (u.hp < u.maxHp * 0.25 ? 4.5 : 2.2)) {
+      fxSmoke(u.x + rr(-0.25, 0.25), u.y + 0.55, u.z + rr(-0.25, 0.25), rr(-0.2, 0.2), rr(0.8, 1.5), rr(-0.2, 0.2), rr(0.9, 1.6), 0.26, 0.95, 0.12, 0.11, 0.11, 0.52);
+      if (u.hp < u.maxHp * 0.28 && rnd() < 0.6) fxPart(u.x + rr(-0.2, 0.2), u.y + 0.45, u.z + rr(-0.2, 0.2), rr(-0.5, 0.5), rr(1.2, 2.4), rr(-0.5, 0.5), 0.38, 0.18, 2.8, 1.0, 0.18, { grav: -1 });
+    }
+    if (!u.def.air && u.def.armor !== 'inf' && u.moving > 0.35) {
+      const isHover = u.faction === 'scrin' && u.type !== 'scrin_tripod' && u.type !== 'scrin_hexapod';
+      const isWalker = u.type === 'gdi_jugg' || u.type === 'nod_avatar' || u.type === 'scrin_tripod' || u.type === 'nod_redeemer' || u.type === 'scrin_hexapod';
+      u._trkT = (u._trkT || 0) - dt;
+      if (u._trkT <= 0) {
+        u._trkT = isWalker ? 0.42 : 0.26;
+        if (!isHover && !isWalker && typeof fxTrack === 'function') fxTrack(u.x, u.z, u.yaw, u.rad * 1.45, u.rad * 1.35);
+        if (rnd() < 0.72) {
+          const dc = G.M ? G.M.zone.dustCol : [0.55, 0.48, 0.38];
+          fxSmoke(u.x - Math.sin(u.yaw) * u.rad * 0.8 + rr(-0.2, 0.2), u.y + 0.16, u.z - Math.cos(u.yaw) * u.rad * 0.8 + rr(-0.2, 0.2), rr(-0.3, 0.3), rr(0.35, 0.75), rr(-0.3, 0.3), rr(0.55, 0.95), 0.22 * u.rad, 0.85 * u.rad, dc[0], dc[1], dc[2], 0.26);
+        }
+      }
+    }
 
     if (u.def.harv) updateHarvester(u, dt);
 
@@ -2119,6 +2141,10 @@ function drawDynamicModels() {
         batch.put(_um, u.flash, tint);
       }
     }
+    // Grounded Contact Shadow (projects below aircraft too!)
+    const gySh = G.M ? G.M.heightAt(u.x, u.z) : 0;
+    const shD = u.rad * (d.air ? 2.3 : d.squad ? 1.85 : 2.35);
+    fxPush(FX.alpha, u.x, gySh + 0.03, u.z, shD, shD, 0, 0.015, 0.015, 0.02, d.air ? 0.34 : 0.48, 6, 0, 0, 1);
     // Epic / Heroic Command Halo & Phase / Berserk Rings!
     if (d.epic) {
       const ec = u.faction === 'gdi' ? [2.6, 2.0, 0.45] : u.faction === 'scrin' ? [1.7, 0.85, 2.9] : [2.8, 0.35, 0.42];

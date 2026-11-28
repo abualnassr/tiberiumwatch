@@ -321,23 +321,23 @@ const NET = (() => {
     const el = modal = document.createElement('div');
     el.id = 'mpModal';
     el.dir = ar ? 'rtl' : 'ltr';
-    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.82);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace') + ';color:#e6f4ec;user-select:text;-webkit-user-select:text;';
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,11,0.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;font:600 clamp(13px,1.05vw,15px)/1.5 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : "'Segoe UI','Inter','Roboto',system-ui,sans-serif") + ';color:#edf8f2;user-select:text;-webkit-user-select:text;';
     el.innerHTML = `
-      <div style="width:min(460px,96vw);background:#09110e;border:2px solid #56f088;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.75);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="font-size:15px;color:#56f088;letter-spacing:${ar ? '0' : '.08em'};">${L.title}</div>
-          <button id="mpClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
+      <div style="width:min(580px,95vw);max-height:92vh;overflow:auto;background:linear-gradient(180deg,rgba(10,20,24,0.97),rgba(6,11,14,0.98));border:2px solid #56f088;border-radius:8px;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,0.85),0 0 28px rgba(86,240,136,0.18);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <div style="font-size:clamp(17px,1.4vw,21px);font-weight:800;color:#62ff96;letter-spacing:${ar ? '0' : '.06em'};text-shadow:0 0 14px rgba(86,240,136,0.45);">${L.title}</div>
+          <button id="mpClose" style="background:rgba(28,42,48,0.9);color:#e4f4ec;border:1.5px solid #4e6c72;border-radius:5px;padding:6px 13px;cursor:pointer;font:inherit;">✕</button>
         </div>
-        <div style="font-size:11px;color:#9eb8aa;margin-bottom:12px;">${L.sub}</div>
-        <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <button id="mpMode1v1" style="flex:1;padding:8px;background:rgba(86,240,136,0.22);color:#fff;border:1.5px solid #56f088;cursor:pointer;font:inherit;">${L.m1v1}</button>
-          <button id="mpModeCoop" style="flex:1;padding:8px;background:#101916;color:#9ab2a4;border:1px solid #3c4e44;cursor:pointer;font:inherit;">${L.mCoop}</button>
+        <div style="font-size:clamp(12.5px,0.95vw,14px);color:#a8c6bc;margin-bottom:16px;">${L.sub}</div>
+        <div style="display:flex;gap:10px;margin-bottom:12px;">
+          <button id="mpMode1v1" style="flex:1;padding:11px;background:rgba(86,240,136,0.22);color:#fff;border:1.5px solid #56f088;border-radius:5px;cursor:pointer;font:inherit;font-weight:700;">${L.m1v1}</button>
+          <button id="mpModeCoop" style="flex:1;padding:11px;background:#10191e;color:#a0bab0;border:1.5px solid #3c5056;border-radius:5px;cursor:pointer;font:inherit;font-weight:700;">${L.mCoop}</button>
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:12px;">
-          <button id="mpHostBtn" style="flex:1;padding:10px;background:#1f683a;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.hostBtn}</button>
-          <button id="mpJoinBtn" style="flex:1;padding:10px;background:#1e3650;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">${L.joinBtn}</button>
+        <div style="display:flex;gap:10px;margin-bottom:16px;">
+          <button id="mpHostBtn" style="flex:1;padding:13px;background:linear-gradient(180deg,#257a44,#18522d);color:#fff;border:1.5px solid #64ff98;border-radius:5px;cursor:pointer;font:inherit;font-weight:800;">${L.hostBtn}</button>
+          <button id="mpJoinBtn" style="flex:1;padding:13px;background:linear-gradient(180deg,#224b72,#15314d);color:#fff;border:1.5px solid #5cd4ff;border-radius:5px;cursor:pointer;font:inherit;font-weight:800;">${L.joinBtn}</button>
         </div>
-        <div id="mpBody" style="font-size:11px;color:#c2d8cc;">${L.choose}</div>
+        <div id="mpBody" style="font-size:clamp(12.5px,0.95vw,14px);color:#c8e0d6;">${L.choose}</div>
       </div>`;
     document.body.appendChild(el);
 

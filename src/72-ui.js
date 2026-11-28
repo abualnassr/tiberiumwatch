@@ -11,6 +11,7 @@ const UI = {
   cmdMarker: null,
   sellConfirmId: null,
   cinema: false, titleHide: false, chatOpen: false,
+  mx: -999, my: -999,
 };
 const QUICK_CHATS = ['Attack now!', 'Need backup!', 'Defend base!', 'On my way!', 'Watch out — Epic!', 'GG! Well played!'];
 
@@ -384,6 +385,16 @@ function initUI() {
 
   window.addEventListener('mousemove', e => {
     const [sx, sy] = pt(e);
+    UI.mx = sx; UI.my = sy;
+    let overBtn = false;
+    for (let i = UI.btns.length - 1; i >= 0; i--) {
+      const b = UI.btns[i];
+      if (sx >= b.x && sx <= b.x + b.w && sy >= b.y && sy <= b.y + b.h) {
+        if (b.w < R.dw * 0.85 && b.h < 90 * R.dpr * 1.6) overBtn = true;
+        break;
+      }
+    }
+    gl.style.cursor = overBtn ? 'pointer' : (G.mode ? 'crosshair' : 'default');
     const w = screenToWorld(sx, sy);
     UI.hoverWorld = w;
     if (G.placing && w && !UI.touch) UI.hoverValid = G.M.canPlace(w.x, w.z, BDEF[G.placing].rad, G.myTeam, G.buildings);
@@ -426,7 +437,7 @@ function initUI() {
   }, { passive: false });
 
   gl.addEventListener('touchstart', e => {
-    e.preventDefault(); AU.unlock(); UI.touch = true;
+    e.preventDefault(); AU.unlock(); UI.touch = true; UI.mx = -999; UI.my = -999;
     for (const t of e.changedTouches) UI.touches.set(t.identifier, { x: t.clientX * R.dpr, y: t.clientY * R.dpr, x0: t.clientX * R.dpr, y0: t.clientY * R.dpr });
     if (UI.touches.size === 1) {
       const t = [...UI.touches.values()][0];
@@ -758,34 +769,71 @@ function drawItemIcon(ctx, cx, cy, sz, id, faction, col) {
 // =========================================================================
 function drawUI() {
   const ctx = UI.ctx; if (!ctx || !G.teams.length) return;
-  const W = R.dw, H = R.dh, d = R.dpr;
+  const W = R.dw, H = R.dh;
+  const cssW = W / R.dpr, cssH = H / R.dpr;
+  // Responsive Multi-Platform UI Scale: bold & crystal-clear on PC/4K monitors, compact & thumb-friendly on phones!
+  const deskBoost = cssW >= 900 ? clamp(Math.min(cssW / 980, cssH / 590), 1.24, 1.58) : (cssW >= 620 ? 1.10 : 1.0);
+  const d = R.dpr * deskBoost;
   const [sL, sT, sR, sB] = R.safe;
   const team = G.teams[G.myTeam] || G.teams[0];
   const fac = team.faction, isGdi = fac === 'gdi', isScrin = fac === 'scrin';
   const accent = factionHex(fac);
-  const accentDim = isGdi ? 'rgba(240,184,68,0.22)' : isScrin ? 'rgba(168,108,255,0.24)' : 'rgba(255,58,68,0.22)';
-  const panelBg = 'rgba(8,12,11,0.86)';
+  const accentDim = isGdi ? 'rgba(240,184,68,0.26)' : isScrin ? 'rgba(168,108,255,0.28)' : 'rgba(255,58,68,0.26)';
+  const panelBg = 'rgba(7,12,15,0.88)';
   const pad = 10 * d, topY = sT + pad, barH = 34 * d;
-  const compact = W < 760 * d, narrow = W < 560 * d;
+  const compact = cssW < 780, narrow = cssW < 580;
 
   ctx.clearRect(0, 0, W, H);
   UI.btns.length = 0; UI.mapRect = null;
 
-  const box = (x, y, w, h, fill = panelBg, stroke = accent, lw = 1.2 * d) => {
-    ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+  const chamferPath = (x, y, w, h, c) => {
+    ctx.beginPath();
+    ctx.moveTo(x + c, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c);
+    ctx.lineTo(x + w, y + h - c); ctx.lineTo(x + w - c, y + h); ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c); ctx.lineTo(x, y + c); ctx.closePath();
+  };
+
+  const box = (x, y, w, h, fill = panelBg, stroke = accent, lw = 1.25 * d) => {
+    const isBtn = !UI.touch && w <= 360 * d && h >= 18 * d && h <= 68 * d;
+    const hov = isBtn && UI.mx >= x && UI.mx <= x + w && UI.my >= y && UI.my <= y + h;
+    const ch = (w >= 44 * d && h >= 22 * d) ? Math.min(7 * d, h * 0.22) : 0;
+    ctx.save();
+    if (ch > 0) chamferPath(x, y, w, h, ch);
+    else { ctx.beginPath(); ctx.rect(x, y, w, h); }
+    ctx.fillStyle = fill;
+    ctx.fill();
+    // Modern frosted sci-fi glass vertical sheen
     if (h >= 16 * d) {
       const gr = ctx.createLinearGradient(0, y, 0, y + h);
-      gr.addColorStop(0, 'rgba(255,255,255,0.07)');
-      gr.addColorStop(0.45, 'rgba(255,255,255,0.01)');
-      gr.addColorStop(1, 'rgba(0,0,0,0.16)');
-      ctx.fillStyle = gr; ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+      gr.addColorStop(0, hov ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.09)');
+      gr.addColorStop(0.45, hov ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.015)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.22)');
+      ctx.fillStyle = gr;
+      ctx.fill();
+    }
+    // Subtle animated holographic scanline on major modal/deck panels
+    if (w >= 260 * d && h >= 180 * d) {
+      ctx.save(); ctx.clip();
+      const sy = y + ((G.t * 42 * d) % (h + 60 * d)) - 30 * d;
+      const sg = ctx.createLinearGradient(0, sy - 18 * d, 0, sy + 18 * d);
+      sg.addColorStop(0, 'rgba(110,255,180,0)');
+      sg.addColorStop(0.5, 'rgba(110,255,180,0.05)');
+      sg.addColorStop(1, 'rgba(110,255,180,0)');
+      ctx.fillStyle = sg; ctx.fillRect(x, sy - 18 * d, w, 36 * d);
+      ctx.restore();
     }
     if (stroke) {
-      ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-      // Crisp C&C 3 glowing metallic top-bevel highlight & tactical corner ticks
-      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x + 1, y + 1, w - 2, 1 * d);
-      if (w >= 95 * d && h >= 28 * d) {
-        const ck = 6 * d, ct = 1.8 * d;
+      if (hov) { ctx.shadowColor = stroke; ctx.shadowBlur = 12 * d; }
+      ctx.strokeStyle = hov ? '#ffffff' : stroke;
+      ctx.lineWidth = hov ? Math.max(lw, 1.7 * d) : lw;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // Top bevel edge highlight
+      ctx.fillStyle = hov ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.16)';
+      ctx.fillRect(x + ch + 1, y + 1, Math.max(0, w - ch * 2 - 2), 1.1 * d);
+      // Tactical corner accent brackets on larger panels
+      if (w >= 110 * d && h >= 32 * d && ch === 0) {
+        const ck = 7 * d, ct = 2 * d;
         ctx.fillStyle = stroke;
         ctx.fillRect(x, y, ck, ct); ctx.fillRect(x, y, ct, ck);
         ctx.fillRect(x + w - ck, y, ck, ct); ctx.fillRect(x + w - ct, y, ct, ck);
@@ -793,23 +841,27 @@ function drawUI() {
         ctx.fillRect(x + w - ck, y + h - ct, ck, ct); ctx.fillRect(x + w - ct, y + h - ck, ct, ck);
       }
     }
+    ctx.restore();
   };
-  const txt = (str, x, y, sz, col = '#e8f0ec', align = 'left', bold = true) => {
+  const txt = (str, x, y, sz, col = '#eef6f2', align = 'left', bold = true) => {
     const ar = isAr();
     const s = ar ? T(String(str)) : String(str);
     const hasAr = ar && /[\u0600-\u06FF]/.test(s);
-    const px = Math.round(sz * (hasAr ? 1.04 : 1.0) * d);
-    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    const px = Math.round(sz * (hasAr ? 1.08 : 1.06) * d);
+    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : "'Segoe UI','Inter','Roboto',system-ui,sans-serif");
     ctx.direction = hasAr ? 'rtl' : 'ltr';
-    ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(0,0,0,0.62)';
+    ctx.fillText(s, x + 0.8 * d, y + 0.9 * d);
+    ctx.fillStyle = col;
     ctx.fillText(s, x, y);
     ctx.direction = 'ltr';
   };
   const wrapTxt = (str, cx, y0, maxW, lineH, sz, col = '#dceee2', bold = false) => {
     const ar = isAr();
     const hasAr = ar && /[\u0600-\u06FF]/.test(str);
-    const px = Math.round(sz * (hasAr ? 1.05 : 1.0) * d);
-    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    const px = Math.round(sz * (hasAr ? 1.08 : 1.06) * d);
+    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : "'Segoe UI','Inter','Roboto',system-ui,sans-serif");
     ctx.direction = hasAr ? 'rtl' : 'ltr';
     ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const words = str.split(' ');
@@ -829,74 +881,77 @@ function drawUI() {
 
   // 0A. Cinema Mode
   if (UI.cinema && G.phase === 'play') {
-    const bw = 92 * d, bh = 30 * d, bx = W - sR - pad - bw, by = topY;
-    box(bx, by, bw, bh, 'rgba(6,10,9,0.72)', 'rgba(130,220,165,0.65)');
-    txt('EXIT CAM', bx + bw * 0.5, by + bh * 0.5, 9.5, '#e8fff0', 'center');
+    const bw = 96 * d, bh = 32 * d, bx = W - sR - pad - bw, by = topY;
+    box(bx, by, bw, bh, 'rgba(6,10,9,0.78)', 'rgba(130,220,165,0.7)');
+    txt('EXIT CAM', bx + bw * 0.5, by + bh * 0.5, 10, '#e8fff0', 'center');
     addBtn(bx, by, bw, bh, () => { UI.cinema = false; sfx('click', CAM.x, CAM.z, 0.5); });
-    txt('TIBERIUM WATCH · 100% EDITION', sL + pad + 2 * d, H - sB - pad - 8 * d, 9.5, 'rgba(210,245,225,0.62)', 'left', false);
+    txt('TIBERIUM WATCH · 100% EDITION', sL + pad + 2 * d, H - sB - pad - 8 * d, 10, 'rgba(210,245,225,0.68)', 'left', false);
     return;
   }
 
-  // 0B. Live Diorama Title Screen (3 Factions: GDI · NOD · SCRIN + Tutorial + EN/عربي + VS Brother P2P!)
+  // 0B. Live Cinematic Title Screen (3 Factions: GDI · NOD · SCRIN + Campaign + Tutorial + EN/عربي + P2P!)
   if (G.phase === 'title') {
     const pf = G.playerFaction, pAcc = factionHex(pf);
-    const pDim = pf === 'gdi' ? 'rgba(240,184,68,0.24)' : pf === 'scrin' ? 'rgba(168,108,255,0.26)' : 'rgba(255,58,68,0.24)';
-    const gTop = ctx.createLinearGradient(0, 0, 0, Math.min(H * 0.30, 220 * d));
-    gTop.addColorStop(0, 'rgba(3,7,6,0.88)'); gTop.addColorStop(1, 'rgba(3,7,6,0)');
-    ctx.fillStyle = gTop; ctx.fillRect(0, 0, W, Math.min(H * 0.30, 220 * d));
-    const gBot = ctx.createLinearGradient(0, H - Math.min(H * 0.54, 420 * d), 0, H);
-    gBot.addColorStop(0, 'rgba(3,7,6,0)'); gBot.addColorStop(0.50, 'rgba(3,7,6,0.82)'); gBot.addColorStop(1, 'rgba(3,7,6,0.96)');
-    ctx.fillStyle = gBot; ctx.fillRect(0, H - Math.min(H * 0.54, 420 * d), W, Math.min(H * 0.54, 420 * d));
+    const pDim = pf === 'gdi' ? 'rgba(240,184,68,0.28)' : pf === 'scrin' ? 'rgba(168,108,255,0.30)' : 'rgba(255,58,68,0.28)';
+    const gTop = ctx.createLinearGradient(0, 0, 0, Math.min(H * 0.32, 230 * d));
+    gTop.addColorStop(0, 'rgba(3,7,9,0.90)'); gTop.addColorStop(1, 'rgba(3,7,9,0)');
+    ctx.fillStyle = gTop; ctx.fillRect(0, 0, W, Math.min(H * 0.32, 230 * d));
+    const gBot = ctx.createLinearGradient(0, H - Math.min(H * 0.58, 440 * d), 0, H);
+    gBot.addColorStop(0, 'rgba(3,7,9,0)'); gBot.addColorStop(0.48, 'rgba(3,7,9,0.84)'); gBot.addColorStop(1, 'rgba(3,7,9,0.96)');
+    ctx.fillStyle = gBot; ctx.fillRect(0, H - Math.min(H * 0.58, 440 * d), W, Math.min(H * 0.58, 440 * d));
 
-    const spW = (UI.titleHide ? 96 : 82) * d, spX = W - sR - pad - spW;
-    box(spX, topY, spW, 30 * d, 'rgba(8,14,12,0.78)', 'rgba(120,210,155,0.55)');
-    txt(UI.titleHide ? 'SHOW MENU' : 'SPECTATE', spX + spW * 0.5, topY + 15 * d, 9.5, '#d8f4e2', 'center');
-    addBtn(spX, topY, spW, 30 * d, () => { UI.titleHide = !UI.titleHide; sfx('click', CAM.x, CAM.z, 0.5); });
+    const spW = (UI.titleHide ? 104 : 88) * d, spX = W - sR - pad - spW;
+    box(spX, topY, spW, 32 * d, 'rgba(8,15,18,0.84)', 'rgba(120,210,165,0.65)');
+    txt(UI.titleHide ? 'SHOW MENU' : 'SPECTATE', spX + spW * 0.5, topY + 16 * d, 9.8, '#e2faec', 'center');
+    addBtn(spX, topY, spW, 32 * d, () => { UI.titleHide = !UI.titleHide; sfx('click', CAM.x, CAM.z, 0.5); });
 
-    const hdW = 68 * d, hdX = spX - hdW - 6 * d;
-    box(hdX, topY, hdW, 30 * d, R.hdMode ? 'rgba(28,84,112,0.84)' : 'rgba(18,22,20,0.82)', R.hdMode ? '#58d8ff' : '#96a89c');
-    txt(R.hdMode ? 'HD PBR' : 'RETRO', hdX + hdW * 0.5, topY + 15 * d, 9.5, R.hdMode ? '#e6fbff' : '#d0dcd4', 'center');
-    addBtn(hdX, topY, hdW, 30 * d, () => { setVisualMode(!R.hdMode); sfx('click', CAM.x, CAM.z, 0.5); });
+    const hdW = 74 * d, hdX = spX - hdW - 6 * d;
+    box(hdX, topY, hdW, 32 * d, R.hdMode ? 'rgba(24,84,118,0.90)' : 'rgba(18,22,20,0.86)', R.hdMode ? '#58e0ff' : '#96a89c');
+    txt(R.hdMode ? 'HD PBR' : 'RETRO', hdX + hdW * 0.5, topY + 16 * d, 9.8, R.hdMode ? '#e6fbff' : '#d0dcd4', 'center');
+    addBtn(hdX, topY, hdW, 32 * d, () => { setVisualMode(!R.hdMode); sfx('click', CAM.x, CAM.z, 0.5); });
 
     // Language Toggle Pill (EN | عربي)
-    const lgW = 72 * d, lgX = hdX - lgW - 6 * d;
-    box(lgX, topY, lgW, 30 * d, isAr() ? 'rgba(32,96,62,0.88)' : 'rgba(18,24,22,0.84)', isAr() ? '#56ff88' : '#a8c8b6');
-    txt(isAr() ? 'EN | عربي' : 'EN | عربي', lgX + lgW * 0.5, topY + 15 * d, 9.2, '#f2fff6', 'center');
-    addBtn(lgX, topY, lgW, 30 * d, () => { setLang(isAr() ? 'en' : 'ar'); sfx('click', CAM.x, CAM.z, 0.55); });
+    const lgW = 78 * d, lgX = hdX - lgW - 6 * d;
+    box(lgX, topY, lgW, 32 * d, isAr() ? 'rgba(26,102,64,0.92)' : 'rgba(18,24,26,0.88)', isAr() ? '#56ff88' : '#a8c8b6');
+    txt('EN | عربي', lgX + lgW * 0.5, topY + 16 * d, 9.6, '#f2fff6', 'center');
+    addBtn(lgX, topY, lgW, 32 * d, () => { setLang(isAr() ? 'en' : 'ar'); sfx('click', CAM.x, CAM.z, 0.55); });
 
-    const titleY = sT + (narrow ? 56 : 52) * d;
+    const titleY = sT + (narrow ? 72 : 54) * d;
     ctx.save();
-    ctx.shadowColor = 'rgba(72,255,132,0.45)'; ctx.shadowBlur = 16 * d;
-    txt('TIBERIUM WATCH', W * 0.5, titleY, narrow ? 24 : 34, '#eefcf2', 'center', true);
+    ctx.shadowColor = 'rgba(72,255,142,0.58)'; ctx.shadowBlur = 22 * d;
+    txt('TIBERIUM WATCH', W * 0.5, titleY, narrow ? 25 : 36, '#f4fff8', 'center', true);
     ctx.restore();
-    const lineW = Math.min(W - 60 * d, (narrow ? 260 : 360) * d);
+    const lineW = Math.min(W - 60 * d, (narrow ? 270 : 410) * d);
     const lg = ctx.createLinearGradient(W * 0.5 - lineW * 0.5, 0, W * 0.5 + lineW * 0.5, 0);
     lg.addColorStop(0, 'rgba(86,240,136,0)'); lg.addColorStop(0.5, '#56f088'); lg.addColorStop(1, 'rgba(86,240,136,0)');
-    ctx.fillStyle = lg; ctx.fillRect(W * 0.5 - lineW * 0.5, titleY + (narrow ? 19 : 24) * d, lineW, 1.5 * d);
-    txt('GDI · NOD · SCRIN  |  1v1 · 1v1v1 · 2v2 · P2P', W * 0.5, titleY + (narrow ? 32 : 38) * d, narrow ? 8.5 : 10, '#8ee8b0', 'center', true);
+    ctx.fillStyle = lg; ctx.fillRect(W * 0.5 - lineW * 0.5, titleY + (narrow ? 20 : 26) * d, lineW, 2 * d);
+    txt('GDI · NOD · SCRIN  |  1v1 · 1v1v1 · 2v2 · P2P', W * 0.5, titleY + (narrow ? 34 : 40) * d, narrow ? 8.8 : 10.6, '#9cf0bc', 'center', true);
 
     if (UI.titleHide) {
-      txt('LIVE AI SKIRMISH · PINCH/TWIST OR Q/E TO ORBIT', W * 0.5, H - sB - pad - 14 * d, 9.5, 'rgba(200,235,215,0.72)', 'center', false);
+      txt('LIVE AI SKIRMISH · PINCH/TWIST OR Q/E TO ORBIT', W * 0.5, H - sB - pad - 14 * d, 10, 'rgba(200,235,215,0.78)', 'center', false);
       return;
     }
 
-    const deckW = Math.min(W - 24 * d, 464 * d);
-    const deckH = (narrow ? 270 : 262) * d;
+    const deckW = Math.min(W - 22 * d, 514 * d);
+    const deckH = Math.min(H - titleY - 62 * d, (narrow ? 278 : 286) * d);
     const dx = (W - deckW) * 0.5, dy = H - sB - pad - deckH - 4 * d;
-    box(dx, dy, deckW, deckH, 'rgba(6,11,9,0.92)', pAcc, 1.5 * d);
+    box(dx, dy, deckW, deckH, 'rgba(6,11,14,0.92)', pAcc, 1.8 * d);
     addBtn(dx, dy, deckW, deckH, () => {});
-    ctx.fillStyle = '#56f088'; ctx.fillRect(dx, dy, 28 * d, 2.5 * d); ctx.fillRect(dx + deckW - 28 * d, dy, 28 * d, 2.5 * d);
+    // Dynamic glowing faction trim bar at top of Command Deck
+    const dg = ctx.createLinearGradient(dx, 0, dx + deckW, 0);
+    dg.addColorStop(0, 'rgba(86,240,136,0)'); dg.addColorStop(0.5, pAcc); dg.addColorStop(1, 'rgba(86,240,136,0)');
+    ctx.fillStyle = dg; ctx.fillRect(dx + 16 * d, dy + 1, deckW - 32 * d, 2.5 * d);
 
     // Row 1: 3 Faction Cards (GDI | NOD | SCRIN!)
-    const fPad = 10 * d, fw = (deckW - fPad * 2 - 12 * d) / 3, fh = 42 * d, fy = dy + 10 * d;
+    const fPad = 11 * d, fw = (deckW - fPad * 2 - 14 * d) / 3, fh = 46 * d, fy = dy + 11 * d;
     const facs = [['gdi', 'GDI', 'Rail · Ion'], ['nod', 'NOD', 'Stealth · Nuke'], ['scrin', 'SCRIN', 'Tripod · Rift']];
     for (let i = 0; i < 3; i++) {
       const [f, fn, fsub] = facs[i], on = pf === f, fc = factionHex(f);
-      const fx = dx + fPad + i * (fw + 6 * d);
-      box(fx, fy, fw, fh, on ? (f === 'gdi' ? 'rgba(240,184,68,0.24)' : f === 'scrin' ? 'rgba(168,108,255,0.26)' : 'rgba(255,58,68,0.24)') : 'rgba(14,20,18,0.85)', on ? fc : 'rgba(110,135,122,0.38)', on ? 1.6 * d : 1 * d);
-      drawFactionEmblem(ctx, fx + 18 * d, fy + fh * 0.5, 10 * d, f, on ? fc : '#708478');
-      txt(fn, fx + 34 * d, fy + 15 * d, 11, on ? '#ffffff' : '#9eb2a6', 'left');
-      txt(fsub, fx + 34 * d, fy + 30 * d, narrow ? 7.2 : 8, on ? fc : '#62746a', 'left', false);
+      const fx = dx + fPad + i * (fw + 7 * d);
+      box(fx, fy, fw, fh, on ? (f === 'gdi' ? 'rgba(240,184,68,0.28)' : f === 'scrin' ? 'rgba(168,108,255,0.30)' : 'rgba(255,58,68,0.28)') : 'rgba(14,21,25,0.88)', on ? fc : 'rgba(120,148,136,0.42)', on ? 1.8 * d : 1.1 * d);
+      drawFactionEmblem(ctx, fx + 20 * d, fy + fh * 0.5, 11 * d, f, on ? fc : '#7c9288');
+      txt(fn, fx + 38 * d, fy + 16 * d, 11.8, on ? '#ffffff' : '#adc2b8', 'left');
+      txt(fsub, fx + 38 * d, fy + 32 * d, narrow ? 7.6 : 8.5, on ? fc : '#74887e', 'left', false);
       addBtn(fx, fy, fw, fh, () => {
         if (G.playerFaction !== f) {
           G.playerFaction = f;
@@ -908,7 +963,7 @@ function drawUI() {
     }
 
     // Row 2: Live 5-Map / Zone Switcher (Dustbowl · Small Town · Rampage · Pipeline · Badlands!)
-    const zy = fy + fh + 8 * d, zh = 34 * d, zGap = 4 * d, zw = (deckW - fPad * 2 - zGap * 4) / 5;
+    const zy = fy + fh + 9 * d, zh = 38 * d, zGap = 5 * d, zw = (deckW - fPad * 2 - zGap * 4) / 5;
     const zLabels = [
       ['YELLOW', 'Dustbowl', '#e8c458'],
       ['BLUE', 'Town', '#58b8ff'],
@@ -919,70 +974,71 @@ function drawUI() {
     for (let i = 0; i < 5; i++) {
       const on = G.zoneIdx === i, zc = zLabels[i][2];
       const zx = dx + fPad + i * (zw + zGap);
-      box(zx, zy, zw, zh, on ? 'rgba(32,56,42,0.84)' : 'rgba(12,18,16,0.82)', on ? zc : 'rgba(105,128,116,0.35)', on ? 1.5 * d : 1 * d);
-      ctx.fillStyle = zc; ctx.fillRect(zx + 2, zy + 1, zw - 4, 2 * d);
-      txt(zLabels[i][0], zx + zw * 0.5, zy + 12.5 * d, narrow ? 7.3 : 8.0, on ? '#ffffff' : '#9ab0a4', 'center');
-      txt(zLabels[i][1], zx + zw * 0.5, zy + 24.5 * d, narrow ? 7.0 : 7.8, on ? zc : '#62766b', 'center', false);
+      box(zx, zy, zw, zh, on ? 'rgba(32,62,48,0.88)' : 'rgba(12,18,22,0.86)', on ? zc : 'rgba(110,136,126,0.38)', on ? 1.6 * d : 1 * d);
+      ctx.fillStyle = zc; ctx.fillRect(zx + 5 * d, zy + 1.5 * d, zw - 10 * d, 2.2 * d);
+      txt(zLabels[i][0], zx + zw * 0.5, zy + 14 * d, narrow ? 7.6 : 8.4, on ? '#ffffff' : '#a8beb4', 'center');
+      txt(zLabels[i][1], zx + zw * 0.5, zy + 27 * d, narrow ? 7.2 : 8.1, on ? zc : '#6e8278', 'center', false);
       addBtn(zx, zy, zw, zh, () => {
         if (G.zoneIdx !== i) startSectorTransition(i, 'title', 'demo');
         sfx('click', CAM.x, CAM.z, 0.55);
       });
     }
 
-    // Row 3: Launch Buttons (EPIC CLASH | CLASSIC)
-    const py = zy + zh + 8 * d, ph = 40 * d, pw = (deckW - fPad * 2 - 8 * d) * 0.5;
-    box(dx + fPad, py, pw, ph, 'rgba(32,118,62,0.92)', '#56ff88', 1.8 * d);
-    txt('EPIC CLASH', dx + fPad + pw * 0.5, py + 14 * d, 11.2, '#ffffff', 'center');
-    txt('Full Tech · Superweapons', dx + fPad + pw * 0.5, py + 28.5 * d, 7.8, '#b8ffd0', 'center', false);
+    // Row 3: Launch Buttons (EPIC CLASH | CLASSIC) with subtle live pulse!
+    const pulse = 0.5 + 0.5 * Math.sin(G.t * 3.5);
+    const py = zy + zh + 9 * d, ph = 44 * d, pw = (deckW - fPad * 2 - 9 * d) * 0.5;
+    box(dx + fPad, py, pw, ph, 'rgba(26,122,64,0.94)', '#66ff96', (1.7 + pulse * 0.45) * d);
+    txt('EPIC CLASH', dx + fPad + pw * 0.5, py + 15.5 * d, 12.2, '#ffffff', 'center');
+    txt('Full Tech · Superweapons', dx + fPad + pw * 0.5, py + 31 * d, 8.2, '#c8ffe0', 'center', false);
     addBtn(dx + fPad, py, pw, ph, () => {
-      AU.unlock(); TUT.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'epic'); sfx('deploy', 0, 0, 0.9);
     });
-    const sx2 = dx + fPad + pw + 8 * d;
-    box(sx2, py, pw, ph, pDim, pAcc, 1.5 * d);
-    txt('CLASSIC 1v1', sx2 + pw * 0.5, py + 14 * d, 10.8, '#ffffff', 'center');
-    txt('Build Base · Fog of War', sx2 + pw * 0.5, py + 28.5 * d, 7.8, '#e8d8b0', 'center', false);
+    const sx2 = dx + fPad + pw + 9 * d;
+    box(sx2, py, pw, ph, pDim, pAcc, 1.6 * d);
+    txt('CLASSIC 1v1', sx2 + pw * 0.5, py + 15.5 * d, 11.8, '#ffffff', 'center');
+    txt('Build Base · Fog of War', sx2 + pw * 0.5, py + 31 * d, 8.2, '#f0e2be', 'center', false);
     addBtn(sx2, py, pw, ph, () => {
-      AU.unlock(); TUT.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
 
     // Row 4: 1v1v1 THREE-WAY FFA | 2v2 ALLY | VS BROTHER (P2P)!
-    const r4y = py + ph + 7 * d, r4h = 32 * d, r4Gap = 6 * d, w3 = (deckW - fPad * 2 - r4Gap * 2) / 3;
+    const r4y = py + ph + 8 * d, r4h = 36 * d, r4Gap = 7 * d, w3 = (deckW - fPad * 2 - r4Gap * 2) / 3;
     const x4a = dx + fPad, x4b = x4a + w3 + r4Gap, x4c = x4b + w3 + r4Gap;
-    box(x4a, r4y, w3, r4h, 'rgba(116,56,20,0.90)', '#ffa848', 1.4 * d);
-    txt('1v1v1 FFA', x4a + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#fff0d8', 'center');
+    box(x4a, r4y, w3, r4h, 'rgba(122,58,18,0.92)', '#ffb050', 1.4 * d);
+    txt('1v1v1 FFA', x4a + w3 * 0.5, r4y + r4h * 0.5, narrow ? 9.0 : 10.0, '#fff2de', 'center');
     addBtn(x4a, r4y, w3, r4h, () => {
-      AU.unlock(); TUT.stop(); G.matchMode = '1v1v1'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.stop(); G.matchMode = '1v1v1'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
-    box(x4b, r4y, w3, r4h, 'rgba(26,56,74,0.88)', '#58d8ff', 1.4 * d);
-    txt('2v2 ALLY', x4b + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#e0f8ff', 'center');
+    box(x4b, r4y, w3, r4h, 'rgba(24,62,84,0.92)', '#5ce0ff', 1.4 * d);
+    txt('2v2 ALLY', x4b + w3 * 0.5, r4y + r4h * 0.5, narrow ? 9.0 : 10.0, '#e4faff', 'center');
     addBtn(x4b, r4y, w3, r4h, () => {
-      AU.unlock(); TUT.stop(); G.matchMode = '2v2'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.stop(); G.matchMode = '2v2'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
-    box(x4c, r4y, w3, r4h, 'rgba(72,36,112,0.9)', '#c078ff', 1.4 * d);
-    txt('VS BROTHER', x4c + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#f4e4ff', 'center');
+    box(x4c, r4y, w3, r4h, 'rgba(78,38,122,0.92)', '#c880ff', 1.4 * d);
+    txt('VS BROTHER', x4c + w3 * 0.5, r4y + r4h * 0.5, narrow ? 9.0 : 10.0, '#f8ebff', 'center');
     addBtn(x4c, r4y, w3, r4h, () => { AU.unlock(); TUT.stop(); NET.openModal(); sfx('click', 0, 0, 0.6); });
 
     // Row 5: Interactive Guided Boot-Camp Tutorial + 3-Mission Story Campaign!
-    const r5y = r4y + r4h + 7 * d, r5h = 36 * d, fullW = deckW - fPad * 2, w2 = (fullW - 8 * d) * 0.5;
-    box(dx + fPad, r5y, w2, r5h, 'rgba(22,74,64,0.90)', '#ffd84a', 1.5 * d);
-    txt('PLAY TUTORIAL', dx + fPad + w2 * 0.5, r5y + 13 * d, narrow ? 9.4 : 10.2, '#fff6cc', 'center');
-    txt('Learn Controls · Build Base · Command Army', dx + fPad + w2 * 0.5, r5y + 26 * d, 7.2, '#b8f4d4', 'center', false);
+    const r5y = r4y + r4h + 8 * d, r5h = 40 * d, fullW = deckW - fPad * 2, w2 = (fullW - 9 * d) * 0.5;
+    box(dx + fPad, r5y, w2, r5h, 'rgba(20,78,68,0.92)', '#ffe058', 1.5 * d);
+    txt('PLAY TUTORIAL', dx + fPad + w2 * 0.5, r5y + 14.5 * d, narrow ? 9.6 : 10.6, '#fff8d4', 'center');
+    txt('Learn Controls · Build Base · Command Army', dx + fPad + w2 * 0.5, r5y + 28.5 * d, 7.5, '#c4f8dc', 'center', false);
     addBtn(dx + fPad, r5y, w2, r5h, () => {
       AU.unlock(); if (typeof CAMP !== 'undefined') CAMP.stop(); CAM.tyaw = PI / 4; TUT.start(); sfx('deploy', 0, 0, 0.85);
     });
-    const cx2 = dx + fPad + w2 + 8 * d;
-    box(cx2, r5y, w2, r5h, 'rgba(68,52,20,0.92)', '#ffd84a', 1.5 * d);
-    txt('CAMPAIGN (3)', cx2 + w2 * 0.5, r5y + 13 * d, narrow ? 9.4 : 10.2, '#fff2c2', 'center');
-    txt('3 Story Missions · GDI vs Nod & Scrin', cx2 + w2 * 0.5, r5y + 26 * d, 7.2, '#f8d888', 'center', false);
+    const cx2 = dx + fPad + w2 + 9 * d;
+    box(cx2, r5y, w2, r5h, 'rgba(76,56,20,0.94)', '#ffe058', 1.5 * d);
+    txt('CAMPAIGN (3)', cx2 + w2 * 0.5, r5y + 14.5 * d, narrow ? 9.6 : 10.6, '#fff5cc', 'center');
+    txt('3 Story Missions · GDI vs Nod & Scrin', cx2 + w2 * 0.5, r5y + 28.5 * d, 7.5, '#fce098', 'center', false);
     addBtn(cx2, r5y, w2, r5h, () => {
       AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.openModal(); sfx('click', 0, 0, 0.6);
     });
 
-    txt('Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers', W * 0.5, dy + deckH - 10 * d, 7.6, 'rgba(175,208,190,0.75)', 'center', false);
+    txt('Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers', W * 0.5, dy + deckH - 10 * d, 8.0, 'rgba(185,218,200,0.80)', 'center', false);
     return;
   }
 
@@ -1148,8 +1204,11 @@ function drawUI() {
   ctx.fillRect(pwX + 1, topY + 13 * d, (pwW - 2) * sat(1 - Math.max(0, pRat - 0.15) * 0.5), pwH - 2);
   txt((team.lowPow ? (T('LOW') + ' ') : (narrow ? '' : (T('PWR') + ' '))) + team.powGen + '/' + team.powUse, pwX + pwW + 5 * d, topY + barH * 0.5, narrow ? 9 : 10, team.lowPow ? '#ff5444' : '#b8d0c0', 'left');
 
-  if (W > 860 * d) {
-    const midW = 224 * d, midX = Math.max(sL + pad + statW + 8 * d, (W - midW) * 0.5 - (UI.sidebarOpen ? 112 * d : 0));
+  const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
+  const ctrlRight = (UI.sidebarOpen && !compact) ? (W - sR - sbW - pad * 1.5) : (W - sR - pad);
+  const midGapL = sL + pad + statW + 8 * d, midGapR = narrow ? ctrlRight - 120 * d : ctrlRight - 368 * d;
+  if (!narrow && midGapR - midGapL >= 156 * d) {
+    const midW = Math.min(234 * d, midGapR - midGapL), midX = midGapL + (midGapR - midGapL - midW) * 0.5;
     const isCamp = typeof CAMP !== 'undefined' && CAMP.active;
     box(midX, topY, midW, barH, panelBg, TUT.active || isCamp ? '#ffd84a' : NET.active ? '#c078ff' : G.matchMode === '1v1v1' ? '#ffa848' : 'rgba(130,170,150,0.45)');
     const mm = String(Math.floor(G.t / 60)).padStart(2, '0'), ss = String(Math.floor(G.t % 60)).padStart(2, '0');
@@ -1157,7 +1216,6 @@ function drawUI() {
     txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, (TUT.active || isCamp) ? '#ffe878' : G.matchMode === '1v1v1' ? '#ffdca8' : '#d2e2d8', 'center');
   }
 
-  const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
   // 3b. Campaign Mission Objective Banner
   if (typeof CAMP !== 'undefined' && CAMP.active && G.phase === 'play' && !UI.menuOpen) {
     const sbOff = (UI.sidebarOpen && !compact) ? sbW : 0;
@@ -1167,8 +1225,6 @@ function drawUI() {
     txt(CAMP.getTitleText(), obX + obW * 0.5, obY + 12 * d, 9.2, '#ffd84a', 'center');
     txt(CAMP.getObjectiveText(), obX + obW * 0.5, obY + 26 * d, 8.6, '#e2f4ea', 'center', false);
   }
-
-  const ctrlRight = (UI.sidebarOpen && !compact) ? (W - sR - sbW - pad * 1.5) : (W - sR - pad);
   const tutNeedsBuild = (typeof TUT !== 'undefined' && TUT.active && !!TUT.getHighlight() && !UI.sidebarOpen);
   const tutBtnPulse = 0.55 + 0.45 * Math.sin(G.t * 7.5);
   if (narrow) {
@@ -1944,10 +2000,10 @@ function drawUI() {
 
   // 7. Skirmish Setup Modal OR Post-Match Battle Debrief (with Timeline Chart!)
   if (UI.menuOpen || G.phase === 'over') {
-    ctx.fillStyle = 'rgba(2,5,4,0.72)'; ctx.fillRect(0, 0, W, H);
-    const mw = Math.min(W - 24 * d, 430 * d), mh = G.phase === 'over' ? 356 * d : 444 * d;
+    ctx.fillStyle = 'rgba(2,5,8,0.78)'; ctx.fillRect(0, 0, W, H);
+    const mw = Math.min(W - 24 * d, 476 * d), mh = Math.min(H - 20 * d, (G.phase === 'over' ? 372 : 454) * d);
     const mx = (W - mw) * 0.5, my = (H - mh) * 0.5;
-    box(mx, my, mw, mh, 'rgba(8,13,11,0.96)', accent, 2 * d);
+    box(mx, my, mw, mh, 'rgba(7,12,16,0.96)', accent, 2 * d);
     addBtn(0, 0, W, H, () => { if (UI.menuOpen) UI.menuOpen = false; });
     addBtn(mx, my, mw, mh, () => {});
 

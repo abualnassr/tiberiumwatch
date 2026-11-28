@@ -28,10 +28,12 @@ function setVisualMode(hd) {
     SH.uTexA.value.magFilter = R.hdMode ? THREE.LinearFilter : THREE.NearestFilter;
     SH.uTexA.value.needsUpdate = true;
   }
+  if (R.perspCam && R.orthoCam) R.cam = R.hdMode ? R.perspCam : R.orthoCam;
+  if (R.mats.atmo) R.mats.atmo.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
   if (R.mats.comp) {
     R.mats.comp.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
-    R.mats.comp.uniforms.uGrade.value.z = R.hdMode ? 0.22 : 0.44;
-    R.mats.comp.uniforms.uBloom.value.set(R.hdMode ? 0.24 : 0.36, R.hdMode ? 0.34 : 0.52, 30);
+    R.mats.comp.uniforms.uGrade.value.z = R.hdMode ? 0.20 : 0.44;
+    R.mats.comp.uniforms.uBloom.value.set(R.hdMode ? 0.26 : 0.36, R.hdMode ? 0.36 : 0.52, 30);
   }
   if (R.mats.up) {
     R.mats.up.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
@@ -49,8 +51,11 @@ function initRenderer() {
   r.setClearColor(new THREE.Color(0.015, 0.02, 0.028), 1);
   r.info.autoReset = false;
   R.scene = new THREE.Scene();
-  R.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260);
-  R.scene.add(R.cam);
+  R.orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260);
+  R.perspCam = new THREE.PerspectiveCamera(32, 1.6, 2, 340);
+  R.cam = R.hdMode ? R.perspCam : R.orthoCam;
+  R.scene.add(R.orthoCam);
+  R.scene.add(R.perspCam);
   for (let i = 0; i < R.NL; i++) { R.lightPos.push(new THREE.Vector3()); R.lightCol.push(new THREE.Vector3()); }
 
   const g = new THREE.BufferGeometry();
@@ -64,7 +69,7 @@ function initRenderer() {
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D tColor; uniform sampler2D tDepth;
-uniform mat4 uInvVP; uniform vec3 uCamDir; uniform vec2 uPx;
+uniform mat4 uInvVP; uniform vec3 uCamDir; uniform vec3 uCamPos; uniform vec2 uPx; uniform float uHd;
 uniform vec3 uLightPos[${R.NL}]; uniform vec3 uLightCol[${R.NL}];
 uniform vec3 uMistAmb; uniform vec4 uMist;
 uniform vec3 uAO; uniform vec3 uBgTop; uniform vec3 uBgBot;
@@ -73,9 +78,11 @@ ${GLSL_BAYER}
 vec3 wpos(vec2 uv, float d){ vec4 p = uInvVP * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y); }
+float fbm2(vec2 p){ return vn(p) * 0.55 + vn(p * 2.13 + 3.7) * 0.28 + vn(p * 4.41 - 1.9) * 0.17; }
 void main(){
   vec3 col = texture2D(tColor, vUv).rgb;
   float d = texture2D(tDepth, vUv).x;
+  vec3 horCol = mix(uBgBot * 1.45, uBgTop * 2.25 + uMistAmb * 0.85, 0.55);
   if (d < 0.9999) {
     vec3 P = wpos(vUv, d);
     float dr = texture2D(tDepth, vUv + vec2(uPx.x, 0.0)).x, dl = texture2D(tDepth, vUv - vec2(uPx.x, 0.0)).x;
@@ -99,15 +106,26 @@ void main(){
     vec3 L = uMistAmb; vec3 Pm = P + vec3(0.0, 0.4, 0.0);
     for (int i = 0; i < ${R.NL}; i++) { vec3 dv = uLightPos[i] - Pm; L += uLightCol[i] / (dot(dv, dv) + 3.0); }
     col = mix(col, L * uMist.w, f);
+    if (uHd > 0.5) {
+      float edgeDist = max(abs(P.x), abs(P.z));
+      float camDist = length(P - uCamPos);
+      float haze = smoothstep(32.0, 128.0, edgeDist) * 0.78 + smoothstep(78.0, 210.0, camDist) * 0.42;
+      col = mix(col, horCol, clamp(haze, 0.0, 0.88));
+    }
   } else {
-    // Rich atmospheric tactical backdrop gradient behind diorama slab
+    // Cinematic War-Sky Backdrop with Drifting Storm Clouds & Glowing Horizon
     float g = smoothstep(0.0, 1.0, vUv.y);
-    float rad = 1.0 - smoothstep(0.15, 0.95, length(vUv - vec2(0.5, 0.46)));
-    col = mix(uBgBot, uBgTop, g) + uBgTop * rad * 0.35;
+    float rad = 1.0 - smoothstep(0.12, 0.95, length(vUv - vec2(0.5, 0.36)));
+    col = mix(horCol, uBgTop * 1.15, pow(g, 0.75)) + uMistAmb * rad * 0.42;
+    if (uHd > 0.5) {
+      float cl = fbm2(vec2(vUv.x * 4.5 + uWind.x * 0.35, vUv.y * 6.0 - uWind.y * 0.25));
+      float clMask = smoothstep(0.38, 0.78, cl) * smoothstep(0.0, 0.45, vUv.y);
+      col = mix(col, horCol * 1.38 + uMistAmb * 0.45, clMask * 0.42);
+    }
   }
   gl_FragColor = vec4(col, 1.0);
 }`, {
-    tColor: { value: null }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uCamDir: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() },
+    tColor: { value: null }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uCamDir: { value: new THREE.Vector3() }, uCamPos: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() }, uHd: { value: 1.0 },
     uLightPos: { value: R.lightPos }, uLightCol: { value: R.lightCol },
     uMistAmb: { value: new THREE.Vector3(0.14, 0.14, 0.12) }, uMist: { value: new THREE.Vector4(-0.1, 0.55, 0.55, 0.16) },
     uAO: { value: new THREE.Vector3(0.95, 16, 0.9) },
@@ -307,6 +325,7 @@ function renderFrame() {
   u.tColor.value = T.scene.texture; u.tDepth.value = T.scene.depthTexture;
   _ivp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); u.uInvVP.value.copy(_ivp);
   cam.getWorldDirection(u.uCamDir.value);
+  u.uCamPos.value.copy(cam.position);
   u.uAO.value.y = (R.hdMode ? 0.65 : 0.85) / R.px;
   u.uWind.value.set(SH.uTime.value * 0.045, SH.uTime.value * 0.02);
   fsPass(M.atmo, T.atmo);

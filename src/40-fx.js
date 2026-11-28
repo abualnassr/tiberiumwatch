@@ -109,7 +109,7 @@ function collectMistLights() {
 // =========================================================================
 const FX = {
   add: [], alpha: [], parts: [], smoke: [], timed: [], beams: [], debris: [], weather: [],
-  scars: [], popups: [], stormT: 6,
+  scars: [], tracks: [], wrecks: [], popups: [], stormT: 6,
   shake: 0, shakeX: 0, shakeY: 0,
   addMesh: null, alphaMesh: null, beamMesh: null,
 };
@@ -131,9 +131,9 @@ function makeSpriteBatch(cap, additive) {
     uniforms: { uTime: SH.uTime },
     vertexShader: `
 attribute vec3 aPos; attribute vec4 aSz; attribute vec4 aCol; attribute vec4 aKind;
-varying vec2 vUv; varying vec4 vCol; varying vec4 vKind;
+varying vec2 vUv; varying vec4 vCol; varying vec4 vKind; varying float vSeed;
 void main(){
-  vUv = uv; vCol = aCol; vKind = aKind;
+  vUv = uv; vCol = aCol; vKind = aKind; vSeed = aSz.z;
   vec2 p = position.xy * aSz.xy;
   vec3 wp;
   if (aKind.w > 0.5) {
@@ -150,11 +150,17 @@ void main(){
 }`,
     fragmentShader: `
 precision highp float;
-varying vec2 vUv; varying vec4 vCol; varying vec4 vKind;
+uniform float uTime;
+varying vec2 vUv; varying vec4 vCol; varying vec4 vKind; varying float vSeed;
+float shH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float shN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(shH(i), shH(i + vec2(1.0, 0.0)), f.x), mix(shH(i + vec2(0.0, 1.0)), shH(i + vec2(1.0, 1.0)), f.x), f.y); }
+float shFbm(vec2 p){ return shN(p) * 0.56 + shN(p * 2.15 + 3.1) * 0.28 + shN(p * 4.4 - 1.7) * 0.16; }
 void main(){
   vec2 q = vUv * 2.0 - 1.0;
   float r = length(q);
   float k = vKind.x;
+  vec3 rgb = vCol.rgb;
   float a = 0.0;
   if (k < 0.5) {
     // Soft radial glow / spark
@@ -168,16 +174,43 @@ void main(){
       a *= step(0.0, sin(ang * 12.0));
     }
   } else if (k < 2.5) {
-    // Soft smoke puff
-    a = smoothstep(1.0, 0.15, r) * 0.85;
+    // Volumetric billowing smoke puff with sunlit top & shadowed underside
+    float n = shFbm(q * 2.3 + vec2(vSeed * 1.9, -uTime * 0.45));
+    float d = r + (n - 0.5) * 0.48;
+    a = smoothstep(0.96, 0.28, d) * 0.88;
+    float shade = clamp(0.62 + q.y * 0.42 + (n - 0.5) * 0.5, 0.28, 1.45);
+    rgb *= shade;
+  } else if (k < 3.5) {
+    // Boiling turbulent fireball / explosion plume
+    float n = shFbm(q * 2.8 + vec2(vSeed * 2.3, -uTime * 1.6));
+    float d = r + (n - 0.45) * 0.52;
+    a = smoothstep(0.98, 0.18, d);
+    float hot = smoothstep(0.62, 0.08, d);
+    rgb = mix(rgb * 0.65, rgb * 1.55 + vec3(0.45, 0.35, 0.18), hot);
+  } else if (k < 4.5) {
+    // 3D-shaded blast crater with jagged scorch streaks & raised dirt rim
+    float ang = atan(q.y, q.x);
+    float rays = shN(vec2(ang * 4.5 + vSeed, r * 2.2));
+    float cr = r + (rays - 0.5) * 0.28;
+    float pit = smoothstep(0.66, 0.22, cr);
+    float rim = smoothstep(0.22, 0.0, abs(cr - 0.70));
+    float outer = smoothstep(0.98, 0.52, cr) * 0.45;
+    a = clamp(pit * 0.82 + rim * 0.48 + outer, 0.0, 0.92);
+    float rimLit = clamp(0.65 + (q.x * 0.55 + q.y * 0.55), 0.35, 1.35);
+    rgb = mix(vec3(0.03, 0.025, 0.02), vec3(0.22, 0.18, 0.14) * rimLit, rim * (1.0 - pit * 0.7));
+  } else if (k < 5.5) {
+    // Crisp twin tank tread track mark
+    float edge = smoothstep(0.95, 0.65, abs(q.x)) * smoothstep(0.95, 0.55, abs(q.y));
+    float tracks = smoothstep(0.26, 0.16, abs(abs(q.x) - 0.64));
+    float bars = 0.6 + 0.4 * step(0.0, sin(q.y * 16.0));
+    a = edge * tracks * bars * 0.72;
   } else {
-    // Diamond / crosshair target marker
-    float d = abs(q.x) + abs(q.y);
-    a = smoothstep(0.12, 0.0, abs(d - 0.7)) + smoothstep(0.22, 0.0, r);
+    // Smooth grounded contact shadow
+    a = smoothstep(1.0, 0.12, r) * 0.62;
   }
   a *= vCol.a;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(vCol.rgb, a);
+  gl_FragColor = vec4(rgb, a);
 }`,
   });
   const mesh = new THREE.Mesh(inst, mat);
@@ -187,8 +220,8 @@ void main(){
 }
 
 function initFX() {
-  FX.addMesh = makeSpriteBatch(1400, true);
-  FX.alphaMesh = makeSpriteBatch(900, false);
+  FX.addMesh = makeSpriteBatch(1600, true);
+  FX.alphaMesh = makeSpriteBatch(1500, false);
   // Pre-seed ambient weather particles
   for (let i = 0; i < 120; i++) {
     FX.weather.push({
@@ -238,10 +271,24 @@ function fxBeam(x0, y0, z0, x1, y1, z1, rad, colorHex, dur, coreWhite = true) {
   FX.beams.push({ mesh, core, rad, len, t: 0, dur });
 }
 
-function fxScar(x, z, diam, glow = null, life = 38) {
-  if (FX.scars.length > 52) FX.scars.shift();
+function fxScar(x, z, diam, glow = null, life = 42) {
+  if (FX.scars.length > 64) FX.scars.shift();
   const y = G.M ? G.M.heightAt(x, z) + 0.04 : 0.04;
   FX.scars.push({ x, y, z, diam, rot: rr(0, TAU), glow, t: 0, life });
+}
+function fxTrack(x, z, yaw, w = 1.0, l = 1.2) {
+  if (FX.tracks.length > 220) FX.tracks.shift();
+  const y = G.M ? G.M.heightAt(x, z) + 0.03 : 0.03;
+  FX.tracks.push({ x, y, z, yaw, w, l, t: 0, life: 13 });
+}
+function addWreck(batch, x, y, z, yaw, scale = 1) {
+  if (!batch) return;
+  if (FX.wrecks.length > 26) FX.wrecks.shift();
+  FX.wrecks.push({
+    batch, x, y, z, yaw,
+    pitch: rr(-0.18, 0.18), roll: rr(-0.24, 0.24),
+    scale, t: 0, life: rr(16, 23), smkT: 0,
+  });
 }
 function fxPopup(x, y, z, text, col = '#56ff88') {
   if (FX.popups.length > 24) FX.popups.shift();
@@ -275,22 +322,24 @@ function fxLightning(x, z, colHex = 0x58ffb0) {
 
 function fxExplosion(x, y, z, sc = 1, nuke = false) {
   const col = nuke ? 0x60ff70 : 0xff8c30;
-  lightFlash(x, y + 1.2 * sc, z, col, (nuke ? 1800 : 460) * sc, nuke ? 1.4 : 0.45, (nuke ? 45 : 18) * sc);
+  lightFlash(x, y + 1.2 * sc, z, col, (nuke ? 2000 : 520) * sc, nuke ? 1.5 : 0.5, (nuke ? 48 : 20) * sc);
   FX.shake = Math.min(2.2, FX.shake + (nuke ? 1.8 : 0.35 * sc));
-  if (sc >= 0.72) fxScar(x, z, sc * (nuke ? 4.8 : 2.3), nuke ? [0.4, 2.5, 0.65] : [1.8, 0.55, 0.12], nuke ? 55 : 32);
+  if (sc >= 0.65) fxScar(x, z, sc * (nuke ? 5.2 : 2.5), nuke ? [0.4, 2.5, 0.65] : [2.1, 0.65, 0.15], nuke ? 60 : 38);
   if (nuke) triggerShockwave(x, y, z, 1.35, 1.15, 0.95);
   else if (sc >= 1.3) triggerShockwave(x, y, z, 0.55, 0.65, 0.28);
-  fxTimed(x, y + 0.25, z, 0.6 * sc, 3.8 * sc, nuke ? 0.5 : 2.8, nuke ? 2.6 : 1.4, nuke ? 0.6 : 0.3, 0.95, 0.38 * sc, 0, 0);
-  fxTimed(x, y + 0.12, z, 0.4 * sc, 5.2 * sc, nuke ? 0.4 : 2.2, nuke ? 2.4 : 1.2, nuke ? 0.5 : 0.3, 0.85, 0.55 * sc, 1, 1, 0.14);
-  const n = Math.min(36, Math.round(14 * sc));
+  // Boiling volumetric fireball core + outer shockwave ring
+  fxTimed(x, y + 0.35 * sc, z, 0.7 * sc, 3.9 * sc, nuke ? 0.5 : 2.9, nuke ? 2.8 : 1.35, nuke ? 0.6 : 0.25, 0.96, 0.44 * sc, 3, 0);
+  fxTimed(x + rr(-0.3, 0.3) * sc, y + 0.65 * sc, z + rr(-0.3, 0.3) * sc, 0.5 * sc, 3.1 * sc, nuke ? 0.6 : 2.6, nuke ? 2.5 : 0.9, nuke ? 0.5 : 0.18, 0.85, 0.56 * sc, 3, 0);
+  fxTimed(x, y + 0.12, z, 0.4 * sc, 5.4 * sc, nuke ? 0.4 : 2.4, nuke ? 2.5 : 1.25, nuke ? 0.5 : 0.3, 0.88, 0.55 * sc, 1, 1, 0.14);
+  const n = Math.min(36, Math.round(16 * sc));
   for (let i = 0; i < n; i++) {
-    const a = rr(0, TAU), sp = rr(1.8, 6.5) * sc;
-    fxPart(x, y + 0.3, z, Math.cos(a) * sp, rr(2.5, 8.5) * sc, Math.sin(a) * sp, rr(0.35, 0.95), rr(0.14, 0.32) * sc,
-      nuke ? rr(0.4, 1.2) : rr(2.0, 3.2), nuke ? rr(1.8, 3.0) : rr(0.7, 1.5), nuke ? 0.4 : 0.15, { grav: 11 });
+    const a = rr(0, TAU), sp = rr(1.8, 7.0) * sc;
+    fxPart(x, y + 0.3, z, Math.cos(a) * sp, rr(2.5, 9.0) * sc, Math.sin(a) * sp, rr(0.35, 1.0), rr(0.14, 0.34) * sc,
+      nuke ? rr(0.4, 1.2) : rr(2.2, 3.4), nuke ? rr(1.8, 3.0) : rr(0.75, 1.55), nuke ? 0.4 : 0.15, { grav: 11 });
   }
-  for (let i = 0; i < Math.round(6 * sc); i++) {
-    fxSmoke(x + rr(-0.4, 0.4) * sc, y + 0.4, z + rr(-0.4, 0.4) * sc, rr(-0.6, 0.6), rr(1.2, 3.0) * sc, rr(-0.6, 0.6),
-      rr(1.1, 2.4) * sc, 0.55 * sc, 2.2 * sc, 0.12, 0.12, 0.13, 0.62);
+  for (let i = 0; i < Math.round(7 * sc); i++) {
+    fxSmoke(x + rr(-0.5, 0.5) * sc, y + 0.45, z + rr(-0.5, 0.5) * sc, rr(-0.6, 0.6), rr(1.3, 3.2) * sc, rr(-0.6, 0.6),
+      rr(1.4, 2.8) * sc, 0.65 * sc, 2.6 * sc, 0.16, 0.15, 0.15, 0.70);
   }
 }
 
@@ -306,7 +355,7 @@ function addDebris(batch, x, y, z, vx, vy, vz, scale = 1, tint = null) {
 
 function clearFX() {
   FX.parts.length = 0; FX.smoke.length = 0; FX.timed.length = 0; FX.debris.length = 0;
-  FX.scars.length = 0; FX.popups.length = 0;
+  FX.scars.length = 0; FX.tracks.length = 0; FX.wrecks.length = 0; FX.popups.length = 0;
   R.shock.str = 0; R.flash = 0; R.lightning = 0;
   for (const b of FX.beams) {
     R.scene.remove(b.mesh); b.mesh.material.dispose();
@@ -330,15 +379,38 @@ function updateFX(dt, t) {
   R.flash = Math.max(0, R.flash - dt * 2.6);
   R.lightning = Math.max(0, R.lightning - dt * 4.5);
 
-  // Persistent battlefield scorch craters & cooling superweapon glass rings
+  // Persistent tank tread tracks
+  for (let i = FX.tracks.length - 1; i >= 0; i--) {
+    const tr = FX.tracks[i]; tr.t += dt;
+    if (tr.t >= tr.life) { swapRemove(FX.tracks, i); continue; }
+    const fade = smooth(tr.life, tr.life - 4, tr.t);
+    fxPush(FX.alpha, tr.x, tr.y, tr.z, tr.w, tr.l, -tr.yaw, 0.06, 0.05, 0.04, 0.34 * fade, 5, 0, 0, 1);
+  }
+  // Persistent battlefield 3D-shaded scorch craters & cooling superweapon glass rings
   for (let i = FX.scars.length - 1; i >= 0; i--) {
     const s = FX.scars[i]; s.t += dt;
     if (s.t >= s.life) { swapRemove(FX.scars, i); continue; }
     const fade = smooth(s.life, s.life - 6, s.t);
-    fxPush(FX.alpha, s.x, s.y, s.z, s.diam, s.diam, s.rot, 0.04, 0.035, 0.03, 0.58 * fade, 2, 0, 0, 1);
+    fxPush(FX.alpha, s.x, s.y, s.z, s.diam, s.diam, s.rot, 0.05, 0.04, 0.035, 0.85 * fade, 4, 0, 0, 1);
     if (s.glow && s.t < 9) {
       const gk = (1 - s.t / 9) * (0.7 + 0.3 * Math.sin(t * 5 + i));
-      fxPush(FX.add, s.x, s.y + 0.02, s.z, s.diam * 0.72, s.diam * 0.72, s.rot, s.glow[0], s.glow[1], s.glow[2], 0.52 * gk, 1, 0.16, 0, 1);
+      fxPush(FX.add, s.x, s.y + 0.02, s.z, s.diam * 0.72, s.diam * 0.72, s.rot, s.glow[0], s.glow[1], s.glow[2], 0.56 * gk, 1, 0.16, 0, 1);
+    }
+  }
+  // Smoking charred 3D burning unit hulks
+  for (let i = FX.wrecks.length - 1; i >= 0; i--) {
+    const w = FX.wrecks[i]; w.t += dt; w.smkT -= dt;
+    if (w.t >= w.life) { swapRemove(FX.wrecks, i); continue; }
+    const sink = smooth(w.life - 3.0, w.life, w.t) * 0.75;
+    _dq.setFromEuler(_de.set(w.pitch, w.yaw, w.roll, 'YXZ'));
+    _dm.compose(_dv.set(w.x, w.y - sink, w.z), _dq, _ds.set(w.scale, w.scale, w.scale));
+    w.batch.put(_dm, 0, [0.22, 0.20, 0.20]);
+    if (w.smkT <= 0 && w.t < w.life - 3.5) {
+      w.smkT = rr(0.28, 0.52);
+      fxSmoke(w.x + rr(-0.25, 0.25), w.y + 0.35, w.z + rr(-0.25, 0.25), rr(-0.25, 0.25), rr(0.9, 1.6), rr(-0.25, 0.25), rr(1.3, 2.2), 0.38 * w.scale, 1.35 * w.scale, 0.12, 0.11, 0.11, 0.56);
+      if (w.t < 9 && rnd() < 0.55) {
+        fxPart(w.x + rr(-0.2, 0.2), w.y + 0.3, w.z + rr(-0.2, 0.2), rr(-0.4, 0.4), rr(1.2, 2.6), rr(-0.4, 0.4), rr(0.35, 0.65), 0.22 * w.scale, 2.8, 1.1, 0.2, { grav: -1.5, drag: 1.0 });
+      }
     }
   }
   // Floating world popups (+$credits, veterancy promotions)
@@ -364,14 +436,14 @@ function updateFX(dt, t) {
     if (s.t >= s.life) { swapRemove(FX.smoke, i); continue; }
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     const u = s.t / s.life, sz = lerp(s.sz0, s.sz1, easeOut(u));
-    fxPush(FX.alpha, s.x, s.y, s.z, sz, sz, u * 1.5, s.r, s.g, s.b, s.a * (1 - u) * smooth(0, 0.12, u), 2);
+    fxPush(FX.alpha, s.x, s.y, s.z, sz, sz, u * 1.4 + i * 0.7, s.r, s.g, s.b, s.a * (1 - u) * smooth(0, 0.12, u), 2);
   }
   // Timed flashes / shockwaves
   for (let i = FX.timed.length - 1; i >= 0; i--) {
     const e = FX.timed[i]; e.t += dt;
     if (e.t >= e.life) { swapRemove(FX.timed, i); continue; }
     const u = e.t / e.life, sz = lerp(e.sz0, e.sz1, easeOut(u));
-    fxPush(FX.add, e.x, e.y, e.z, sz, sz, 0, e.r, e.g, e.b, e.a * (1 - u), e.kind, e.thick, 0, e.flat);
+    fxPush(FX.add, e.x, e.y, e.z, sz, sz, i * 1.1, e.r, e.g, e.b, e.a * (1 - u), e.kind, e.thick, 0, e.flat);
   }
   // 3D Energy Beams
   for (let i = FX.beams.length - 1; i >= 0; i--) {

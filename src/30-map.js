@@ -499,6 +499,68 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
     pieces.push({ kind: 'prop', mesh: fMesh, cx: 0, cy: 0, cz: 0, spin: new THREE.Vector3(0.4, 0.2, 0.4), delay: 0 });
   }
 
+  // Vast Seamless Horizon Terrain Skirt + Distant Ridges / Landmarks (HD Perspective Mode!)
+  let horizonMesh = null;
+  {
+    const HS = new Soup();
+    const rings = [MAP_H - 0.1, 38, 56, 84, 122, 168];
+    const segs = 28;
+    const hFar = (wx, wz) => {
+      const ed = Math.max(Math.abs(wx), Math.abs(wz));
+      const t = sat((ed - MAP_H) / 48);
+      const baseH = heightAt(clamp(wx, -MAP_H, MAP_H), clamp(wz, -MAP_H, MAP_H));
+      const ridge = (fbm(wx * 0.032 + 11, wz * 0.032 - 7, 91, 3) - 0.36) * 16.0 * t * t;
+      const canyon = Math.max(0, fbm(wx * 0.055 - 4, wz * 0.055 + 9, 43, 2) - 0.56) * 26.0 * smooth(36, 90, ed);
+      return baseH * (1 - t * 0.65) + ridge + canyon - 0.03 * smooth(MAP_H, MAP_H + 8, ed);
+    };
+    const ringPt = (r, idx) => {
+      const side = Math.floor(idx / segs) % 4, u = (idx % segs) / segs * 2 - 1;
+      let x = 0, z = 0;
+      if (side === 0) { x = u * r; z = -r; }
+      else if (side === 1) { x = r; z = u * r; }
+      else if (side === 2) { x = -u * r; z = r; }
+      else { x = -r; z = -u * r; }
+      return [x, hFar(x, z), z];
+    };
+    const tot = segs * 4;
+    for (let ri = 0; ri < rings.length - 1; ri++) {
+      const r0 = rings[ri], r1 = rings[ri + 1];
+      for (let i = 0; i < tot; i++) {
+        const i1 = (i + 1) % tot;
+        const p00 = ringPt(r0, i), p10 = ringPt(r0, i1);
+        const p01 = ringPt(r1, i), p11 = ringPt(r1, i1);
+        const ym = (p00[1] + p10[1] + p01[1] + p11[1]) * 0.25;
+        const isRock = ym > 2.4;
+        const col = isRock ? mixC(cRockD, cRock, 0.45) : mixC(cEarthD, cEarth, ri === 0 ? 0.56 : 0.42);
+        HS.tri(p00, p10, p01, col, isRock ? L_ROCK : L_DIRT, 0.96, { uvs: 0.12 });
+        HS.tri(p10, p11, p01, col, isRock ? L_ROCK : L_DIRT, 0.96, { uvs: 0.12 });
+      }
+    }
+    // Distant Biome Horizon Silhouettes (Ruined Towers / Canyon Buttes / Redzone Crystal Spires)
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * TAU + rng.range(-0.08, 0.08);
+      const rad = rng.range(52, 108);
+      const dx = Math.cos(a) * rad, dz = Math.sin(a) * rad;
+      const dy = hFar(dx, dz);
+      if (zIdx === 1) {
+        const th = rng.range(6, 16), tw = rng.range(3.5, 6.5);
+        HS.box(tw, th, tw, dx, dy + th * 0.45, dz, mixC(cConcD, cRockD, 0.5), { l: L_CONC, rough: 0.88 });
+      } else if (zIdx === 2) {
+        HS.shard(rng.range(1.4, 2.8), rng.range(8, 17), dx, dy + 4, dz, i % 3 === 0 ? COL.tibB : COL.tibG, { l: L_CRYSTAL, emis: 0.45, r: [rng.range(-0.2, 0.2), a, rng.range(-0.2, 0.2)] });
+      } else if (zIdx === 3) {
+        const sh = rng.range(7, 15);
+        HS.cyl(rng.range(1.8, 3.2), sh, dx, dy + sh * 0.45, dz, mixC(cRockD, C(0x525c64), 0.5), { n: 8, l: L_STEEL });
+      } else {
+        const mh = rng.range(6, 15), mr = rng.range(4.5, 9.5);
+        HS.cyl(mr, mh, dx, dy + mh * 0.4, dz, mixC(cRockD, cRock, 0.35), { n: 7, rt: 0.58, l: L_ROCK });
+      }
+    }
+    horizonMesh = new THREE.Mesh(HS.build(), MAT.world);
+    horizonMesh.receiveShadow = false; horizonMesh.castShadow = false;
+    horizonMesh.visible = R.hdMode;
+    group.add(horizonMesh);
+  }
+
   // 3D Terrain-Hugging Fog of War / Shroud Mesh (1 draw call, bilinear smoothed!)
   const fogData = new Uint8Array(MAP_N * MAP_N * 4);
   for (let i = 0; i < MAP_N * MAP_N; i++) {
@@ -696,7 +758,7 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
   }
 
   return {
-    zone, zoneIdx: zIdx, seed, is2v2, isFFA, matchMode: mode, group, pieces, pBase, eBase, bases,
+    zone, zoneIdx: zIdx, seed, is2v2, isFFA, matchMode: mode, group, pieces, horizonMesh, pBase, eBase, bases,
     garrisonSpots, spikeSpots, fogMesh, fogTex, fogData,
     heightAt, roadFactor, riverFactor, tib, fissures, envLights,
     navW, navH, staticBlock, dynBlock, isBlocked, markBuilding, canPlace, findPath, toCell,

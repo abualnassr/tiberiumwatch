@@ -122,11 +122,11 @@ function buildZoneEnv(zone) {
   if (!R.renderer) return;
   if (!_pmrem) { _pmrem = new THREE.PMREMGenerator(R.renderer); _pmrem.compileEquirectangularShader(); }
   if (_envRT) { _envRT.dispose(); _envRT = null; }
-  const W = 128, H = 64, d = new Uint8Array(W * H * 4);
+  const W = 256, H = 128, d = new Uint8Array(W * H * 4);
   const top = new THREE.Color(zone.hemi[0]);
   const bot = new THREE.Color(zone.hemi[1]);
   const sun = new THREE.Color(zone.moon[0]);
-  const hor = top.clone().lerp(sun, 0.38);
+  const hor = top.clone().lerp(sun, 0.48);
   const sunDir = new THREE.Vector3(zone.moonPos[0], zone.moonPos[1], zone.moonPos[2]).normalize();
   const dir = new THREE.Vector3();
   for (let y = 0; y < H; y++) {
@@ -137,18 +137,19 @@ function buildZoneEnv(zone) {
       dir.set(st * Math.cos(phi), ct, st * Math.sin(phi));
       let r, g, b;
       if (ct >= 0) {
-        const k = Math.pow(ct, 0.65);
-        r = lerp(hor.r, top.r, k) * 0.95;
-        g = lerp(hor.g, top.g, k) * 0.95;
-        b = lerp(hor.b, top.b, k) * 0.95;
+        const k = Math.pow(ct, 0.58);
+        const hGlow = Math.exp(-ct * 6.5) * 0.42;
+        r = lerp(hor.r, top.r, k) * 1.12 + sun.r * hGlow;
+        g = lerp(hor.g, top.g, k) * 1.12 + sun.g * hGlow;
+        b = lerp(hor.b, top.b, k) * 1.12 + sun.b * hGlow;
       } else {
-        const k = Math.pow(-ct, 0.5);
-        r = lerp(hor.r * 0.55, bot.r * 0.65, k);
-        g = lerp(hor.g * 0.55, bot.g * 0.65, k);
-        b = lerp(hor.b * 0.55, bot.b * 0.65, k);
+        const k = Math.pow(-ct, 0.48);
+        r = lerp(hor.r * 0.62, bot.r * 0.72, k);
+        g = lerp(hor.g * 0.62, bot.g * 0.72, k);
+        b = lerp(hor.b * 0.62, bot.b * 0.72, k);
       }
       const sd = Math.max(0, dir.dot(sunDir));
-      const spec = Math.pow(sd, 18) * 1.45 + Math.pow(sd, 4) * 0.25;
+      const spec = Math.pow(sd, 36) * 2.4 + Math.pow(sd, 6) * 0.42;
       r += sun.r * spec; g += sun.g * spec; b += sun.b * spec;
       const o = (y * W + x) * 4;
       d[o] = clamp(r * 255, 0, 255);
@@ -175,7 +176,7 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
   .join('if ( directLight.visible ) RE_Direct( directLight,');
 
 const SH = {
-  uTime: { value: 0 }, uTexA: { value: null }, uTexH: { value: null }, uBump: { value: 0.088 },
+  uTime: { value: 0 }, uTexA: { value: null }, uTexH: { value: null }, uBump: { value: 0.115 },
   uSky: { value: new THREE.Color(0.06, 0.08, 0.12) }, uWind: { value: 1 },
   uCover: { value: new THREE.Vector4(0, 0.55, 0.3, 0.5) },
   uCoverCol: { value: new THREE.Vector3(0.4, 0.35, 0.25) },
@@ -187,10 +188,10 @@ const SH = {
 
 function litMaterial(kind, params = {}) {
   const mat = new THREE.MeshStandardMaterial(Object.assign({
-    vertexColors: kind !== 'water', roughness: 0.72, metalness: 0.15, envMapIntensity: 1.15,
+    vertexColors: kind !== 'water', roughness: 0.68, metalness: 0.18, envMapIntensity: kind === 'inst' ? 1.55 : 1.35,
   }, params));
   const inst = kind === 'inst', water = kind === 'water', world = !inst && !water;
-  mat.customProgramCacheKey = () => 'tw-hd-' + kind;
+  mat.customProgramCacheKey = () => 'tw-hd2-' + kind;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = SH.uTime; sh.uniforms.uTexA = SH.uTexA; sh.uniforms.uTexH = SH.uTexH;
     sh.uniforms.uBump = SH.uBump; sh.uniforms.uSky = SH.uSky; sh.uniforms.uWind = SH.uWind;
@@ -198,11 +199,10 @@ function litMaterial(kind, params = {}) {
     sh.uniforms.uWat = SH.uWat; sh.uniforms.uWatA = SH.uWatA; sh.uniforms.uWatB = SH.uWatB;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aSurf; varying vec4 vSurf; varying vec2 vTuv; uniform float uTime; uniform float uWind;
-${world ? 'varying vec3 vWpos;' : ''}
+attribute vec4 aSurf; varying vec4 vSurf; varying vec2 vTuv; varying vec3 vWpos; uniform float uTime; uniform float uWind;
 ${inst ? 'attribute float aFlash; varying float vFlash;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-${world ? 'vWpos = (modelMatrix * vec4(transformed, 1.0)).xyz;' : ''}`)
+${inst ? 'vWpos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;' : 'vWpos = (modelMatrix * vec4(transformed, 1.0)).xyz;'}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vSurf = aSurf; vTuv = uv;
 ${inst ? 'vFlash = aFlash;' : ''}
@@ -216,8 +216,7 @@ ${world ? `if (aSurf.z > 0.0) {
 precision highp sampler2DArray;
 uniform sampler2DArray uTexA; uniform sampler2DArray uTexH; uniform float uBump; uniform float uTime; uniform vec3 uSky;
 uniform vec4 uCover; uniform vec3 uCoverCol; uniform vec4 uCoverP; uniform vec4 uWat; uniform vec3 uWatA; uniform vec3 uWatB;
-varying vec4 vSurf; varying vec2 vTuv;
-${world ? 'varying vec3 vWpos;' : ''}
+varying vec4 vSurf; varying vec2 vTuv; varying vec3 vWpos;
 ${inst ? 'varying float vFlash;' : ''}
 vec3 twBump(vec3 P, vec3 N, float dBx, float dBy, float sc) {
   vec3 dPdx = dFdx(P), dPdy = dFdy(P);
@@ -229,33 +228,40 @@ vec3 twBump(vec3 P, vec3 N, float dBx, float dBy, float sc) {
 float twH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float twN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(twH(i), twH(i + vec2(1.0, 0.0)), f.x), mix(twH(i + vec2(0.0, 1.0)), twH(i + vec2(1.0, 1.0)), f.x), f.y); }
+float twCloud(vec2 xz, float t) {
+  vec2 p = xz * 0.036 + vec2(t * 0.016, t * 0.009);
+  float c = twN(p) * 0.62 + twN(p * 2.15 - vec2(t * 0.01, -t * 0.006)) * 0.38;
+  return mix(0.76, 1.09, smoothstep(0.32, 0.72, c));
+}
 float twRipple(vec2 p, float t) {
-  return twN(vec2(p.x * 2.2, p.y * 1.4 - t * 0.6)) + twN(vec2(p.x * 5.0 + 3.1, p.y * 3.0 - t * 0.9)) * 0.6;
+  return twN(vec2(p.x * 2.4 + t * 0.18, p.y * 1.6 - t * 0.55))
+       + twN(vec2(p.x * 5.6 - t * 0.28 + 3.1, p.y * 3.4 - t * 0.85)) * 0.55
+       + twN(vec2(p.x * 11.0 + 7.2, p.y * 9.5 + t * 1.1)) * 0.25;
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float twL = floor(vSurf.x + 0.5);
 ${water ? `vec4 twT = vec4(0.5);
-float wn1 = twN(vTuv * vec2(1.8, 1.2) + uTime * 0.08), wn2 = twN(vTuv * vec2(4.4, 3.0) - uTime * 0.14);
-float wPulse = smoothstep(0.50, 0.84, wn1 * 0.6 + wn2 * 0.4);
-diffuseColor.rgb = mix(uWatA, uWatB, wPulse * uWat.w);` :
+float wn1 = twN(vTuv * vec2(1.8, 1.2) + uTime * 0.08), wn2 = twN(vTuv * vec2(4.6, 3.2) - uTime * 0.14);
+float wPulse = smoothstep(0.46, 0.84, wn1 * 0.58 + wn2 * 0.42);
+diffuseColor.rgb = mix(uWatA, uWatB, wPulse * max(0.38, uWat.w));` :
 'vec4 twT = texture(uTexA, vec3(vTuv, twL)); diffuseColor.rgb *= twT.rgb * 2.0;'}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-${water ? 'metalnessFactor = 0.35;' : `
-float twMet = 0.05;
-if (twL > 3.5 && twL < 4.5) twMet = 0.68;
-else if (twL > 4.5 && twL < 5.5) twMet = 0.30;
-else if (twL > 5.5 && twL < 6.5) twMet = 0.24;
+${water ? 'metalnessFactor = 0.55;' : `
+float twMet = 0.06;
+if (twL > 3.5 && twL < 4.5) twMet = 0.78;
+else if (twL > 4.5 && twL < 5.5) twMet = 0.34;
+else if (twL > 5.5 && twL < 6.5) twMet = 0.28;
 metalnessFactor = twMet;`}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-${water ? 'roughnessFactor = mix(0.08, 0.36, wPulse);' : `
-float twR = vSurf.y * (1.10 - 0.32 * twT.a);
-if (twL > 3.5 && twL < 4.5) twR *= 0.62;
-else if (twL > 5.5 && twL < 6.5) twR = 0.16;
-roughnessFactor = clamp(twR, 0.08, 0.98);`}`)
+${water ? 'roughnessFactor = mix(0.05, 0.26, wPulse);' : `
+float twR = vSurf.y * (1.08 - 0.36 * twT.a);
+if (twL > 3.5 && twL < 4.5) twR *= 0.54;
+else if (twL > 5.5 && twL < 6.5) twR = 0.13;
+roughnessFactor = clamp(twR, 0.06, 0.98);`}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${water ? `{
   float h0 = twRipple(vTuv, uTime * uWat.y);
-  normal = twBump(-vViewPosition, normal, dFdx(h0), dFdy(h0), 0.08 * uWat.z);
+  normal = twBump(-vViewPosition, normal, dFdx(h0), dFdy(h0), 0.11 * uWat.z);
 }` : `float twH0 = texture(uTexH, vec3(vTuv, twL)).a;
 {
   vec2 cdx = dFdx(vTuv), cdy = dFdy(vTuv);
@@ -274,11 +280,19 @@ ${world ? `if (uCover.x > 0.001) {
 }` : ''}`}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float twPulse = (twL > 5.5 && twL < 6.5) ? (0.85 + 0.25 * sin(uTime * 2.6 + vTuv.x * 5.0)) : 1.0;
-totalEmissiveRadiance += diffuseColor.rgb * vSurf.w * 5.5 * twPulse;
-${water ? 'totalEmissiveRadiance += uWatB * wPulse * uWat.x * 0.85;' : ''}
-${inst ? 'totalEmissiveRadiance += vec3(1.0, 0.85, 0.65) * vFlash * 0.85;' : ''}`)
-      .replace('#include <opaque_fragment>', `${water ? 'outgoingLight += uSky * (0.45 + 3.4 * pow(1.0 - clamp(normal.z, 0.0, 1.0), 2.0));' : ''}
-${inst ? `{ float twRim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 2.6); outgoingLight += (uSky * 2.4 + vec3(0.12, 0.14, 0.16)) * twRim * 0.42; }` : ''}
+totalEmissiveRadiance += diffuseColor.rgb * vSurf.w * 5.8 * twPulse;
+${water ? 'totalEmissiveRadiance += uWatB * wPulse * uWat.x * 0.95;' : ''}
+${inst ? 'totalEmissiveRadiance += vec3(1.0, 0.85, 0.65) * vFlash * 0.90;' : ''}`)
+      .replace('#include <opaque_fragment>', `${water ? `{
+  vec3 vDirW = normalize(vViewPosition);
+  float fres = pow(1.0 - clamp(abs(dot(vDirW, normal)), 0.0, 1.0), 3.0);
+  float glint = pow(clamp(dot(reflect(-vDirW, normal), normalize(vec3(0.45, 0.72, 0.52))), 0.0, 1.0), 56.0);
+  outgoingLight += uSky * (0.55 + 4.8 * fres) + vec3(1.15, 1.05, 0.92) * glint * 1.35;
+}` : `{
+  float clSh = twCloud(vWpos.xz, uTime);
+  outgoingLight = mix(outgoingLight * clSh, outgoingLight, clamp(vSurf.w * 8.0, 0.0, 1.0));
+}`}
+${inst ? `{ float twRim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 2.5); outgoingLight += (uSky * 2.8 + vec3(0.16, 0.19, 0.22)) * twRim * 0.48; }` : ''}
 #include <opaque_fragment>`);
   };
   return mat;
@@ -290,7 +304,7 @@ function initMaterials() {
   SH.uTexA.value = dt.albedo; SH.uTexH.value = dt.height;
   MAT.world = litMaterial('world');
   MAT.inst = litMaterial('inst');
-  MAT.water = litMaterial('water', { transparent: true, opacity: 0.90 });
+  MAT.water = litMaterial('water', { transparent: true, opacity: 0.92 });
 }
 
 const ZERO3 = [0, 0, 0], WHITE = [1, 1, 1];

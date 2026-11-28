@@ -702,11 +702,11 @@ function buildZoneEnv(zone) {
   if (!R.renderer) return;
   if (!_pmrem) { _pmrem = new THREE.PMREMGenerator(R.renderer); _pmrem.compileEquirectangularShader(); }
   if (_envRT) { _envRT.dispose(); _envRT = null; }
-  const W = 128, H = 64, d = new Uint8Array(W * H * 4);
+  const W = 256, H = 128, d = new Uint8Array(W * H * 4);
   const top = new THREE.Color(zone.hemi[0]);
   const bot = new THREE.Color(zone.hemi[1]);
   const sun = new THREE.Color(zone.moon[0]);
-  const hor = top.clone().lerp(sun, 0.38);
+  const hor = top.clone().lerp(sun, 0.48);
   const sunDir = new THREE.Vector3(zone.moonPos[0], zone.moonPos[1], zone.moonPos[2]).normalize();
   const dir = new THREE.Vector3();
   for (let y = 0; y < H; y++) {
@@ -717,18 +717,19 @@ function buildZoneEnv(zone) {
       dir.set(st * Math.cos(phi), ct, st * Math.sin(phi));
       let r, g, b;
       if (ct >= 0) {
-        const k = Math.pow(ct, 0.65);
-        r = lerp(hor.r, top.r, k) * 0.95;
-        g = lerp(hor.g, top.g, k) * 0.95;
-        b = lerp(hor.b, top.b, k) * 0.95;
+        const k = Math.pow(ct, 0.58);
+        const hGlow = Math.exp(-ct * 6.5) * 0.42;
+        r = lerp(hor.r, top.r, k) * 1.12 + sun.r * hGlow;
+        g = lerp(hor.g, top.g, k) * 1.12 + sun.g * hGlow;
+        b = lerp(hor.b, top.b, k) * 1.12 + sun.b * hGlow;
       } else {
-        const k = Math.pow(-ct, 0.5);
-        r = lerp(hor.r * 0.55, bot.r * 0.65, k);
-        g = lerp(hor.g * 0.55, bot.g * 0.65, k);
-        b = lerp(hor.b * 0.55, bot.b * 0.65, k);
+        const k = Math.pow(-ct, 0.48);
+        r = lerp(hor.r * 0.62, bot.r * 0.72, k);
+        g = lerp(hor.g * 0.62, bot.g * 0.72, k);
+        b = lerp(hor.b * 0.62, bot.b * 0.72, k);
       }
       const sd = Math.max(0, dir.dot(sunDir));
-      const spec = Math.pow(sd, 18) * 1.45 + Math.pow(sd, 4) * 0.25;
+      const spec = Math.pow(sd, 36) * 2.4 + Math.pow(sd, 6) * 0.42;
       r += sun.r * spec; g += sun.g * spec; b += sun.b * spec;
       const o = (y * W + x) * 4;
       d[o] = clamp(r * 255, 0, 255);
@@ -755,7 +756,7 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
   .join('if ( directLight.visible ) RE_Direct( directLight,');
 
 const SH = {
-  uTime: { value: 0 }, uTexA: { value: null }, uTexH: { value: null }, uBump: { value: 0.088 },
+  uTime: { value: 0 }, uTexA: { value: null }, uTexH: { value: null }, uBump: { value: 0.115 },
   uSky: { value: new THREE.Color(0.06, 0.08, 0.12) }, uWind: { value: 1 },
   uCover: { value: new THREE.Vector4(0, 0.55, 0.3, 0.5) },
   uCoverCol: { value: new THREE.Vector3(0.4, 0.35, 0.25) },
@@ -767,10 +768,10 @@ const SH = {
 
 function litMaterial(kind, params = {}) {
   const mat = new THREE.MeshStandardMaterial(Object.assign({
-    vertexColors: kind !== 'water', roughness: 0.72, metalness: 0.15, envMapIntensity: 1.15,
+    vertexColors: kind !== 'water', roughness: 0.68, metalness: 0.18, envMapIntensity: kind === 'inst' ? 1.55 : 1.35,
   }, params));
   const inst = kind === 'inst', water = kind === 'water', world = !inst && !water;
-  mat.customProgramCacheKey = () => 'tw-hd-' + kind;
+  mat.customProgramCacheKey = () => 'tw-hd2-' + kind;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = SH.uTime; sh.uniforms.uTexA = SH.uTexA; sh.uniforms.uTexH = SH.uTexH;
     sh.uniforms.uBump = SH.uBump; sh.uniforms.uSky = SH.uSky; sh.uniforms.uWind = SH.uWind;
@@ -778,11 +779,10 @@ function litMaterial(kind, params = {}) {
     sh.uniforms.uWat = SH.uWat; sh.uniforms.uWatA = SH.uWatA; sh.uniforms.uWatB = SH.uWatB;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aSurf; varying vec4 vSurf; varying vec2 vTuv; uniform float uTime; uniform float uWind;
-${world ? 'varying vec3 vWpos;' : ''}
+attribute vec4 aSurf; varying vec4 vSurf; varying vec2 vTuv; varying vec3 vWpos; uniform float uTime; uniform float uWind;
 ${inst ? 'attribute float aFlash; varying float vFlash;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-${world ? 'vWpos = (modelMatrix * vec4(transformed, 1.0)).xyz;' : ''}`)
+${inst ? 'vWpos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;' : 'vWpos = (modelMatrix * vec4(transformed, 1.0)).xyz;'}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vSurf = aSurf; vTuv = uv;
 ${inst ? 'vFlash = aFlash;' : ''}
@@ -796,8 +796,7 @@ ${world ? `if (aSurf.z > 0.0) {
 precision highp sampler2DArray;
 uniform sampler2DArray uTexA; uniform sampler2DArray uTexH; uniform float uBump; uniform float uTime; uniform vec3 uSky;
 uniform vec4 uCover; uniform vec3 uCoverCol; uniform vec4 uCoverP; uniform vec4 uWat; uniform vec3 uWatA; uniform vec3 uWatB;
-varying vec4 vSurf; varying vec2 vTuv;
-${world ? 'varying vec3 vWpos;' : ''}
+varying vec4 vSurf; varying vec2 vTuv; varying vec3 vWpos;
 ${inst ? 'varying float vFlash;' : ''}
 vec3 twBump(vec3 P, vec3 N, float dBx, float dBy, float sc) {
   vec3 dPdx = dFdx(P), dPdy = dFdy(P);
@@ -809,33 +808,40 @@ vec3 twBump(vec3 P, vec3 N, float dBx, float dBy, float sc) {
 float twH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float twN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(twH(i), twH(i + vec2(1.0, 0.0)), f.x), mix(twH(i + vec2(0.0, 1.0)), twH(i + vec2(1.0, 1.0)), f.x), f.y); }
+float twCloud(vec2 xz, float t) {
+  vec2 p = xz * 0.036 + vec2(t * 0.016, t * 0.009);
+  float c = twN(p) * 0.62 + twN(p * 2.15 - vec2(t * 0.01, -t * 0.006)) * 0.38;
+  return mix(0.76, 1.09, smoothstep(0.32, 0.72, c));
+}
 float twRipple(vec2 p, float t) {
-  return twN(vec2(p.x * 2.2, p.y * 1.4 - t * 0.6)) + twN(vec2(p.x * 5.0 + 3.1, p.y * 3.0 - t * 0.9)) * 0.6;
+  return twN(vec2(p.x * 2.4 + t * 0.18, p.y * 1.6 - t * 0.55))
+       + twN(vec2(p.x * 5.6 - t * 0.28 + 3.1, p.y * 3.4 - t * 0.85)) * 0.55
+       + twN(vec2(p.x * 11.0 + 7.2, p.y * 9.5 + t * 1.1)) * 0.25;
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float twL = floor(vSurf.x + 0.5);
 ${water ? `vec4 twT = vec4(0.5);
-float wn1 = twN(vTuv * vec2(1.8, 1.2) + uTime * 0.08), wn2 = twN(vTuv * vec2(4.4, 3.0) - uTime * 0.14);
-float wPulse = smoothstep(0.50, 0.84, wn1 * 0.6 + wn2 * 0.4);
-diffuseColor.rgb = mix(uWatA, uWatB, wPulse * uWat.w);` :
+float wn1 = twN(vTuv * vec2(1.8, 1.2) + uTime * 0.08), wn2 = twN(vTuv * vec2(4.6, 3.2) - uTime * 0.14);
+float wPulse = smoothstep(0.46, 0.84, wn1 * 0.58 + wn2 * 0.42);
+diffuseColor.rgb = mix(uWatA, uWatB, wPulse * max(0.38, uWat.w));` :
 'vec4 twT = texture(uTexA, vec3(vTuv, twL)); diffuseColor.rgb *= twT.rgb * 2.0;'}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-${water ? 'metalnessFactor = 0.35;' : `
-float twMet = 0.05;
-if (twL > 3.5 && twL < 4.5) twMet = 0.68;
-else if (twL > 4.5 && twL < 5.5) twMet = 0.30;
-else if (twL > 5.5 && twL < 6.5) twMet = 0.24;
+${water ? 'metalnessFactor = 0.55;' : `
+float twMet = 0.06;
+if (twL > 3.5 && twL < 4.5) twMet = 0.78;
+else if (twL > 4.5 && twL < 5.5) twMet = 0.34;
+else if (twL > 5.5 && twL < 6.5) twMet = 0.28;
 metalnessFactor = twMet;`}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-${water ? 'roughnessFactor = mix(0.08, 0.36, wPulse);' : `
-float twR = vSurf.y * (1.10 - 0.32 * twT.a);
-if (twL > 3.5 && twL < 4.5) twR *= 0.62;
-else if (twL > 5.5 && twL < 6.5) twR = 0.16;
-roughnessFactor = clamp(twR, 0.08, 0.98);`}`)
+${water ? 'roughnessFactor = mix(0.05, 0.26, wPulse);' : `
+float twR = vSurf.y * (1.08 - 0.36 * twT.a);
+if (twL > 3.5 && twL < 4.5) twR *= 0.54;
+else if (twL > 5.5 && twL < 6.5) twR = 0.13;
+roughnessFactor = clamp(twR, 0.06, 0.98);`}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${water ? `{
   float h0 = twRipple(vTuv, uTime * uWat.y);
-  normal = twBump(-vViewPosition, normal, dFdx(h0), dFdy(h0), 0.08 * uWat.z);
+  normal = twBump(-vViewPosition, normal, dFdx(h0), dFdy(h0), 0.11 * uWat.z);
 }` : `float twH0 = texture(uTexH, vec3(vTuv, twL)).a;
 {
   vec2 cdx = dFdx(vTuv), cdy = dFdy(vTuv);
@@ -854,11 +860,19 @@ ${world ? `if (uCover.x > 0.001) {
 }` : ''}`}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float twPulse = (twL > 5.5 && twL < 6.5) ? (0.85 + 0.25 * sin(uTime * 2.6 + vTuv.x * 5.0)) : 1.0;
-totalEmissiveRadiance += diffuseColor.rgb * vSurf.w * 5.5 * twPulse;
-${water ? 'totalEmissiveRadiance += uWatB * wPulse * uWat.x * 0.85;' : ''}
-${inst ? 'totalEmissiveRadiance += vec3(1.0, 0.85, 0.65) * vFlash * 0.85;' : ''}`)
-      .replace('#include <opaque_fragment>', `${water ? 'outgoingLight += uSky * (0.45 + 3.4 * pow(1.0 - clamp(normal.z, 0.0, 1.0), 2.0));' : ''}
-${inst ? `{ float twRim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 2.6); outgoingLight += (uSky * 2.4 + vec3(0.12, 0.14, 0.16)) * twRim * 0.42; }` : ''}
+totalEmissiveRadiance += diffuseColor.rgb * vSurf.w * 5.8 * twPulse;
+${water ? 'totalEmissiveRadiance += uWatB * wPulse * uWat.x * 0.95;' : ''}
+${inst ? 'totalEmissiveRadiance += vec3(1.0, 0.85, 0.65) * vFlash * 0.90;' : ''}`)
+      .replace('#include <opaque_fragment>', `${water ? `{
+  vec3 vDirW = normalize(vViewPosition);
+  float fres = pow(1.0 - clamp(abs(dot(vDirW, normal)), 0.0, 1.0), 3.0);
+  float glint = pow(clamp(dot(reflect(-vDirW, normal), normalize(vec3(0.45, 0.72, 0.52))), 0.0, 1.0), 56.0);
+  outgoingLight += uSky * (0.55 + 4.8 * fres) + vec3(1.15, 1.05, 0.92) * glint * 1.35;
+}` : `{
+  float clSh = twCloud(vWpos.xz, uTime);
+  outgoingLight = mix(outgoingLight * clSh, outgoingLight, clamp(vSurf.w * 8.0, 0.0, 1.0));
+}`}
+${inst ? `{ float twRim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 2.5); outgoingLight += (uSky * 2.8 + vec3(0.16, 0.19, 0.22)) * twRim * 0.48; }` : ''}
 #include <opaque_fragment>`);
   };
   return mat;
@@ -870,7 +884,7 @@ function initMaterials() {
   SH.uTexA.value = dt.albedo; SH.uTexH.value = dt.height;
   MAT.world = litMaterial('world');
   MAT.inst = litMaterial('inst');
-  MAT.water = litMaterial('water', { transparent: true, opacity: 0.90 });
+  MAT.water = litMaterial('water', { transparent: true, opacity: 0.92 });
 }
 
 const ZERO3 = [0, 0, 0], WHITE = [1, 1, 1];
@@ -1077,10 +1091,12 @@ function setVisualMode(hd) {
     SH.uTexA.value.magFilter = R.hdMode ? THREE.LinearFilter : THREE.NearestFilter;
     SH.uTexA.value.needsUpdate = true;
   }
+  if (R.perspCam && R.orthoCam) R.cam = R.hdMode ? R.perspCam : R.orthoCam;
+  if (R.mats.atmo) R.mats.atmo.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
   if (R.mats.comp) {
     R.mats.comp.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
-    R.mats.comp.uniforms.uGrade.value.z = R.hdMode ? 0.22 : 0.44;
-    R.mats.comp.uniforms.uBloom.value.set(R.hdMode ? 0.24 : 0.36, R.hdMode ? 0.34 : 0.52, 30);
+    R.mats.comp.uniforms.uGrade.value.z = R.hdMode ? 0.20 : 0.44;
+    R.mats.comp.uniforms.uBloom.value.set(R.hdMode ? 0.26 : 0.36, R.hdMode ? 0.36 : 0.52, 30);
   }
   if (R.mats.up) {
     R.mats.up.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
@@ -1098,8 +1114,11 @@ function initRenderer() {
   r.setClearColor(new THREE.Color(0.015, 0.02, 0.028), 1);
   r.info.autoReset = false;
   R.scene = new THREE.Scene();
-  R.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260);
-  R.scene.add(R.cam);
+  R.orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260);
+  R.perspCam = new THREE.PerspectiveCamera(32, 1.6, 2, 340);
+  R.cam = R.hdMode ? R.perspCam : R.orthoCam;
+  R.scene.add(R.orthoCam);
+  R.scene.add(R.perspCam);
   for (let i = 0; i < R.NL; i++) { R.lightPos.push(new THREE.Vector3()); R.lightCol.push(new THREE.Vector3()); }
 
   const g = new THREE.BufferGeometry();
@@ -1113,7 +1132,7 @@ function initRenderer() {
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D tColor; uniform sampler2D tDepth;
-uniform mat4 uInvVP; uniform vec3 uCamDir; uniform vec2 uPx;
+uniform mat4 uInvVP; uniform vec3 uCamDir; uniform vec3 uCamPos; uniform vec2 uPx; uniform float uHd;
 uniform vec3 uLightPos[${R.NL}]; uniform vec3 uLightCol[${R.NL}];
 uniform vec3 uMistAmb; uniform vec4 uMist;
 uniform vec3 uAO; uniform vec3 uBgTop; uniform vec3 uBgBot;
@@ -1122,9 +1141,11 @@ ${GLSL_BAYER}
 vec3 wpos(vec2 uv, float d){ vec4 p = uInvVP * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y); }
+float fbm2(vec2 p){ return vn(p) * 0.55 + vn(p * 2.13 + 3.7) * 0.28 + vn(p * 4.41 - 1.9) * 0.17; }
 void main(){
   vec3 col = texture2D(tColor, vUv).rgb;
   float d = texture2D(tDepth, vUv).x;
+  vec3 horCol = mix(uBgBot * 1.45, uBgTop * 2.25 + uMistAmb * 0.85, 0.55);
   if (d < 0.9999) {
     vec3 P = wpos(vUv, d);
     float dr = texture2D(tDepth, vUv + vec2(uPx.x, 0.0)).x, dl = texture2D(tDepth, vUv - vec2(uPx.x, 0.0)).x;
@@ -1148,15 +1169,26 @@ void main(){
     vec3 L = uMistAmb; vec3 Pm = P + vec3(0.0, 0.4, 0.0);
     for (int i = 0; i < ${R.NL}; i++) { vec3 dv = uLightPos[i] - Pm; L += uLightCol[i] / (dot(dv, dv) + 3.0); }
     col = mix(col, L * uMist.w, f);
+    if (uHd > 0.5) {
+      float edgeDist = max(abs(P.x), abs(P.z));
+      float camDist = length(P - uCamPos);
+      float haze = smoothstep(32.0, 128.0, edgeDist) * 0.78 + smoothstep(78.0, 210.0, camDist) * 0.42;
+      col = mix(col, horCol, clamp(haze, 0.0, 0.88));
+    }
   } else {
-    // Rich atmospheric tactical backdrop gradient behind diorama slab
+    // Cinematic War-Sky Backdrop with Drifting Storm Clouds & Glowing Horizon
     float g = smoothstep(0.0, 1.0, vUv.y);
-    float rad = 1.0 - smoothstep(0.15, 0.95, length(vUv - vec2(0.5, 0.46)));
-    col = mix(uBgBot, uBgTop, g) + uBgTop * rad * 0.35;
+    float rad = 1.0 - smoothstep(0.12, 0.95, length(vUv - vec2(0.5, 0.36)));
+    col = mix(horCol, uBgTop * 1.15, pow(g, 0.75)) + uMistAmb * rad * 0.42;
+    if (uHd > 0.5) {
+      float cl = fbm2(vec2(vUv.x * 4.5 + uWind.x * 0.35, vUv.y * 6.0 - uWind.y * 0.25));
+      float clMask = smoothstep(0.38, 0.78, cl) * smoothstep(0.0, 0.45, vUv.y);
+      col = mix(col, horCol * 1.38 + uMistAmb * 0.45, clMask * 0.42);
+    }
   }
   gl_FragColor = vec4(col, 1.0);
 }`, {
-    tColor: { value: null }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uCamDir: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() },
+    tColor: { value: null }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uCamDir: { value: new THREE.Vector3() }, uCamPos: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() }, uHd: { value: 1.0 },
     uLightPos: { value: R.lightPos }, uLightCol: { value: R.lightCol },
     uMistAmb: { value: new THREE.Vector3(0.14, 0.14, 0.12) }, uMist: { value: new THREE.Vector4(-0.1, 0.55, 0.55, 0.16) },
     uAO: { value: new THREE.Vector3(0.95, 16, 0.9) },
@@ -1356,6 +1388,7 @@ function renderFrame() {
   u.tColor.value = T.scene.texture; u.tDepth.value = T.scene.depthTexture;
   _ivp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); u.uInvVP.value.copy(_ivp);
   cam.getWorldDirection(u.uCamDir.value);
+  u.uCamPos.value.copy(cam.position);
   u.uAO.value.y = (R.hdMode ? 0.65 : 0.85) / R.px;
   u.uWind.value.set(SH.uTime.value * 0.045, SH.uTime.value * 0.02);
   fsPass(M.atmo, T.atmo);
@@ -1976,6 +2009,68 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
     pieces.push({ kind: 'prop', mesh: fMesh, cx: 0, cy: 0, cz: 0, spin: new THREE.Vector3(0.4, 0.2, 0.4), delay: 0 });
   }
 
+  // Vast Seamless Horizon Terrain Skirt + Distant Ridges / Landmarks (HD Perspective Mode!)
+  let horizonMesh = null;
+  {
+    const HS = new Soup();
+    const rings = [MAP_H - 0.1, 38, 56, 84, 122, 168];
+    const segs = 28;
+    const hFar = (wx, wz) => {
+      const ed = Math.max(Math.abs(wx), Math.abs(wz));
+      const t = sat((ed - MAP_H) / 48);
+      const baseH = heightAt(clamp(wx, -MAP_H, MAP_H), clamp(wz, -MAP_H, MAP_H));
+      const ridge = (fbm(wx * 0.032 + 11, wz * 0.032 - 7, 91, 3) - 0.36) * 16.0 * t * t;
+      const canyon = Math.max(0, fbm(wx * 0.055 - 4, wz * 0.055 + 9, 43, 2) - 0.56) * 26.0 * smooth(36, 90, ed);
+      return baseH * (1 - t * 0.65) + ridge + canyon - 0.03 * smooth(MAP_H, MAP_H + 8, ed);
+    };
+    const ringPt = (r, idx) => {
+      const side = Math.floor(idx / segs) % 4, u = (idx % segs) / segs * 2 - 1;
+      let x = 0, z = 0;
+      if (side === 0) { x = u * r; z = -r; }
+      else if (side === 1) { x = r; z = u * r; }
+      else if (side === 2) { x = -u * r; z = r; }
+      else { x = -r; z = -u * r; }
+      return [x, hFar(x, z), z];
+    };
+    const tot = segs * 4;
+    for (let ri = 0; ri < rings.length - 1; ri++) {
+      const r0 = rings[ri], r1 = rings[ri + 1];
+      for (let i = 0; i < tot; i++) {
+        const i1 = (i + 1) % tot;
+        const p00 = ringPt(r0, i), p10 = ringPt(r0, i1);
+        const p01 = ringPt(r1, i), p11 = ringPt(r1, i1);
+        const ym = (p00[1] + p10[1] + p01[1] + p11[1]) * 0.25;
+        const isRock = ym > 2.4;
+        const col = isRock ? mixC(cRockD, cRock, 0.45) : mixC(cEarthD, cEarth, ri === 0 ? 0.56 : 0.42);
+        HS.tri(p00, p10, p01, col, isRock ? L_ROCK : L_DIRT, 0.96, { uvs: 0.12 });
+        HS.tri(p10, p11, p01, col, isRock ? L_ROCK : L_DIRT, 0.96, { uvs: 0.12 });
+      }
+    }
+    // Distant Biome Horizon Silhouettes (Ruined Towers / Canyon Buttes / Redzone Crystal Spires)
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * TAU + rng.range(-0.08, 0.08);
+      const rad = rng.range(52, 108);
+      const dx = Math.cos(a) * rad, dz = Math.sin(a) * rad;
+      const dy = hFar(dx, dz);
+      if (zIdx === 1) {
+        const th = rng.range(6, 16), tw = rng.range(3.5, 6.5);
+        HS.box(tw, th, tw, dx, dy + th * 0.45, dz, mixC(cConcD, cRockD, 0.5), { l: L_CONC, rough: 0.88 });
+      } else if (zIdx === 2) {
+        HS.shard(rng.range(1.4, 2.8), rng.range(8, 17), dx, dy + 4, dz, i % 3 === 0 ? COL.tibB : COL.tibG, { l: L_CRYSTAL, emis: 0.45, r: [rng.range(-0.2, 0.2), a, rng.range(-0.2, 0.2)] });
+      } else if (zIdx === 3) {
+        const sh = rng.range(7, 15);
+        HS.cyl(rng.range(1.8, 3.2), sh, dx, dy + sh * 0.45, dz, mixC(cRockD, C(0x525c64), 0.5), { n: 8, l: L_STEEL });
+      } else {
+        const mh = rng.range(6, 15), mr = rng.range(4.5, 9.5);
+        HS.cyl(mr, mh, dx, dy + mh * 0.4, dz, mixC(cRockD, cRock, 0.35), { n: 7, rt: 0.58, l: L_ROCK });
+      }
+    }
+    horizonMesh = new THREE.Mesh(HS.build(), MAT.world);
+    horizonMesh.receiveShadow = false; horizonMesh.castShadow = false;
+    horizonMesh.visible = R.hdMode;
+    group.add(horizonMesh);
+  }
+
   // 3D Terrain-Hugging Fog of War / Shroud Mesh (1 draw call, bilinear smoothed!)
   const fogData = new Uint8Array(MAP_N * MAP_N * 4);
   for (let i = 0; i < MAP_N * MAP_N; i++) {
@@ -2173,7 +2268,7 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
   }
 
   return {
-    zone, zoneIdx: zIdx, seed, is2v2, isFFA, matchMode: mode, group, pieces, pBase, eBase, bases,
+    zone, zoneIdx: zIdx, seed, is2v2, isFFA, matchMode: mode, group, pieces, horizonMesh, pBase, eBase, bases,
     garrisonSpots, spikeSpots, fogMesh, fogTex, fogData,
     heightAt, roadFactor, riverFactor, tib, fissures, envLights,
     navW, navH, staticBlock, dynBlock, isBlocked, markBuilding, canPlace, findPath, toCell,
@@ -2299,7 +2394,7 @@ function collectMistLights() {
 // =========================================================================
 const FX = {
   add: [], alpha: [], parts: [], smoke: [], timed: [], beams: [], debris: [], weather: [],
-  scars: [], popups: [], stormT: 6,
+  scars: [], tracks: [], wrecks: [], popups: [], stormT: 6,
   shake: 0, shakeX: 0, shakeY: 0,
   addMesh: null, alphaMesh: null, beamMesh: null,
 };
@@ -2321,9 +2416,9 @@ function makeSpriteBatch(cap, additive) {
     uniforms: { uTime: SH.uTime },
     vertexShader: `
 attribute vec3 aPos; attribute vec4 aSz; attribute vec4 aCol; attribute vec4 aKind;
-varying vec2 vUv; varying vec4 vCol; varying vec4 vKind;
+varying vec2 vUv; varying vec4 vCol; varying vec4 vKind; varying float vSeed;
 void main(){
-  vUv = uv; vCol = aCol; vKind = aKind;
+  vUv = uv; vCol = aCol; vKind = aKind; vSeed = aSz.z;
   vec2 p = position.xy * aSz.xy;
   vec3 wp;
   if (aKind.w > 0.5) {
@@ -2340,11 +2435,17 @@ void main(){
 }`,
     fragmentShader: `
 precision highp float;
-varying vec2 vUv; varying vec4 vCol; varying vec4 vKind;
+uniform float uTime;
+varying vec2 vUv; varying vec4 vCol; varying vec4 vKind; varying float vSeed;
+float shH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float shN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(shH(i), shH(i + vec2(1.0, 0.0)), f.x), mix(shH(i + vec2(0.0, 1.0)), shH(i + vec2(1.0, 1.0)), f.x), f.y); }
+float shFbm(vec2 p){ return shN(p) * 0.56 + shN(p * 2.15 + 3.1) * 0.28 + shN(p * 4.4 - 1.7) * 0.16; }
 void main(){
   vec2 q = vUv * 2.0 - 1.0;
   float r = length(q);
   float k = vKind.x;
+  vec3 rgb = vCol.rgb;
   float a = 0.0;
   if (k < 0.5) {
     // Soft radial glow / spark
@@ -2358,16 +2459,43 @@ void main(){
       a *= step(0.0, sin(ang * 12.0));
     }
   } else if (k < 2.5) {
-    // Soft smoke puff
-    a = smoothstep(1.0, 0.15, r) * 0.85;
+    // Volumetric billowing smoke puff with sunlit top & shadowed underside
+    float n = shFbm(q * 2.3 + vec2(vSeed * 1.9, -uTime * 0.45));
+    float d = r + (n - 0.5) * 0.48;
+    a = smoothstep(0.96, 0.28, d) * 0.88;
+    float shade = clamp(0.62 + q.y * 0.42 + (n - 0.5) * 0.5, 0.28, 1.45);
+    rgb *= shade;
+  } else if (k < 3.5) {
+    // Boiling turbulent fireball / explosion plume
+    float n = shFbm(q * 2.8 + vec2(vSeed * 2.3, -uTime * 1.6));
+    float d = r + (n - 0.45) * 0.52;
+    a = smoothstep(0.98, 0.18, d);
+    float hot = smoothstep(0.62, 0.08, d);
+    rgb = mix(rgb * 0.65, rgb * 1.55 + vec3(0.45, 0.35, 0.18), hot);
+  } else if (k < 4.5) {
+    // 3D-shaded blast crater with jagged scorch streaks & raised dirt rim
+    float ang = atan(q.y, q.x);
+    float rays = shN(vec2(ang * 4.5 + vSeed, r * 2.2));
+    float cr = r + (rays - 0.5) * 0.28;
+    float pit = smoothstep(0.66, 0.22, cr);
+    float rim = smoothstep(0.22, 0.0, abs(cr - 0.70));
+    float outer = smoothstep(0.98, 0.52, cr) * 0.45;
+    a = clamp(pit * 0.82 + rim * 0.48 + outer, 0.0, 0.92);
+    float rimLit = clamp(0.65 + (q.x * 0.55 + q.y * 0.55), 0.35, 1.35);
+    rgb = mix(vec3(0.03, 0.025, 0.02), vec3(0.22, 0.18, 0.14) * rimLit, rim * (1.0 - pit * 0.7));
+  } else if (k < 5.5) {
+    // Crisp twin tank tread track mark
+    float edge = smoothstep(0.95, 0.65, abs(q.x)) * smoothstep(0.95, 0.55, abs(q.y));
+    float tracks = smoothstep(0.26, 0.16, abs(abs(q.x) - 0.64));
+    float bars = 0.6 + 0.4 * step(0.0, sin(q.y * 16.0));
+    a = edge * tracks * bars * 0.72;
   } else {
-    // Diamond / crosshair target marker
-    float d = abs(q.x) + abs(q.y);
-    a = smoothstep(0.12, 0.0, abs(d - 0.7)) + smoothstep(0.22, 0.0, r);
+    // Smooth grounded contact shadow
+    a = smoothstep(1.0, 0.12, r) * 0.62;
   }
   a *= vCol.a;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(vCol.rgb, a);
+  gl_FragColor = vec4(rgb, a);
 }`,
   });
   const mesh = new THREE.Mesh(inst, mat);
@@ -2377,8 +2505,8 @@ void main(){
 }
 
 function initFX() {
-  FX.addMesh = makeSpriteBatch(1400, true);
-  FX.alphaMesh = makeSpriteBatch(900, false);
+  FX.addMesh = makeSpriteBatch(1600, true);
+  FX.alphaMesh = makeSpriteBatch(1500, false);
   // Pre-seed ambient weather particles
   for (let i = 0; i < 120; i++) {
     FX.weather.push({
@@ -2428,10 +2556,24 @@ function fxBeam(x0, y0, z0, x1, y1, z1, rad, colorHex, dur, coreWhite = true) {
   FX.beams.push({ mesh, core, rad, len, t: 0, dur });
 }
 
-function fxScar(x, z, diam, glow = null, life = 38) {
-  if (FX.scars.length > 52) FX.scars.shift();
+function fxScar(x, z, diam, glow = null, life = 42) {
+  if (FX.scars.length > 64) FX.scars.shift();
   const y = G.M ? G.M.heightAt(x, z) + 0.04 : 0.04;
   FX.scars.push({ x, y, z, diam, rot: rr(0, TAU), glow, t: 0, life });
+}
+function fxTrack(x, z, yaw, w = 1.0, l = 1.2) {
+  if (FX.tracks.length > 220) FX.tracks.shift();
+  const y = G.M ? G.M.heightAt(x, z) + 0.03 : 0.03;
+  FX.tracks.push({ x, y, z, yaw, w, l, t: 0, life: 13 });
+}
+function addWreck(batch, x, y, z, yaw, scale = 1) {
+  if (!batch) return;
+  if (FX.wrecks.length > 26) FX.wrecks.shift();
+  FX.wrecks.push({
+    batch, x, y, z, yaw,
+    pitch: rr(-0.18, 0.18), roll: rr(-0.24, 0.24),
+    scale, t: 0, life: rr(16, 23), smkT: 0,
+  });
 }
 function fxPopup(x, y, z, text, col = '#56ff88') {
   if (FX.popups.length > 24) FX.popups.shift();
@@ -2465,22 +2607,24 @@ function fxLightning(x, z, colHex = 0x58ffb0) {
 
 function fxExplosion(x, y, z, sc = 1, nuke = false) {
   const col = nuke ? 0x60ff70 : 0xff8c30;
-  lightFlash(x, y + 1.2 * sc, z, col, (nuke ? 1800 : 460) * sc, nuke ? 1.4 : 0.45, (nuke ? 45 : 18) * sc);
+  lightFlash(x, y + 1.2 * sc, z, col, (nuke ? 2000 : 520) * sc, nuke ? 1.5 : 0.5, (nuke ? 48 : 20) * sc);
   FX.shake = Math.min(2.2, FX.shake + (nuke ? 1.8 : 0.35 * sc));
-  if (sc >= 0.72) fxScar(x, z, sc * (nuke ? 4.8 : 2.3), nuke ? [0.4, 2.5, 0.65] : [1.8, 0.55, 0.12], nuke ? 55 : 32);
+  if (sc >= 0.65) fxScar(x, z, sc * (nuke ? 5.2 : 2.5), nuke ? [0.4, 2.5, 0.65] : [2.1, 0.65, 0.15], nuke ? 60 : 38);
   if (nuke) triggerShockwave(x, y, z, 1.35, 1.15, 0.95);
   else if (sc >= 1.3) triggerShockwave(x, y, z, 0.55, 0.65, 0.28);
-  fxTimed(x, y + 0.25, z, 0.6 * sc, 3.8 * sc, nuke ? 0.5 : 2.8, nuke ? 2.6 : 1.4, nuke ? 0.6 : 0.3, 0.95, 0.38 * sc, 0, 0);
-  fxTimed(x, y + 0.12, z, 0.4 * sc, 5.2 * sc, nuke ? 0.4 : 2.2, nuke ? 2.4 : 1.2, nuke ? 0.5 : 0.3, 0.85, 0.55 * sc, 1, 1, 0.14);
-  const n = Math.min(36, Math.round(14 * sc));
+  // Boiling volumetric fireball core + outer shockwave ring
+  fxTimed(x, y + 0.35 * sc, z, 0.7 * sc, 3.9 * sc, nuke ? 0.5 : 2.9, nuke ? 2.8 : 1.35, nuke ? 0.6 : 0.25, 0.96, 0.44 * sc, 3, 0);
+  fxTimed(x + rr(-0.3, 0.3) * sc, y + 0.65 * sc, z + rr(-0.3, 0.3) * sc, 0.5 * sc, 3.1 * sc, nuke ? 0.6 : 2.6, nuke ? 2.5 : 0.9, nuke ? 0.5 : 0.18, 0.85, 0.56 * sc, 3, 0);
+  fxTimed(x, y + 0.12, z, 0.4 * sc, 5.4 * sc, nuke ? 0.4 : 2.4, nuke ? 2.5 : 1.25, nuke ? 0.5 : 0.3, 0.88, 0.55 * sc, 1, 1, 0.14);
+  const n = Math.min(36, Math.round(16 * sc));
   for (let i = 0; i < n; i++) {
-    const a = rr(0, TAU), sp = rr(1.8, 6.5) * sc;
-    fxPart(x, y + 0.3, z, Math.cos(a) * sp, rr(2.5, 8.5) * sc, Math.sin(a) * sp, rr(0.35, 0.95), rr(0.14, 0.32) * sc,
-      nuke ? rr(0.4, 1.2) : rr(2.0, 3.2), nuke ? rr(1.8, 3.0) : rr(0.7, 1.5), nuke ? 0.4 : 0.15, { grav: 11 });
+    const a = rr(0, TAU), sp = rr(1.8, 7.0) * sc;
+    fxPart(x, y + 0.3, z, Math.cos(a) * sp, rr(2.5, 9.0) * sc, Math.sin(a) * sp, rr(0.35, 1.0), rr(0.14, 0.34) * sc,
+      nuke ? rr(0.4, 1.2) : rr(2.2, 3.4), nuke ? rr(1.8, 3.0) : rr(0.75, 1.55), nuke ? 0.4 : 0.15, { grav: 11 });
   }
-  for (let i = 0; i < Math.round(6 * sc); i++) {
-    fxSmoke(x + rr(-0.4, 0.4) * sc, y + 0.4, z + rr(-0.4, 0.4) * sc, rr(-0.6, 0.6), rr(1.2, 3.0) * sc, rr(-0.6, 0.6),
-      rr(1.1, 2.4) * sc, 0.55 * sc, 2.2 * sc, 0.12, 0.12, 0.13, 0.62);
+  for (let i = 0; i < Math.round(7 * sc); i++) {
+    fxSmoke(x + rr(-0.5, 0.5) * sc, y + 0.45, z + rr(-0.5, 0.5) * sc, rr(-0.6, 0.6), rr(1.3, 3.2) * sc, rr(-0.6, 0.6),
+      rr(1.4, 2.8) * sc, 0.65 * sc, 2.6 * sc, 0.16, 0.15, 0.15, 0.70);
   }
 }
 
@@ -2496,7 +2640,7 @@ function addDebris(batch, x, y, z, vx, vy, vz, scale = 1, tint = null) {
 
 function clearFX() {
   FX.parts.length = 0; FX.smoke.length = 0; FX.timed.length = 0; FX.debris.length = 0;
-  FX.scars.length = 0; FX.popups.length = 0;
+  FX.scars.length = 0; FX.tracks.length = 0; FX.wrecks.length = 0; FX.popups.length = 0;
   R.shock.str = 0; R.flash = 0; R.lightning = 0;
   for (const b of FX.beams) {
     R.scene.remove(b.mesh); b.mesh.material.dispose();
@@ -2520,15 +2664,38 @@ function updateFX(dt, t) {
   R.flash = Math.max(0, R.flash - dt * 2.6);
   R.lightning = Math.max(0, R.lightning - dt * 4.5);
 
-  // Persistent battlefield scorch craters & cooling superweapon glass rings
+  // Persistent tank tread tracks
+  for (let i = FX.tracks.length - 1; i >= 0; i--) {
+    const tr = FX.tracks[i]; tr.t += dt;
+    if (tr.t >= tr.life) { swapRemove(FX.tracks, i); continue; }
+    const fade = smooth(tr.life, tr.life - 4, tr.t);
+    fxPush(FX.alpha, tr.x, tr.y, tr.z, tr.w, tr.l, -tr.yaw, 0.06, 0.05, 0.04, 0.34 * fade, 5, 0, 0, 1);
+  }
+  // Persistent battlefield 3D-shaded scorch craters & cooling superweapon glass rings
   for (let i = FX.scars.length - 1; i >= 0; i--) {
     const s = FX.scars[i]; s.t += dt;
     if (s.t >= s.life) { swapRemove(FX.scars, i); continue; }
     const fade = smooth(s.life, s.life - 6, s.t);
-    fxPush(FX.alpha, s.x, s.y, s.z, s.diam, s.diam, s.rot, 0.04, 0.035, 0.03, 0.58 * fade, 2, 0, 0, 1);
+    fxPush(FX.alpha, s.x, s.y, s.z, s.diam, s.diam, s.rot, 0.05, 0.04, 0.035, 0.85 * fade, 4, 0, 0, 1);
     if (s.glow && s.t < 9) {
       const gk = (1 - s.t / 9) * (0.7 + 0.3 * Math.sin(t * 5 + i));
-      fxPush(FX.add, s.x, s.y + 0.02, s.z, s.diam * 0.72, s.diam * 0.72, s.rot, s.glow[0], s.glow[1], s.glow[2], 0.52 * gk, 1, 0.16, 0, 1);
+      fxPush(FX.add, s.x, s.y + 0.02, s.z, s.diam * 0.72, s.diam * 0.72, s.rot, s.glow[0], s.glow[1], s.glow[2], 0.56 * gk, 1, 0.16, 0, 1);
+    }
+  }
+  // Smoking charred 3D burning unit hulks
+  for (let i = FX.wrecks.length - 1; i >= 0; i--) {
+    const w = FX.wrecks[i]; w.t += dt; w.smkT -= dt;
+    if (w.t >= w.life) { swapRemove(FX.wrecks, i); continue; }
+    const sink = smooth(w.life - 3.0, w.life, w.t) * 0.75;
+    _dq.setFromEuler(_de.set(w.pitch, w.yaw, w.roll, 'YXZ'));
+    _dm.compose(_dv.set(w.x, w.y - sink, w.z), _dq, _ds.set(w.scale, w.scale, w.scale));
+    w.batch.put(_dm, 0, [0.22, 0.20, 0.20]);
+    if (w.smkT <= 0 && w.t < w.life - 3.5) {
+      w.smkT = rr(0.28, 0.52);
+      fxSmoke(w.x + rr(-0.25, 0.25), w.y + 0.35, w.z + rr(-0.25, 0.25), rr(-0.25, 0.25), rr(0.9, 1.6), rr(-0.25, 0.25), rr(1.3, 2.2), 0.38 * w.scale, 1.35 * w.scale, 0.12, 0.11, 0.11, 0.56);
+      if (w.t < 9 && rnd() < 0.55) {
+        fxPart(w.x + rr(-0.2, 0.2), w.y + 0.3, w.z + rr(-0.2, 0.2), rr(-0.4, 0.4), rr(1.2, 2.6), rr(-0.4, 0.4), rr(0.35, 0.65), 0.22 * w.scale, 2.8, 1.1, 0.2, { grav: -1.5, drag: 1.0 });
+      }
     }
   }
   // Floating world popups (+$credits, veterancy promotions)
@@ -2554,14 +2721,14 @@ function updateFX(dt, t) {
     if (s.t >= s.life) { swapRemove(FX.smoke, i); continue; }
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     const u = s.t / s.life, sz = lerp(s.sz0, s.sz1, easeOut(u));
-    fxPush(FX.alpha, s.x, s.y, s.z, sz, sz, u * 1.5, s.r, s.g, s.b, s.a * (1 - u) * smooth(0, 0.12, u), 2);
+    fxPush(FX.alpha, s.x, s.y, s.z, sz, sz, u * 1.4 + i * 0.7, s.r, s.g, s.b, s.a * (1 - u) * smooth(0, 0.12, u), 2);
   }
   // Timed flashes / shockwaves
   for (let i = FX.timed.length - 1; i >= 0; i--) {
     const e = FX.timed[i]; e.t += dt;
     if (e.t >= e.life) { swapRemove(FX.timed, i); continue; }
     const u = e.t / e.life, sz = lerp(e.sz0, e.sz1, easeOut(u));
-    fxPush(FX.add, e.x, e.y, e.z, sz, sz, 0, e.r, e.g, e.b, e.a * (1 - u), e.kind, e.thick, 0, e.flat);
+    fxPush(FX.add, e.x, e.y, e.z, sz, sz, i * 1.1, e.r, e.g, e.b, e.a * (1 - u), e.kind, e.thick, 0, e.flat);
   }
   // 3D Energy Beams
   for (let i = FX.beams.length - 1; i >= 0; i--) {
@@ -4887,6 +5054,10 @@ function killUnit(u) {
   if (u.def.armor !== 'inf') {
     const tint = factionCol(u.faction);
     for (let i = 0; i < (ep ? 14 : big ? 7 : 4); i++) addDebris(KIT.chunk, u.x, u.y + 0.4, u.z, rr(-4.5, 4.5), rr(4.0, 9.5), rr(-4.5, 4.5), ep ? 1.4 : (big ? 1.0 : 0.7), tint);
+    if (!u.def.air && typeof addWreck === 'function') {
+      const wb = (u.def.turret && TURRET_MAP[u.type]) ? KIT[TURRET_MAP[u.type][0]] : KIT[u.type];
+      if (wb) addWreck(wb, u.x, G.M ? G.M.heightAt(u.x, u.z) : u.y, u.z, u.yaw, 1);
+    }
   }
   // Eradicator Hexapod passive Salvage Assimilation (+$120 & +140 HP on nearby enemy kills!)
   for (const h of G.units) {
@@ -5612,6 +5783,24 @@ function updateUnits(dt) {
     if (u.vet >= 3 && rnd() < dt * 2.5) {
       fxPart(u.x + rr(-0.35, 0.35), u.y + 0.4, u.z + rr(-0.35, 0.35), 0, 1.2, 0, 0.3, 0.09, 2.8, 2.1, 0.35, { grav: -0.5 });
     }
+    // Damaged vehicle smoke & fire sparks (< 50% HP) + movement tracks & wasteland dust trails!
+    if (u.def.armor !== 'inf' && u.hp < u.maxHp * 0.50 && rnd() < dt * (u.hp < u.maxHp * 0.25 ? 4.5 : 2.2)) {
+      fxSmoke(u.x + rr(-0.25, 0.25), u.y + 0.55, u.z + rr(-0.25, 0.25), rr(-0.2, 0.2), rr(0.8, 1.5), rr(-0.2, 0.2), rr(0.9, 1.6), 0.26, 0.95, 0.12, 0.11, 0.11, 0.52);
+      if (u.hp < u.maxHp * 0.28 && rnd() < 0.6) fxPart(u.x + rr(-0.2, 0.2), u.y + 0.45, u.z + rr(-0.2, 0.2), rr(-0.5, 0.5), rr(1.2, 2.4), rr(-0.5, 0.5), 0.38, 0.18, 2.8, 1.0, 0.18, { grav: -1 });
+    }
+    if (!u.def.air && u.def.armor !== 'inf' && u.moving > 0.35) {
+      const isHover = u.faction === 'scrin' && u.type !== 'scrin_tripod' && u.type !== 'scrin_hexapod';
+      const isWalker = u.type === 'gdi_jugg' || u.type === 'nod_avatar' || u.type === 'scrin_tripod' || u.type === 'nod_redeemer' || u.type === 'scrin_hexapod';
+      u._trkT = (u._trkT || 0) - dt;
+      if (u._trkT <= 0) {
+        u._trkT = isWalker ? 0.42 : 0.26;
+        if (!isHover && !isWalker && typeof fxTrack === 'function') fxTrack(u.x, u.z, u.yaw, u.rad * 1.45, u.rad * 1.35);
+        if (rnd() < 0.72) {
+          const dc = G.M ? G.M.zone.dustCol : [0.55, 0.48, 0.38];
+          fxSmoke(u.x - Math.sin(u.yaw) * u.rad * 0.8 + rr(-0.2, 0.2), u.y + 0.16, u.z - Math.cos(u.yaw) * u.rad * 0.8 + rr(-0.2, 0.2), rr(-0.3, 0.3), rr(0.35, 0.75), rr(-0.3, 0.3), rr(0.55, 0.95), 0.22 * u.rad, 0.85 * u.rad, dc[0], dc[1], dc[2], 0.26);
+        }
+      }
+    }
 
     if (u.def.harv) updateHarvester(u, dt);
 
@@ -6159,6 +6348,10 @@ function drawDynamicModels() {
         batch.put(_um, u.flash, tint);
       }
     }
+    // Grounded Contact Shadow (projects below aircraft too!)
+    const gySh = G.M ? G.M.heightAt(u.x, u.z) : 0;
+    const shD = u.rad * (d.air ? 2.3 : d.squad ? 1.85 : 2.35);
+    fxPush(FX.alpha, u.x, gySh + 0.03, u.z, shD, shD, 0, 0.015, 0.015, 0.02, d.air ? 0.34 : 0.48, 6, 0, 0, 1);
     // Epic / Heroic Command Halo & Phase / Berserk Rings!
     if (d.epic) {
       const ec = u.faction === 'gdi' ? [2.6, 2.0, 0.45] : u.faction === 'scrin' ? [1.7, 0.85, 2.9] : [2.8, 0.35, 0.42];
@@ -6783,23 +6976,23 @@ const NET = (() => {
     const el = modal = document.createElement('div');
     el.id = 'mpModal';
     el.dir = ar ? 'rtl' : 'ltr';
-    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.82);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace') + ';color:#e6f4ec;user-select:text;-webkit-user-select:text;';
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,11,0.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;font:600 clamp(13px,1.05vw,15px)/1.5 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : "'Segoe UI','Inter','Roboto',system-ui,sans-serif") + ';color:#edf8f2;user-select:text;-webkit-user-select:text;';
     el.innerHTML = `
-      <div style="width:min(460px,96vw);background:#09110e;border:2px solid #56f088;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.75);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="font-size:15px;color:#56f088;letter-spacing:${ar ? '0' : '.08em'};">${L.title}</div>
-          <button id="mpClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
+      <div style="width:min(580px,95vw);max-height:92vh;overflow:auto;background:linear-gradient(180deg,rgba(10,20,24,0.97),rgba(6,11,14,0.98));border:2px solid #56f088;border-radius:8px;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,0.85),0 0 28px rgba(86,240,136,0.18);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <div style="font-size:clamp(17px,1.4vw,21px);font-weight:800;color:#62ff96;letter-spacing:${ar ? '0' : '.06em'};text-shadow:0 0 14px rgba(86,240,136,0.45);">${L.title}</div>
+          <button id="mpClose" style="background:rgba(28,42,48,0.9);color:#e4f4ec;border:1.5px solid #4e6c72;border-radius:5px;padding:6px 13px;cursor:pointer;font:inherit;">✕</button>
         </div>
-        <div style="font-size:11px;color:#9eb8aa;margin-bottom:12px;">${L.sub}</div>
-        <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <button id="mpMode1v1" style="flex:1;padding:8px;background:rgba(86,240,136,0.22);color:#fff;border:1.5px solid #56f088;cursor:pointer;font:inherit;">${L.m1v1}</button>
-          <button id="mpModeCoop" style="flex:1;padding:8px;background:#101916;color:#9ab2a4;border:1px solid #3c4e44;cursor:pointer;font:inherit;">${L.mCoop}</button>
+        <div style="font-size:clamp(12.5px,0.95vw,14px);color:#a8c6bc;margin-bottom:16px;">${L.sub}</div>
+        <div style="display:flex;gap:10px;margin-bottom:12px;">
+          <button id="mpMode1v1" style="flex:1;padding:11px;background:rgba(86,240,136,0.22);color:#fff;border:1.5px solid #56f088;border-radius:5px;cursor:pointer;font:inherit;font-weight:700;">${L.m1v1}</button>
+          <button id="mpModeCoop" style="flex:1;padding:11px;background:#10191e;color:#a0bab0;border:1.5px solid #3c5056;border-radius:5px;cursor:pointer;font:inherit;font-weight:700;">${L.mCoop}</button>
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:12px;">
-          <button id="mpHostBtn" style="flex:1;padding:10px;background:#1f683a;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${L.hostBtn}</button>
-          <button id="mpJoinBtn" style="flex:1;padding:10px;background:#1e3650;color:#fff;border:1.5px solid #58c8ff;cursor:pointer;font:inherit;">${L.joinBtn}</button>
+        <div style="display:flex;gap:10px;margin-bottom:16px;">
+          <button id="mpHostBtn" style="flex:1;padding:13px;background:linear-gradient(180deg,#257a44,#18522d);color:#fff;border:1.5px solid #64ff98;border-radius:5px;cursor:pointer;font:inherit;font-weight:800;">${L.hostBtn}</button>
+          <button id="mpJoinBtn" style="flex:1;padding:13px;background:linear-gradient(180deg,#224b72,#15314d);color:#fff;border:1.5px solid #5cd4ff;border-radius:5px;cursor:pointer;font:inherit;font-weight:800;">${L.joinBtn}</button>
         </div>
-        <div id="mpBody" style="font-size:11px;color:#c2d8cc;">${L.choose}</div>
+        <div id="mpBody" style="font-size:clamp(12.5px,0.95vw,14px);color:#c8e0d6;">${L.choose}</div>
       </div>`;
     document.body.appendChild(el);
 
@@ -7348,29 +7541,29 @@ const CAMP = (() => {
     const el = modal = document.createElement('div');
     el.id = 'campModal';
     el.dir = ar ? 'rtl' : 'ltr';
-    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.84);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace') + ';color:#e6f4ec;';
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,11,0.84);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;font:600 clamp(13px,1.05vw,15px)/1.5 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : "'Segoe UI','Inter','Roboto',system-ui,sans-serif") + ';color:#edf8f2;';
     const cards = MISSIONS.map((m, i) => {
       const done = api.isDone(m.id);
       const title = ar ? m.titleAr : m.titleEn;
       const brief = ar ? m.briefAr : m.briefEn;
       const badge = done ? (ar ? '✓ مكتمل' : '✓ COMPLETED') : (ar ? 'جاهز' : 'READY');
-      const badgeCol = done ? '#56ff88' : '#ffd84a';
+      const badgeCol = done ? '#56ff88' : '#ffe058';
       const btnLbl = ar ? 'ابدأ المهمة' : 'LAUNCH MISSION';
       return `
-        <div style="background:#0d1714;border:1.5px solid ${done ? '#56ff88' : '#42584d'};padding:10px 12px;margin-bottom:9px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px;">
-            <span style="color:#ffd84a;font-size:12.5px;">${title}</span>
-            <span style="color:${badgeCol};font-size:10.5px;">${badge}</span>
+        <div style="background:linear-gradient(180deg,rgba(16,28,32,0.92),rgba(10,18,22,0.95));border:1.5px solid ${done ? '#56ff88' : '#4a6268'};border-radius:6px;padding:14px 16px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px;">
+            <span style="color:#ffe058;font-size:clamp(14px,1.15vw,16.5px);font-weight:800;">${title}</span>
+            <span style="color:${badgeCol};font-size:clamp(11.5px,0.9vw,13px);font-weight:700;padding:2px 8px;background:rgba(0,0,0,0.35);border-radius:4px;">${badge}</span>
           </div>
-          <div style="color:#b8ccc0;font-size:11px;margin-bottom:8px;">${brief}</div>
-          <button data-m="${i}" style="width:100%;padding:8px;background:#1e663a;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${btnLbl}</button>
+          <div style="color:#c2d8ce;font-size:clamp(12.5px,0.95vw,14px);margin-bottom:11px;">${brief}</div>
+          <button data-m="${i}" style="width:100%;padding:11px;background:linear-gradient(180deg,#267e46,#18522d);color:#fff;border:1.5px solid #62ff96;border-radius:5px;cursor:pointer;font:inherit;font-weight:800;letter-spacing:${ar ? '0' : '.04em'};">${btnLbl}</button>
         </div>`;
     }).join('');
     el.innerHTML = `
-      <div style="width:min(480px,96vw);max-height:90vh;overflow:auto;background:#08100d;border:2px solid #ffd84a;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.8);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="font-size:15px;color:#ffd84a;">${ar ? 'حملة تايبيريوم ووتش · 3 مهام' : 'TIBERIUM WATCH · STORY CAMPAIGN'}</div>
-          <button id="campClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
+      <div style="width:min(620px,95vw);max-height:92vh;overflow:auto;background:linear-gradient(180deg,rgba(10,18,22,0.97),rgba(6,11,14,0.98));border:2px solid #ffe058;border-radius:8px;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,0.88),0 0 32px rgba(255,216,74,0.18);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div style="font-size:clamp(17px,1.45vw,22px);font-weight:800;color:#ffe058;text-shadow:0 0 14px rgba(255,216,74,0.4);">${ar ? 'حملة تايبيريوم ووتش · 3 مهام' : 'TIBERIUM WATCH · STORY CAMPAIGN'}</div>
+          <button id="campClose" style="background:rgba(28,42,48,0.9);color:#e4f4ec;border:1.5px solid #4e6c72;border-radius:5px;padding:6px 13px;cursor:pointer;font:inherit;">✕</button>
         </div>
         ${cards}
       </div>`;
@@ -7407,6 +7600,7 @@ const UI = {
   cmdMarker: null,
   sellConfirmId: null,
   cinema: false, titleHide: false, chatOpen: false,
+  mx: -999, my: -999,
 };
 const QUICK_CHATS = ['Attack now!', 'Need backup!', 'Defend base!', 'On my way!', 'Watch out — Epic!', 'GG! Well played!'];
 
@@ -7780,6 +7974,16 @@ function initUI() {
 
   window.addEventListener('mousemove', e => {
     const [sx, sy] = pt(e);
+    UI.mx = sx; UI.my = sy;
+    let overBtn = false;
+    for (let i = UI.btns.length - 1; i >= 0; i--) {
+      const b = UI.btns[i];
+      if (sx >= b.x && sx <= b.x + b.w && sy >= b.y && sy <= b.y + b.h) {
+        if (b.w < R.dw * 0.85 && b.h < 90 * R.dpr * 1.6) overBtn = true;
+        break;
+      }
+    }
+    gl.style.cursor = overBtn ? 'pointer' : (G.mode ? 'crosshair' : 'default');
     const w = screenToWorld(sx, sy);
     UI.hoverWorld = w;
     if (G.placing && w && !UI.touch) UI.hoverValid = G.M.canPlace(w.x, w.z, BDEF[G.placing].rad, G.myTeam, G.buildings);
@@ -7822,7 +8026,7 @@ function initUI() {
   }, { passive: false });
 
   gl.addEventListener('touchstart', e => {
-    e.preventDefault(); AU.unlock(); UI.touch = true;
+    e.preventDefault(); AU.unlock(); UI.touch = true; UI.mx = -999; UI.my = -999;
     for (const t of e.changedTouches) UI.touches.set(t.identifier, { x: t.clientX * R.dpr, y: t.clientY * R.dpr, x0: t.clientX * R.dpr, y0: t.clientY * R.dpr });
     if (UI.touches.size === 1) {
       const t = [...UI.touches.values()][0];
@@ -8154,34 +8358,71 @@ function drawItemIcon(ctx, cx, cy, sz, id, faction, col) {
 // =========================================================================
 function drawUI() {
   const ctx = UI.ctx; if (!ctx || !G.teams.length) return;
-  const W = R.dw, H = R.dh, d = R.dpr;
+  const W = R.dw, H = R.dh;
+  const cssW = W / R.dpr, cssH = H / R.dpr;
+  // Responsive Multi-Platform UI Scale: bold & crystal-clear on PC/4K monitors, compact & thumb-friendly on phones!
+  const deskBoost = cssW >= 900 ? clamp(Math.min(cssW / 980, cssH / 590), 1.24, 1.58) : (cssW >= 620 ? 1.10 : 1.0);
+  const d = R.dpr * deskBoost;
   const [sL, sT, sR, sB] = R.safe;
   const team = G.teams[G.myTeam] || G.teams[0];
   const fac = team.faction, isGdi = fac === 'gdi', isScrin = fac === 'scrin';
   const accent = factionHex(fac);
-  const accentDim = isGdi ? 'rgba(240,184,68,0.22)' : isScrin ? 'rgba(168,108,255,0.24)' : 'rgba(255,58,68,0.22)';
-  const panelBg = 'rgba(8,12,11,0.86)';
+  const accentDim = isGdi ? 'rgba(240,184,68,0.26)' : isScrin ? 'rgba(168,108,255,0.28)' : 'rgba(255,58,68,0.26)';
+  const panelBg = 'rgba(7,12,15,0.88)';
   const pad = 10 * d, topY = sT + pad, barH = 34 * d;
-  const compact = W < 760 * d, narrow = W < 560 * d;
+  const compact = cssW < 780, narrow = cssW < 580;
 
   ctx.clearRect(0, 0, W, H);
   UI.btns.length = 0; UI.mapRect = null;
 
-  const box = (x, y, w, h, fill = panelBg, stroke = accent, lw = 1.2 * d) => {
-    ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+  const chamferPath = (x, y, w, h, c) => {
+    ctx.beginPath();
+    ctx.moveTo(x + c, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c);
+    ctx.lineTo(x + w, y + h - c); ctx.lineTo(x + w - c, y + h); ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c); ctx.lineTo(x, y + c); ctx.closePath();
+  };
+
+  const box = (x, y, w, h, fill = panelBg, stroke = accent, lw = 1.25 * d) => {
+    const isBtn = !UI.touch && w <= 360 * d && h >= 18 * d && h <= 68 * d;
+    const hov = isBtn && UI.mx >= x && UI.mx <= x + w && UI.my >= y && UI.my <= y + h;
+    const ch = (w >= 44 * d && h >= 22 * d) ? Math.min(7 * d, h * 0.22) : 0;
+    ctx.save();
+    if (ch > 0) chamferPath(x, y, w, h, ch);
+    else { ctx.beginPath(); ctx.rect(x, y, w, h); }
+    ctx.fillStyle = fill;
+    ctx.fill();
+    // Modern frosted sci-fi glass vertical sheen
     if (h >= 16 * d) {
       const gr = ctx.createLinearGradient(0, y, 0, y + h);
-      gr.addColorStop(0, 'rgba(255,255,255,0.07)');
-      gr.addColorStop(0.45, 'rgba(255,255,255,0.01)');
-      gr.addColorStop(1, 'rgba(0,0,0,0.16)');
-      ctx.fillStyle = gr; ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+      gr.addColorStop(0, hov ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.09)');
+      gr.addColorStop(0.45, hov ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.015)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.22)');
+      ctx.fillStyle = gr;
+      ctx.fill();
+    }
+    // Subtle animated holographic scanline on major modal/deck panels
+    if (w >= 260 * d && h >= 180 * d) {
+      ctx.save(); ctx.clip();
+      const sy = y + ((G.t * 42 * d) % (h + 60 * d)) - 30 * d;
+      const sg = ctx.createLinearGradient(0, sy - 18 * d, 0, sy + 18 * d);
+      sg.addColorStop(0, 'rgba(110,255,180,0)');
+      sg.addColorStop(0.5, 'rgba(110,255,180,0.05)');
+      sg.addColorStop(1, 'rgba(110,255,180,0)');
+      ctx.fillStyle = sg; ctx.fillRect(x, sy - 18 * d, w, 36 * d);
+      ctx.restore();
     }
     if (stroke) {
-      ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-      // Crisp C&C 3 glowing metallic top-bevel highlight & tactical corner ticks
-      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x + 1, y + 1, w - 2, 1 * d);
-      if (w >= 95 * d && h >= 28 * d) {
-        const ck = 6 * d, ct = 1.8 * d;
+      if (hov) { ctx.shadowColor = stroke; ctx.shadowBlur = 12 * d; }
+      ctx.strokeStyle = hov ? '#ffffff' : stroke;
+      ctx.lineWidth = hov ? Math.max(lw, 1.7 * d) : lw;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // Top bevel edge highlight
+      ctx.fillStyle = hov ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.16)';
+      ctx.fillRect(x + ch + 1, y + 1, Math.max(0, w - ch * 2 - 2), 1.1 * d);
+      // Tactical corner accent brackets on larger panels
+      if (w >= 110 * d && h >= 32 * d && ch === 0) {
+        const ck = 7 * d, ct = 2 * d;
         ctx.fillStyle = stroke;
         ctx.fillRect(x, y, ck, ct); ctx.fillRect(x, y, ct, ck);
         ctx.fillRect(x + w - ck, y, ck, ct); ctx.fillRect(x + w - ct, y, ct, ck);
@@ -8189,23 +8430,27 @@ function drawUI() {
         ctx.fillRect(x + w - ck, y + h - ct, ck, ct); ctx.fillRect(x + w - ct, y + h - ck, ct, ck);
       }
     }
+    ctx.restore();
   };
-  const txt = (str, x, y, sz, col = '#e8f0ec', align = 'left', bold = true) => {
+  const txt = (str, x, y, sz, col = '#eef6f2', align = 'left', bold = true) => {
     const ar = isAr();
     const s = ar ? T(String(str)) : String(str);
     const hasAr = ar && /[\u0600-\u06FF]/.test(s);
-    const px = Math.round(sz * (hasAr ? 1.04 : 1.0) * d);
-    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    const px = Math.round(sz * (hasAr ? 1.08 : 1.06) * d);
+    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : "'Segoe UI','Inter','Roboto',system-ui,sans-serif");
     ctx.direction = hasAr ? 'rtl' : 'ltr';
-    ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(0,0,0,0.62)';
+    ctx.fillText(s, x + 0.8 * d, y + 0.9 * d);
+    ctx.fillStyle = col;
     ctx.fillText(s, x, y);
     ctx.direction = 'ltr';
   };
   const wrapTxt = (str, cx, y0, maxW, lineH, sz, col = '#dceee2', bold = false) => {
     const ar = isAr();
     const hasAr = ar && /[\u0600-\u06FF]/.test(str);
-    const px = Math.round(sz * (hasAr ? 1.05 : 1.0) * d);
-    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace');
+    const px = Math.round(sz * (hasAr ? 1.08 : 1.06) * d);
+    ctx.font = (bold ? '700 ' : '500 ') + px + 'px ' + (hasAr ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : "'Segoe UI','Inter','Roboto',system-ui,sans-serif");
     ctx.direction = hasAr ? 'rtl' : 'ltr';
     ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const words = str.split(' ');
@@ -8225,74 +8470,77 @@ function drawUI() {
 
   // 0A. Cinema Mode
   if (UI.cinema && G.phase === 'play') {
-    const bw = 92 * d, bh = 30 * d, bx = W - sR - pad - bw, by = topY;
-    box(bx, by, bw, bh, 'rgba(6,10,9,0.72)', 'rgba(130,220,165,0.65)');
-    txt('EXIT CAM', bx + bw * 0.5, by + bh * 0.5, 9.5, '#e8fff0', 'center');
+    const bw = 96 * d, bh = 32 * d, bx = W - sR - pad - bw, by = topY;
+    box(bx, by, bw, bh, 'rgba(6,10,9,0.78)', 'rgba(130,220,165,0.7)');
+    txt('EXIT CAM', bx + bw * 0.5, by + bh * 0.5, 10, '#e8fff0', 'center');
     addBtn(bx, by, bw, bh, () => { UI.cinema = false; sfx('click', CAM.x, CAM.z, 0.5); });
-    txt('TIBERIUM WATCH · 100% EDITION', sL + pad + 2 * d, H - sB - pad - 8 * d, 9.5, 'rgba(210,245,225,0.62)', 'left', false);
+    txt('TIBERIUM WATCH · 100% EDITION', sL + pad + 2 * d, H - sB - pad - 8 * d, 10, 'rgba(210,245,225,0.68)', 'left', false);
     return;
   }
 
-  // 0B. Live Diorama Title Screen (3 Factions: GDI · NOD · SCRIN + Tutorial + EN/عربي + VS Brother P2P!)
+  // 0B. Live Cinematic Title Screen (3 Factions: GDI · NOD · SCRIN + Campaign + Tutorial + EN/عربي + P2P!)
   if (G.phase === 'title') {
     const pf = G.playerFaction, pAcc = factionHex(pf);
-    const pDim = pf === 'gdi' ? 'rgba(240,184,68,0.24)' : pf === 'scrin' ? 'rgba(168,108,255,0.26)' : 'rgba(255,58,68,0.24)';
-    const gTop = ctx.createLinearGradient(0, 0, 0, Math.min(H * 0.30, 220 * d));
-    gTop.addColorStop(0, 'rgba(3,7,6,0.88)'); gTop.addColorStop(1, 'rgba(3,7,6,0)');
-    ctx.fillStyle = gTop; ctx.fillRect(0, 0, W, Math.min(H * 0.30, 220 * d));
-    const gBot = ctx.createLinearGradient(0, H - Math.min(H * 0.54, 420 * d), 0, H);
-    gBot.addColorStop(0, 'rgba(3,7,6,0)'); gBot.addColorStop(0.50, 'rgba(3,7,6,0.82)'); gBot.addColorStop(1, 'rgba(3,7,6,0.96)');
-    ctx.fillStyle = gBot; ctx.fillRect(0, H - Math.min(H * 0.54, 420 * d), W, Math.min(H * 0.54, 420 * d));
+    const pDim = pf === 'gdi' ? 'rgba(240,184,68,0.28)' : pf === 'scrin' ? 'rgba(168,108,255,0.30)' : 'rgba(255,58,68,0.28)';
+    const gTop = ctx.createLinearGradient(0, 0, 0, Math.min(H * 0.32, 230 * d));
+    gTop.addColorStop(0, 'rgba(3,7,9,0.90)'); gTop.addColorStop(1, 'rgba(3,7,9,0)');
+    ctx.fillStyle = gTop; ctx.fillRect(0, 0, W, Math.min(H * 0.32, 230 * d));
+    const gBot = ctx.createLinearGradient(0, H - Math.min(H * 0.58, 440 * d), 0, H);
+    gBot.addColorStop(0, 'rgba(3,7,9,0)'); gBot.addColorStop(0.48, 'rgba(3,7,9,0.84)'); gBot.addColorStop(1, 'rgba(3,7,9,0.96)');
+    ctx.fillStyle = gBot; ctx.fillRect(0, H - Math.min(H * 0.58, 440 * d), W, Math.min(H * 0.58, 440 * d));
 
-    const spW = (UI.titleHide ? 96 : 82) * d, spX = W - sR - pad - spW;
-    box(spX, topY, spW, 30 * d, 'rgba(8,14,12,0.78)', 'rgba(120,210,155,0.55)');
-    txt(UI.titleHide ? 'SHOW MENU' : 'SPECTATE', spX + spW * 0.5, topY + 15 * d, 9.5, '#d8f4e2', 'center');
-    addBtn(spX, topY, spW, 30 * d, () => { UI.titleHide = !UI.titleHide; sfx('click', CAM.x, CAM.z, 0.5); });
+    const spW = (UI.titleHide ? 104 : 88) * d, spX = W - sR - pad - spW;
+    box(spX, topY, spW, 32 * d, 'rgba(8,15,18,0.84)', 'rgba(120,210,165,0.65)');
+    txt(UI.titleHide ? 'SHOW MENU' : 'SPECTATE', spX + spW * 0.5, topY + 16 * d, 9.8, '#e2faec', 'center');
+    addBtn(spX, topY, spW, 32 * d, () => { UI.titleHide = !UI.titleHide; sfx('click', CAM.x, CAM.z, 0.5); });
 
-    const hdW = 68 * d, hdX = spX - hdW - 6 * d;
-    box(hdX, topY, hdW, 30 * d, R.hdMode ? 'rgba(28,84,112,0.84)' : 'rgba(18,22,20,0.82)', R.hdMode ? '#58d8ff' : '#96a89c');
-    txt(R.hdMode ? 'HD PBR' : 'RETRO', hdX + hdW * 0.5, topY + 15 * d, 9.5, R.hdMode ? '#e6fbff' : '#d0dcd4', 'center');
-    addBtn(hdX, topY, hdW, 30 * d, () => { setVisualMode(!R.hdMode); sfx('click', CAM.x, CAM.z, 0.5); });
+    const hdW = 74 * d, hdX = spX - hdW - 6 * d;
+    box(hdX, topY, hdW, 32 * d, R.hdMode ? 'rgba(24,84,118,0.90)' : 'rgba(18,22,20,0.86)', R.hdMode ? '#58e0ff' : '#96a89c');
+    txt(R.hdMode ? 'HD PBR' : 'RETRO', hdX + hdW * 0.5, topY + 16 * d, 9.8, R.hdMode ? '#e6fbff' : '#d0dcd4', 'center');
+    addBtn(hdX, topY, hdW, 32 * d, () => { setVisualMode(!R.hdMode); sfx('click', CAM.x, CAM.z, 0.5); });
 
     // Language Toggle Pill (EN | عربي)
-    const lgW = 72 * d, lgX = hdX - lgW - 6 * d;
-    box(lgX, topY, lgW, 30 * d, isAr() ? 'rgba(32,96,62,0.88)' : 'rgba(18,24,22,0.84)', isAr() ? '#56ff88' : '#a8c8b6');
-    txt(isAr() ? 'EN | عربي' : 'EN | عربي', lgX + lgW * 0.5, topY + 15 * d, 9.2, '#f2fff6', 'center');
-    addBtn(lgX, topY, lgW, 30 * d, () => { setLang(isAr() ? 'en' : 'ar'); sfx('click', CAM.x, CAM.z, 0.55); });
+    const lgW = 78 * d, lgX = hdX - lgW - 6 * d;
+    box(lgX, topY, lgW, 32 * d, isAr() ? 'rgba(26,102,64,0.92)' : 'rgba(18,24,26,0.88)', isAr() ? '#56ff88' : '#a8c8b6');
+    txt('EN | عربي', lgX + lgW * 0.5, topY + 16 * d, 9.6, '#f2fff6', 'center');
+    addBtn(lgX, topY, lgW, 32 * d, () => { setLang(isAr() ? 'en' : 'ar'); sfx('click', CAM.x, CAM.z, 0.55); });
 
-    const titleY = sT + (narrow ? 56 : 52) * d;
+    const titleY = sT + (narrow ? 72 : 54) * d;
     ctx.save();
-    ctx.shadowColor = 'rgba(72,255,132,0.45)'; ctx.shadowBlur = 16 * d;
-    txt('TIBERIUM WATCH', W * 0.5, titleY, narrow ? 24 : 34, '#eefcf2', 'center', true);
+    ctx.shadowColor = 'rgba(72,255,142,0.58)'; ctx.shadowBlur = 22 * d;
+    txt('TIBERIUM WATCH', W * 0.5, titleY, narrow ? 25 : 36, '#f4fff8', 'center', true);
     ctx.restore();
-    const lineW = Math.min(W - 60 * d, (narrow ? 260 : 360) * d);
+    const lineW = Math.min(W - 60 * d, (narrow ? 270 : 410) * d);
     const lg = ctx.createLinearGradient(W * 0.5 - lineW * 0.5, 0, W * 0.5 + lineW * 0.5, 0);
     lg.addColorStop(0, 'rgba(86,240,136,0)'); lg.addColorStop(0.5, '#56f088'); lg.addColorStop(1, 'rgba(86,240,136,0)');
-    ctx.fillStyle = lg; ctx.fillRect(W * 0.5 - lineW * 0.5, titleY + (narrow ? 19 : 24) * d, lineW, 1.5 * d);
-    txt('GDI · NOD · SCRIN  |  1v1 · 1v1v1 · 2v2 · P2P', W * 0.5, titleY + (narrow ? 32 : 38) * d, narrow ? 8.5 : 10, '#8ee8b0', 'center', true);
+    ctx.fillStyle = lg; ctx.fillRect(W * 0.5 - lineW * 0.5, titleY + (narrow ? 20 : 26) * d, lineW, 2 * d);
+    txt('GDI · NOD · SCRIN  |  1v1 · 1v1v1 · 2v2 · P2P', W * 0.5, titleY + (narrow ? 34 : 40) * d, narrow ? 8.8 : 10.6, '#9cf0bc', 'center', true);
 
     if (UI.titleHide) {
-      txt('LIVE AI SKIRMISH · PINCH/TWIST OR Q/E TO ORBIT', W * 0.5, H - sB - pad - 14 * d, 9.5, 'rgba(200,235,215,0.72)', 'center', false);
+      txt('LIVE AI SKIRMISH · PINCH/TWIST OR Q/E TO ORBIT', W * 0.5, H - sB - pad - 14 * d, 10, 'rgba(200,235,215,0.78)', 'center', false);
       return;
     }
 
-    const deckW = Math.min(W - 24 * d, 464 * d);
-    const deckH = (narrow ? 270 : 262) * d;
+    const deckW = Math.min(W - 22 * d, 514 * d);
+    const deckH = Math.min(H - titleY - 62 * d, (narrow ? 278 : 286) * d);
     const dx = (W - deckW) * 0.5, dy = H - sB - pad - deckH - 4 * d;
-    box(dx, dy, deckW, deckH, 'rgba(6,11,9,0.92)', pAcc, 1.5 * d);
+    box(dx, dy, deckW, deckH, 'rgba(6,11,14,0.92)', pAcc, 1.8 * d);
     addBtn(dx, dy, deckW, deckH, () => {});
-    ctx.fillStyle = '#56f088'; ctx.fillRect(dx, dy, 28 * d, 2.5 * d); ctx.fillRect(dx + deckW - 28 * d, dy, 28 * d, 2.5 * d);
+    // Dynamic glowing faction trim bar at top of Command Deck
+    const dg = ctx.createLinearGradient(dx, 0, dx + deckW, 0);
+    dg.addColorStop(0, 'rgba(86,240,136,0)'); dg.addColorStop(0.5, pAcc); dg.addColorStop(1, 'rgba(86,240,136,0)');
+    ctx.fillStyle = dg; ctx.fillRect(dx + 16 * d, dy + 1, deckW - 32 * d, 2.5 * d);
 
     // Row 1: 3 Faction Cards (GDI | NOD | SCRIN!)
-    const fPad = 10 * d, fw = (deckW - fPad * 2 - 12 * d) / 3, fh = 42 * d, fy = dy + 10 * d;
+    const fPad = 11 * d, fw = (deckW - fPad * 2 - 14 * d) / 3, fh = 46 * d, fy = dy + 11 * d;
     const facs = [['gdi', 'GDI', 'Rail · Ion'], ['nod', 'NOD', 'Stealth · Nuke'], ['scrin', 'SCRIN', 'Tripod · Rift']];
     for (let i = 0; i < 3; i++) {
       const [f, fn, fsub] = facs[i], on = pf === f, fc = factionHex(f);
-      const fx = dx + fPad + i * (fw + 6 * d);
-      box(fx, fy, fw, fh, on ? (f === 'gdi' ? 'rgba(240,184,68,0.24)' : f === 'scrin' ? 'rgba(168,108,255,0.26)' : 'rgba(255,58,68,0.24)') : 'rgba(14,20,18,0.85)', on ? fc : 'rgba(110,135,122,0.38)', on ? 1.6 * d : 1 * d);
-      drawFactionEmblem(ctx, fx + 18 * d, fy + fh * 0.5, 10 * d, f, on ? fc : '#708478');
-      txt(fn, fx + 34 * d, fy + 15 * d, 11, on ? '#ffffff' : '#9eb2a6', 'left');
-      txt(fsub, fx + 34 * d, fy + 30 * d, narrow ? 7.2 : 8, on ? fc : '#62746a', 'left', false);
+      const fx = dx + fPad + i * (fw + 7 * d);
+      box(fx, fy, fw, fh, on ? (f === 'gdi' ? 'rgba(240,184,68,0.28)' : f === 'scrin' ? 'rgba(168,108,255,0.30)' : 'rgba(255,58,68,0.28)') : 'rgba(14,21,25,0.88)', on ? fc : 'rgba(120,148,136,0.42)', on ? 1.8 * d : 1.1 * d);
+      drawFactionEmblem(ctx, fx + 20 * d, fy + fh * 0.5, 11 * d, f, on ? fc : '#7c9288');
+      txt(fn, fx + 38 * d, fy + 16 * d, 11.8, on ? '#ffffff' : '#adc2b8', 'left');
+      txt(fsub, fx + 38 * d, fy + 32 * d, narrow ? 7.6 : 8.5, on ? fc : '#74887e', 'left', false);
       addBtn(fx, fy, fw, fh, () => {
         if (G.playerFaction !== f) {
           G.playerFaction = f;
@@ -8304,7 +8552,7 @@ function drawUI() {
     }
 
     // Row 2: Live 5-Map / Zone Switcher (Dustbowl · Small Town · Rampage · Pipeline · Badlands!)
-    const zy = fy + fh + 8 * d, zh = 34 * d, zGap = 4 * d, zw = (deckW - fPad * 2 - zGap * 4) / 5;
+    const zy = fy + fh + 9 * d, zh = 38 * d, zGap = 5 * d, zw = (deckW - fPad * 2 - zGap * 4) / 5;
     const zLabels = [
       ['YELLOW', 'Dustbowl', '#e8c458'],
       ['BLUE', 'Town', '#58b8ff'],
@@ -8315,70 +8563,71 @@ function drawUI() {
     for (let i = 0; i < 5; i++) {
       const on = G.zoneIdx === i, zc = zLabels[i][2];
       const zx = dx + fPad + i * (zw + zGap);
-      box(zx, zy, zw, zh, on ? 'rgba(32,56,42,0.84)' : 'rgba(12,18,16,0.82)', on ? zc : 'rgba(105,128,116,0.35)', on ? 1.5 * d : 1 * d);
-      ctx.fillStyle = zc; ctx.fillRect(zx + 2, zy + 1, zw - 4, 2 * d);
-      txt(zLabels[i][0], zx + zw * 0.5, zy + 12.5 * d, narrow ? 7.3 : 8.0, on ? '#ffffff' : '#9ab0a4', 'center');
-      txt(zLabels[i][1], zx + zw * 0.5, zy + 24.5 * d, narrow ? 7.0 : 7.8, on ? zc : '#62766b', 'center', false);
+      box(zx, zy, zw, zh, on ? 'rgba(32,62,48,0.88)' : 'rgba(12,18,22,0.86)', on ? zc : 'rgba(110,136,126,0.38)', on ? 1.6 * d : 1 * d);
+      ctx.fillStyle = zc; ctx.fillRect(zx + 5 * d, zy + 1.5 * d, zw - 10 * d, 2.2 * d);
+      txt(zLabels[i][0], zx + zw * 0.5, zy + 14 * d, narrow ? 7.6 : 8.4, on ? '#ffffff' : '#a8beb4', 'center');
+      txt(zLabels[i][1], zx + zw * 0.5, zy + 27 * d, narrow ? 7.2 : 8.1, on ? zc : '#6e8278', 'center', false);
       addBtn(zx, zy, zw, zh, () => {
         if (G.zoneIdx !== i) startSectorTransition(i, 'title', 'demo');
         sfx('click', CAM.x, CAM.z, 0.55);
       });
     }
 
-    // Row 3: Launch Buttons (EPIC CLASH | CLASSIC)
-    const py = zy + zh + 8 * d, ph = 40 * d, pw = (deckW - fPad * 2 - 8 * d) * 0.5;
-    box(dx + fPad, py, pw, ph, 'rgba(32,118,62,0.92)', '#56ff88', 1.8 * d);
-    txt('EPIC CLASH', dx + fPad + pw * 0.5, py + 14 * d, 11.2, '#ffffff', 'center');
-    txt('Full Tech · Superweapons', dx + fPad + pw * 0.5, py + 28.5 * d, 7.8, '#b8ffd0', 'center', false);
+    // Row 3: Launch Buttons (EPIC CLASH | CLASSIC) with subtle live pulse!
+    const pulse = 0.5 + 0.5 * Math.sin(G.t * 3.5);
+    const py = zy + zh + 9 * d, ph = 44 * d, pw = (deckW - fPad * 2 - 9 * d) * 0.5;
+    box(dx + fPad, py, pw, ph, 'rgba(26,122,64,0.94)', '#66ff96', (1.7 + pulse * 0.45) * d);
+    txt('EPIC CLASH', dx + fPad + pw * 0.5, py + 15.5 * d, 12.2, '#ffffff', 'center');
+    txt('Full Tech · Superweapons', dx + fPad + pw * 0.5, py + 31 * d, 8.2, '#c8ffe0', 'center', false);
     addBtn(dx + fPad, py, pw, ph, () => {
-      AU.unlock(); TUT.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'epic'); sfx('deploy', 0, 0, 0.9);
     });
-    const sx2 = dx + fPad + pw + 8 * d;
-    box(sx2, py, pw, ph, pDim, pAcc, 1.5 * d);
-    txt('CLASSIC 1v1', sx2 + pw * 0.5, py + 14 * d, 10.8, '#ffffff', 'center');
-    txt('Build Base · Fog of War', sx2 + pw * 0.5, py + 28.5 * d, 7.8, '#e8d8b0', 'center', false);
+    const sx2 = dx + fPad + pw + 9 * d;
+    box(sx2, py, pw, ph, pDim, pAcc, 1.6 * d);
+    txt('CLASSIC 1v1', sx2 + pw * 0.5, py + 15.5 * d, 11.8, '#ffffff', 'center');
+    txt('Build Base · Fog of War', sx2 + pw * 0.5, py + 31 * d, 8.2, '#f0e2be', 'center', false);
     addBtn(sx2, py, pw, ph, () => {
-      AU.unlock(); TUT.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.stop(); G.matchMode = '1v1'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
 
     // Row 4: 1v1v1 THREE-WAY FFA | 2v2 ALLY | VS BROTHER (P2P)!
-    const r4y = py + ph + 7 * d, r4h = 32 * d, r4Gap = 6 * d, w3 = (deckW - fPad * 2 - r4Gap * 2) / 3;
+    const r4y = py + ph + 8 * d, r4h = 36 * d, r4Gap = 7 * d, w3 = (deckW - fPad * 2 - r4Gap * 2) / 3;
     const x4a = dx + fPad, x4b = x4a + w3 + r4Gap, x4c = x4b + w3 + r4Gap;
-    box(x4a, r4y, w3, r4h, 'rgba(116,56,20,0.90)', '#ffa848', 1.4 * d);
-    txt('1v1v1 FFA', x4a + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#fff0d8', 'center');
+    box(x4a, r4y, w3, r4h, 'rgba(122,58,18,0.92)', '#ffb050', 1.4 * d);
+    txt('1v1v1 FFA', x4a + w3 * 0.5, r4y + r4h * 0.5, narrow ? 9.0 : 10.0, '#fff2de', 'center');
     addBtn(x4a, r4y, w3, r4h, () => {
-      AU.unlock(); TUT.stop(); G.matchMode = '1v1v1'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.stop(); G.matchMode = '1v1v1'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
-    box(x4b, r4y, w3, r4h, 'rgba(26,56,74,0.88)', '#58d8ff', 1.4 * d);
-    txt('2v2 ALLY', x4b + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#e0f8ff', 'center');
+    box(x4b, r4y, w3, r4h, 'rgba(24,62,84,0.92)', '#5ce0ff', 1.4 * d);
+    txt('2v2 ALLY', x4b + w3 * 0.5, r4y + r4h * 0.5, narrow ? 9.0 : 10.0, '#e4faff', 'center');
     addBtn(x4b, r4y, w3, r4h, () => {
-      AU.unlock(); TUT.stop(); G.matchMode = '2v2'; CAM.tyaw = PI / 4;
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.stop(); G.matchMode = '2v2'; CAM.tyaw = PI / 4;
       startSectorTransition(G.zoneIdx, 'play', 'classic'); sfx('deploy', 0, 0, 0.9);
     });
-    box(x4c, r4y, w3, r4h, 'rgba(72,36,112,0.9)', '#c078ff', 1.4 * d);
-    txt('VS BROTHER', x4c + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#f4e4ff', 'center');
+    box(x4c, r4y, w3, r4h, 'rgba(78,38,122,0.92)', '#c880ff', 1.4 * d);
+    txt('VS BROTHER', x4c + w3 * 0.5, r4y + r4h * 0.5, narrow ? 9.0 : 10.0, '#f8ebff', 'center');
     addBtn(x4c, r4y, w3, r4h, () => { AU.unlock(); TUT.stop(); NET.openModal(); sfx('click', 0, 0, 0.6); });
 
     // Row 5: Interactive Guided Boot-Camp Tutorial + 3-Mission Story Campaign!
-    const r5y = r4y + r4h + 7 * d, r5h = 36 * d, fullW = deckW - fPad * 2, w2 = (fullW - 8 * d) * 0.5;
-    box(dx + fPad, r5y, w2, r5h, 'rgba(22,74,64,0.90)', '#ffd84a', 1.5 * d);
-    txt('PLAY TUTORIAL', dx + fPad + w2 * 0.5, r5y + 13 * d, narrow ? 9.4 : 10.2, '#fff6cc', 'center');
-    txt('Learn Controls · Build Base · Command Army', dx + fPad + w2 * 0.5, r5y + 26 * d, 7.2, '#b8f4d4', 'center', false);
+    const r5y = r4y + r4h + 8 * d, r5h = 40 * d, fullW = deckW - fPad * 2, w2 = (fullW - 9 * d) * 0.5;
+    box(dx + fPad, r5y, w2, r5h, 'rgba(20,78,68,0.92)', '#ffe058', 1.5 * d);
+    txt('PLAY TUTORIAL', dx + fPad + w2 * 0.5, r5y + 14.5 * d, narrow ? 9.6 : 10.6, '#fff8d4', 'center');
+    txt('Learn Controls · Build Base · Command Army', dx + fPad + w2 * 0.5, r5y + 28.5 * d, 7.5, '#c4f8dc', 'center', false);
     addBtn(dx + fPad, r5y, w2, r5h, () => {
       AU.unlock(); if (typeof CAMP !== 'undefined') CAMP.stop(); CAM.tyaw = PI / 4; TUT.start(); sfx('deploy', 0, 0, 0.85);
     });
-    const cx2 = dx + fPad + w2 + 8 * d;
-    box(cx2, r5y, w2, r5h, 'rgba(68,52,20,0.92)', '#ffd84a', 1.5 * d);
-    txt('CAMPAIGN (3)', cx2 + w2 * 0.5, r5y + 13 * d, narrow ? 9.4 : 10.2, '#fff2c2', 'center');
-    txt('3 Story Missions · GDI vs Nod & Scrin', cx2 + w2 * 0.5, r5y + 26 * d, 7.2, '#f8d888', 'center', false);
+    const cx2 = dx + fPad + w2 + 9 * d;
+    box(cx2, r5y, w2, r5h, 'rgba(76,56,20,0.94)', '#ffe058', 1.5 * d);
+    txt('CAMPAIGN (3)', cx2 + w2 * 0.5, r5y + 14.5 * d, narrow ? 9.6 : 10.6, '#fff5cc', 'center');
+    txt('3 Story Missions · GDI vs Nod & Scrin', cx2 + w2 * 0.5, r5y + 28.5 * d, 7.5, '#fce098', 'center', false);
     addBtn(cx2, r5y, w2, r5h, () => {
       AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.openModal(); sfx('click', 0, 0, 0.6);
     });
 
-    txt('Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers', W * 0.5, dy + deckH - 10 * d, 7.6, 'rgba(175,208,190,0.75)', 'center', false);
+    txt('Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers', W * 0.5, dy + deckH - 10 * d, 8.0, 'rgba(185,218,200,0.80)', 'center', false);
     return;
   }
 
@@ -8544,8 +8793,11 @@ function drawUI() {
   ctx.fillRect(pwX + 1, topY + 13 * d, (pwW - 2) * sat(1 - Math.max(0, pRat - 0.15) * 0.5), pwH - 2);
   txt((team.lowPow ? (T('LOW') + ' ') : (narrow ? '' : (T('PWR') + ' '))) + team.powGen + '/' + team.powUse, pwX + pwW + 5 * d, topY + barH * 0.5, narrow ? 9 : 10, team.lowPow ? '#ff5444' : '#b8d0c0', 'left');
 
-  if (W > 860 * d) {
-    const midW = 224 * d, midX = Math.max(sL + pad + statW + 8 * d, (W - midW) * 0.5 - (UI.sidebarOpen ? 112 * d : 0));
+  const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
+  const ctrlRight = (UI.sidebarOpen && !compact) ? (W - sR - sbW - pad * 1.5) : (W - sR - pad);
+  const midGapL = sL + pad + statW + 8 * d, midGapR = narrow ? ctrlRight - 120 * d : ctrlRight - 368 * d;
+  if (!narrow && midGapR - midGapL >= 156 * d) {
+    const midW = Math.min(234 * d, midGapR - midGapL), midX = midGapL + (midGapR - midGapL - midW) * 0.5;
     const isCamp = typeof CAMP !== 'undefined' && CAMP.active;
     box(midX, topY, midW, barH, panelBg, TUT.active || isCamp ? '#ffd84a' : NET.active ? '#c078ff' : G.matchMode === '1v1v1' ? '#ffa848' : 'rgba(130,170,150,0.45)');
     const mm = String(Math.floor(G.t / 60)).padStart(2, '0'), ss = String(Math.floor(G.t % 60)).padStart(2, '0');
@@ -8553,7 +8805,6 @@ function drawUI() {
     txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, (TUT.active || isCamp) ? '#ffe878' : G.matchMode === '1v1v1' ? '#ffdca8' : '#d2e2d8', 'center');
   }
 
-  const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
   // 3b. Campaign Mission Objective Banner
   if (typeof CAMP !== 'undefined' && CAMP.active && G.phase === 'play' && !UI.menuOpen) {
     const sbOff = (UI.sidebarOpen && !compact) ? sbW : 0;
@@ -8563,8 +8814,6 @@ function drawUI() {
     txt(CAMP.getTitleText(), obX + obW * 0.5, obY + 12 * d, 9.2, '#ffd84a', 'center');
     txt(CAMP.getObjectiveText(), obX + obW * 0.5, obY + 26 * d, 8.6, '#e2f4ea', 'center', false);
   }
-
-  const ctrlRight = (UI.sidebarOpen && !compact) ? (W - sR - sbW - pad * 1.5) : (W - sR - pad);
   const tutNeedsBuild = (typeof TUT !== 'undefined' && TUT.active && !!TUT.getHighlight() && !UI.sidebarOpen);
   const tutBtnPulse = 0.55 + 0.45 * Math.sin(G.t * 7.5);
   if (narrow) {
@@ -9340,10 +9589,10 @@ function drawUI() {
 
   // 7. Skirmish Setup Modal OR Post-Match Battle Debrief (with Timeline Chart!)
   if (UI.menuOpen || G.phase === 'over') {
-    ctx.fillStyle = 'rgba(2,5,4,0.72)'; ctx.fillRect(0, 0, W, H);
-    const mw = Math.min(W - 24 * d, 430 * d), mh = G.phase === 'over' ? 356 * d : 444 * d;
+    ctx.fillStyle = 'rgba(2,5,8,0.78)'; ctx.fillRect(0, 0, W, H);
+    const mw = Math.min(W - 24 * d, 476 * d), mh = Math.min(H - 20 * d, (G.phase === 'over' ? 372 : 454) * d);
     const mx = (W - mw) * 0.5, my = (H - mh) * 0.5;
-    box(mx, my, mw, mh, 'rgba(8,13,11,0.96)', accent, 2 * d);
+    box(mx, my, mw, mh, 'rgba(7,12,16,0.96)', accent, 2 * d);
     addBtn(0, 0, W, H, () => { if (UI.menuOpen) UI.menuOpen = false; });
     addBtn(mx, my, mw, mh, () => {});
 
@@ -9765,7 +10014,7 @@ const CAM = { yaw: PI / 4, tyaw: PI / 4, elev: 40 * PI / 180, dist: 96, x: 0, y:
 const _cr = new THREE.Vector3(), _cu = new THREE.Vector3(), _cd = new THREE.Vector3(), _ct = new THREE.Vector3();
 
 function applyCamera() {
-  const cam = R.cam, e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
+  const e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
   _cd.set(Math.cos(e) * sy, Math.sin(e), Math.cos(e) * cy);
   _cr.set(cy, 0, -sy);
   _cu.set(-Math.sin(e) * sy, Math.cos(e), -Math.sin(e) * cy);
@@ -9776,22 +10025,33 @@ function applyCamera() {
   R.px = vh / R.ih; R.viewW = vh * aspect; R.dofScale = base / R.viewH / CAM.zoom;
 
   _ct.set(CAM.x, CAM.y, CAM.z).addScaledVector(_cr, FX.shakeX).addScaledVector(_cu, FX.shakeY);
-  if (!R.hdMode) {
+  if (R.hdMode && R.perspCam) {
+    R.cam = R.perspCam;
+    R.sub.set(0, 0); R.ditherOfs.set(0, 0);
+    const fov = 32;
+    const perspDist = (vh * 0.5) / Math.tan((fov * 0.5) * PI / 180);
+    R.perspCam.fov = fov; R.perspCam.aspect = aspect; R.perspCam.near = 2; R.perspCam.far = 340;
+    R.perspCam.position.copy(_ct).addScaledVector(_cd, perspDist);
+    R.perspCam.up.set(0, 1, 0); R.perspCam.lookAt(_ct);
+    R.perspCam.updateProjectionMatrix(); R.perspCam.updateMatrixWorld(true);
+    R.focusZ = perspDist;
+  } else {
+    const cam = R.cam = R.orthoCam || R.cam;
     // Texel-snapped orthographic camera stabilization (Retro diorama pixel mode)
     const u = _ct.dot(_cr), v = _ct.dot(_cu), us = Math.round(u / R.px) * R.px, vs = Math.round(v / R.px) * R.px;
     R.sub.set((u - us) / R.px, (v - vs) / R.px);
     R.ditherOfs.set(((Math.round(us / R.px) % 8) + 8) % 8, ((Math.round(vs / R.px) % 8) + 8) % 8);
     _ct.addScaledVector(_cr, us - u).addScaledVector(_cu, vs - v);
-  } else {
-    R.sub.set(0, 0); R.ditherOfs.set(0, 0);
+    cam.left = -vh * aspect / 2; cam.right = vh * aspect / 2;
+    cam.top = vh / 2; cam.bottom = -vh / 2; cam.near = 1; cam.far = 240;
+    cam.position.copy(_ct).addScaledVector(_cd, CAM.dist);
+    cam.up.set(0, 1, 0); cam.lookAt(_ct);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    R.focusZ = CAM.dist;
   }
-
-  cam.left = -vh * aspect / 2; cam.right = vh * aspect / 2;
-  cam.top = vh / 2; cam.bottom = -vh / 2; cam.near = 1; cam.far = 240;
-  cam.position.copy(_ct).addScaledVector(_cd, CAM.dist);
-  cam.up.set(0, 1, 0); cam.lookAt(_ct);
-  cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
-  R.focusZ = CAM.dist;
+  if (G.M && G.M.horizonMesh) {
+    G.M.horizonMesh.visible = R.hdMode && G.phase !== 'crumble' && G.phase !== 'rise';
+  }
 }
 
 function camPan(dx, dy) {

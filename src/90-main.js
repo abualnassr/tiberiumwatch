@@ -2,7 +2,7 @@ const CAM = { yaw: PI / 4, tyaw: PI / 4, elev: 40 * PI / 180, dist: 96, x: 0, y:
 const _cr = new THREE.Vector3(), _cu = new THREE.Vector3(), _cd = new THREE.Vector3(), _ct = new THREE.Vector3();
 
 function applyCamera() {
-  const cam = R.cam, e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
+  const e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
   _cd.set(Math.cos(e) * sy, Math.sin(e), Math.cos(e) * cy);
   _cr.set(cy, 0, -sy);
   _cu.set(-Math.sin(e) * sy, Math.cos(e), -Math.sin(e) * cy);
@@ -13,22 +13,33 @@ function applyCamera() {
   R.px = vh / R.ih; R.viewW = vh * aspect; R.dofScale = base / R.viewH / CAM.zoom;
 
   _ct.set(CAM.x, CAM.y, CAM.z).addScaledVector(_cr, FX.shakeX).addScaledVector(_cu, FX.shakeY);
-  if (!R.hdMode) {
+  if (R.hdMode && R.perspCam) {
+    R.cam = R.perspCam;
+    R.sub.set(0, 0); R.ditherOfs.set(0, 0);
+    const fov = 32;
+    const perspDist = (vh * 0.5) / Math.tan((fov * 0.5) * PI / 180);
+    R.perspCam.fov = fov; R.perspCam.aspect = aspect; R.perspCam.near = 2; R.perspCam.far = 340;
+    R.perspCam.position.copy(_ct).addScaledVector(_cd, perspDist);
+    R.perspCam.up.set(0, 1, 0); R.perspCam.lookAt(_ct);
+    R.perspCam.updateProjectionMatrix(); R.perspCam.updateMatrixWorld(true);
+    R.focusZ = perspDist;
+  } else {
+    const cam = R.cam = R.orthoCam || R.cam;
     // Texel-snapped orthographic camera stabilization (Retro diorama pixel mode)
     const u = _ct.dot(_cr), v = _ct.dot(_cu), us = Math.round(u / R.px) * R.px, vs = Math.round(v / R.px) * R.px;
     R.sub.set((u - us) / R.px, (v - vs) / R.px);
     R.ditherOfs.set(((Math.round(us / R.px) % 8) + 8) % 8, ((Math.round(vs / R.px) % 8) + 8) % 8);
     _ct.addScaledVector(_cr, us - u).addScaledVector(_cu, vs - v);
-  } else {
-    R.sub.set(0, 0); R.ditherOfs.set(0, 0);
+    cam.left = -vh * aspect / 2; cam.right = vh * aspect / 2;
+    cam.top = vh / 2; cam.bottom = -vh / 2; cam.near = 1; cam.far = 240;
+    cam.position.copy(_ct).addScaledVector(_cd, CAM.dist);
+    cam.up.set(0, 1, 0); cam.lookAt(_ct);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    R.focusZ = CAM.dist;
   }
-
-  cam.left = -vh * aspect / 2; cam.right = vh * aspect / 2;
-  cam.top = vh / 2; cam.bottom = -vh / 2; cam.near = 1; cam.far = 240;
-  cam.position.copy(_ct).addScaledVector(_cd, CAM.dist);
-  cam.up.set(0, 1, 0); cam.lookAt(_ct);
-  cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
-  R.focusZ = CAM.dist;
+  if (G.M && G.M.horizonMesh) {
+    G.M.horizonMesh.visible = R.hdMode && G.phase !== 'crumble' && G.phase !== 'rise';
+  }
 }
 
 function camPan(dx, dy) {
