@@ -53,6 +53,10 @@ const STR_AR = {
   'VS BROTHER': 'ضد أخوك',
   'PLAY TUTORIAL': 'تدريب تفاعلي للمبتدئين',
   'Learn Controls · Build Base · Command Army': 'تعلّم التحكم · ابنِ قاعدتك · قُد جيشك خطوة بخطوة',
+  'CAMPAIGN (3)': 'الحملة (3 مهام)',
+  '3 Story Missions · GDI vs Nod & Scrin': '3 مهام قصصية · ضد نود والسكرين',
+  'CAMPAIGN': 'الحملة',
+  'TARGET': 'الهدف',
   'Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers': 'مصانع متوازية · تطويرات تقنية · تحصين المباني · قدرات القيادة',
   'LIVE AI SKIRMISH · PINCH/TWIST OR Q/E TO ORBIT': 'معركة ذكاء اصطناعي مباشرة · Q/E لتدوير الكاميرا',
 
@@ -225,6 +229,7 @@ const STR_AR = {
   'UPGRADES': 'تطويرات',
   'ARMY STRENGTH TIMELINE (YOU vs ENEMY)': 'تطور قوة الجيش (أنت ضد العدو)',
   'NEXT SECTOR': 'القطاع التالي',
+  'NEXT MISSION': 'المهمة التالية',
   'SKIRMISH SETUP': 'إعداد معركة',
   'TUTORIAL': 'التدريب',
 
@@ -335,6 +340,10 @@ const ALERT_AR = {
   'Tactical Ping!': 'تنبيه تكتيكي على الخريطة!',
   'Ally Ping!': 'إشارة تكتيكية من حليفك!',
   'Enemy Signal!': 'إشارة معادية!',
+  'Nod Wave 1/3 incoming across the bridge!': 'الموجة الأولى (1/3) من نود تعبر الجسر!',
+  'Nod Wave 2/3 · Armor & Flame Tanks!': 'الموجة الثانية (2/3) · مدرعات ودبابات لهب!',
+  'Nod Final Wave 3/3 · Avatar Mech detected!': 'الموجة الأخيرة (3/3) · رصد عملاق أفاتار!',
+  'GDI Mammoth Reinforcements arrived!': 'وصلت تعزيزات دبابات الماموث!',
 };
 
 let _enToArMap = null;

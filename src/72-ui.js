@@ -966,13 +966,20 @@ function drawUI() {
     txt('VS BROTHER', x4c + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#f4e4ff', 'center');
     addBtn(x4c, r4y, w3, r4h, () => { AU.unlock(); TUT.stop(); NET.openModal(); sfx('click', 0, 0, 0.6); });
 
-    // Row 5: Interactive Guided Boot-Camp Tutorial for New Commanders!
-    const r5y = r4y + r4h + 7 * d, r5h = 36 * d, fullW = deckW - fPad * 2;
-    box(dx + fPad, r5y, fullW, r5h, 'rgba(22,74,64,0.90)', '#ffd84a', 1.5 * d);
-    txt('PLAY TUTORIAL', dx + deckW * 0.5, r5y + 13 * d, 10.4, '#fff6cc', 'center');
-    txt('Learn Controls · Build Base · Command Army', dx + deckW * 0.5, r5y + 26 * d, 7.6, '#b8f4d4', 'center', false);
-    addBtn(dx + fPad, r5y, fullW, r5h, () => {
-      AU.unlock(); CAM.tyaw = PI / 4; TUT.start(); sfx('deploy', 0, 0, 0.85);
+    // Row 5: Interactive Guided Boot-Camp Tutorial + 3-Mission Story Campaign!
+    const r5y = r4y + r4h + 7 * d, r5h = 36 * d, fullW = deckW - fPad * 2, w2 = (fullW - 8 * d) * 0.5;
+    box(dx + fPad, r5y, w2, r5h, 'rgba(22,74,64,0.90)', '#ffd84a', 1.5 * d);
+    txt('PLAY TUTORIAL', dx + fPad + w2 * 0.5, r5y + 13 * d, narrow ? 9.4 : 10.2, '#fff6cc', 'center');
+    txt('Learn Controls · Build Base · Command Army', dx + fPad + w2 * 0.5, r5y + 26 * d, 7.2, '#b8f4d4', 'center', false);
+    addBtn(dx + fPad, r5y, w2, r5h, () => {
+      AU.unlock(); if (typeof CAMP !== 'undefined') CAMP.stop(); CAM.tyaw = PI / 4; TUT.start(); sfx('deploy', 0, 0, 0.85);
+    });
+    const cx2 = dx + fPad + w2 + 8 * d;
+    box(cx2, r5y, w2, r5h, 'rgba(68,52,20,0.92)', '#ffd84a', 1.5 * d);
+    txt('CAMPAIGN (3)', cx2 + w2 * 0.5, r5y + 13 * d, narrow ? 9.4 : 10.2, '#fff2c2', 'center');
+    txt('3 Story Missions · GDI vs Nod & Scrin', cx2 + w2 * 0.5, r5y + 26 * d, 7.2, '#f8d888', 'center', false);
+    addBtn(cx2, r5y, w2, r5h, () => {
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.openModal(); sfx('click', 0, 0, 0.6);
     });
 
     txt('Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers', W * 0.5, dy + deckH - 10 * d, 7.6, 'rgba(175,208,190,0.75)', 'center', false);
@@ -1056,6 +1063,18 @@ function drawUI() {
       ctx.restore();
     }
 
+    // Campaign Mission Target Marker
+    for (const b of G.buildings) {
+      if (b.dead || !b.isMissionTarget) continue;
+      const p = worldToScreen(b.x, b.y + 3.2, b.z), bob = Math.sin(G.t * 5.5) * 4 * d;
+      ctx.fillStyle = '#ff4848';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 8 * d + bob); ctx.lineTo(p.x + 7 * d, p.y + bob);
+      ctx.lineTo(p.x, p.y + 8 * d + bob); ctx.lineTo(p.x - 7 * d, p.y + bob);
+      ctx.closePath(); ctx.fill();
+      txt('TARGET', p.x, p.y - 15 * d + bob, 9.2, '#ffd84a', 'center');
+    }
+
     // Unit Health, Cargo, Stealth & Veterancy
     for (const u of G.units) {
       if (u.dead || !isEntityVisibleToPlayer(u)) continue;
@@ -1131,13 +1150,24 @@ function drawUI() {
 
   if (W > 860 * d) {
     const midW = 224 * d, midX = Math.max(sL + pad + statW + 8 * d, (W - midW) * 0.5 - (UI.sidebarOpen ? 112 * d : 0));
-    box(midX, topY, midW, barH, panelBg, TUT.active ? '#ffd84a' : NET.active ? '#c078ff' : G.matchMode === '1v1v1' ? '#ffa848' : 'rgba(130,170,150,0.45)');
+    const isCamp = typeof CAMP !== 'undefined' && CAMP.active;
+    box(midX, topY, midW, barH, panelBg, TUT.active || isCamp ? '#ffd84a' : NET.active ? '#c078ff' : G.matchMode === '1v1v1' ? '#ffa848' : 'rgba(130,170,150,0.45)');
     const mm = String(Math.floor(G.t / 60)).padStart(2, '0'), ss = String(Math.floor(G.t % 60)).padStart(2, '0');
-    const tag = TUT.active ? (T('TUTORIAL') + ' · ') : NET.active ? 'P2P · ' : (G.matchMode === '1v1v1' ? (T('1v1v1') + ' · ') : G.matchMode === '2v2' ? '2v2 · ' : '');
-    txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, TUT.active ? '#ffe878' : G.matchMode === '1v1v1' ? '#ffdca8' : '#d2e2d8', 'center');
+    const tag = TUT.active ? (T('TUTORIAL') + ' · ') : isCamp ? (T('CAMPAIGN') + ' · ') : NET.active ? 'P2P · ' : (G.matchMode === '1v1v1' ? (T('1v1v1') + ' · ') : G.matchMode === '2v2' ? '2v2 · ' : '');
+    txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, (TUT.active || isCamp) ? '#ffe878' : G.matchMode === '1v1v1' ? '#ffdca8' : '#d2e2d8', 'center');
   }
 
   const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
+  // 3b. Campaign Mission Objective Banner
+  if (typeof CAMP !== 'undefined' && CAMP.active && G.phase === 'play' && !UI.menuOpen) {
+    const sbOff = (UI.sidebarOpen && !compact) ? sbW : 0;
+    const obW = Math.min(W - sbOff - pad * 2, 390 * d), obH = 38 * d;
+    const obX = Math.max(sL + pad, (W - sbOff - obW) * 0.5), obY = topY + barH + 6 * d;
+    box(obX, obY, obW, obH, 'rgba(8,14,12,0.9)', '#ffd84a', 1.3 * d);
+    txt(CAMP.getTitleText(), obX + obW * 0.5, obY + 12 * d, 9.2, '#ffd84a', 'center');
+    txt(CAMP.getObjectiveText(), obX + obW * 0.5, obY + 26 * d, 8.6, '#e2f4ea', 'center', false);
+  }
+
   const ctrlRight = (UI.sidebarOpen && !compact) ? (W - sR - sbW - pad * 1.5) : (W - sR - pad);
   const tutNeedsBuild = (typeof TUT !== 'undefined' && TUT.active && !!TUT.getHighlight() && !UI.sidebarOpen);
   const tutBtnPulse = 0.55 + 0.45 * Math.sin(G.t * 7.5);
@@ -1960,13 +1990,18 @@ function drawUI() {
         plot('en', '#ff4850');
         plot('my', '#56ff88');
       }
+      const isCampNext = typeof CAMP !== 'undefined' && CAMP.active && won && CAMP.missionIdx < CAMP.MISSIONS.length - 1;
       const bw = (mw - 42 * d) * 0.5, bh = 38 * d, by = my + mh - 52 * d;
       box(mx + 14 * d, by, bw, bh, 'rgba(38,120,66,0.9)', '#56ff88', 1.5 * d);
-      txt('NEXT SECTOR', mx + 14 * d + bw * 0.5, by + bh * 0.5, 11, '#fff', 'center');
-      addBtn(mx + 14 * d, by, bw, bh, () => { UI.menuOpen = false; startSectorTransition((G.zoneIdx + 1) % ZONES.length, 'play', G.preset); });
+      txt(isCampNext ? 'NEXT MISSION' : 'NEXT SECTOR', mx + 14 * d + bw * 0.5, by + bh * 0.5, 11, '#fff', 'center');
+      addBtn(mx + 14 * d, by, bw, bh, () => {
+        UI.menuOpen = false;
+        if (isCampNext) CAMP.start(CAMP.missionIdx + 1);
+        else { if (typeof CAMP !== 'undefined') CAMP.stop(); startSectorTransition((G.zoneIdx + 1) % ZONES.length, 'play', G.preset); }
+      });
       box(mx + 28 * d + bw, by, bw, bh, panelBg, accent, 1.5 * d);
       txt('SKIRMISH SETUP', mx + 28 * d + bw * 1.5, by + bh * 0.5, 11, accent, 'center');
-      addBtn(mx + 28 * d + bw, by, bw, bh, () => { G.phase = 'play'; UI.menuOpen = true; });
+      addBtn(mx + 28 * d + bw, by, bw, bh, () => { if (typeof CAMP !== 'undefined') CAMP.stop(); G.phase = 'play'; UI.menuOpen = true; });
     } else {
       txt('SKIRMISH COMMAND SETUP', mx + mw * 0.5, my + 24 * d, 13.5, accent, 'center');
       const padX = 14 * d, fullW = mw - padX * 2;

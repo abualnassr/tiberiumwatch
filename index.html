@@ -171,6 +171,10 @@ const STR_AR = {
   'VS BROTHER': 'ضد أخوك',
   'PLAY TUTORIAL': 'تدريب تفاعلي للمبتدئين',
   'Learn Controls · Build Base · Command Army': 'تعلّم التحكم · ابنِ قاعدتك · قُد جيشك خطوة بخطوة',
+  'CAMPAIGN (3)': 'الحملة (3 مهام)',
+  '3 Story Missions · GDI vs Nod & Scrin': '3 مهام قصصية · ضد نود والسكرين',
+  'CAMPAIGN': 'الحملة',
+  'TARGET': 'الهدف',
   'Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers': 'مصانع متوازية · تطويرات تقنية · تحصين المباني · قدرات القيادة',
   'LIVE AI SKIRMISH · PINCH/TWIST OR Q/E TO ORBIT': 'معركة ذكاء اصطناعي مباشرة · Q/E لتدوير الكاميرا',
 
@@ -343,6 +347,7 @@ const STR_AR = {
   'UPGRADES': 'تطويرات',
   'ARMY STRENGTH TIMELINE (YOU vs ENEMY)': 'تطور قوة الجيش (أنت ضد العدو)',
   'NEXT SECTOR': 'القطاع التالي',
+  'NEXT MISSION': 'المهمة التالية',
   'SKIRMISH SETUP': 'إعداد معركة',
   'TUTORIAL': 'التدريب',
 
@@ -453,6 +458,10 @@ const ALERT_AR = {
   'Tactical Ping!': 'تنبيه تكتيكي على الخريطة!',
   'Ally Ping!': 'إشارة تكتيكية من حليفك!',
   'Enemy Signal!': 'إشارة معادية!',
+  'Nod Wave 1/3 incoming across the bridge!': 'الموجة الأولى (1/3) من نود تعبر الجسر!',
+  'Nod Wave 2/3 · Armor & Flame Tanks!': 'الموجة الثانية (2/3) · مدرعات ودبابات لهب!',
+  'Nod Final Wave 3/3 · Avatar Mech detected!': 'الموجة الأخيرة (3/3) · رصد عملاق أفاتار!',
+  'GDI Mammoth Reinforcements arrived!': 'وصلت تعزيزات دبابات الماموث!',
 };
 
 let _enToArMap = null;
@@ -7088,6 +7097,302 @@ const TUT = {
   },
 };
 
+/* === 69-campaign.js === */
+// =========================================================================
+// 3 Classic C&C 3 Story Mini-Campaign Missions (100% Bilingual EN + AR)
+// =========================================================================
+const CAMP = (() => {
+  const STORAGE_KEY = 'tw_camp_done_v1';
+  let doneMap = {};
+  try { doneMap = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch (e) {}
+
+  const MISSIONS = [
+    {
+      id: 'm1_bridge',
+      num: 1,
+      zoneIdx: 1, // Small Town USA
+      playerFaction: 'gdi',
+      enemyFaction: 'nod',
+      diff: 'normal',
+      titleEn: 'MISSION 1: DEFEND THE BRIDGE',
+      titleAr: 'المهمة 1: الدفاع عن الجسر',
+      briefEn: 'Nod forces are crossing the river in Small Town USA. Hold the central bridgehead against 3 escalating assault waves until GDI Mammoth reinforcements arrive!',
+      briefAr: 'قوات نود تعبر النهر نحو البلدة الصغيرة. دافع عن الجسر المركزي أمام 3 موجات هجومية متصاعدة حتى تصل تعزيزات دبابات الماموث!',
+      objEn: () => api.wave >= 3
+        ? ('Wave 3/3 · Crush remaining Nod forces (' + countFoes() + ' left)')
+        : ('Hold the Bridge · Wave ' + api.wave + '/3 (' + Math.max(0, Math.ceil(api.nextWaveT)) + 's)'),
+      objAr: () => api.wave >= 3
+        ? ('الموجة 3/3 · اقضِ على فلول نود (' + countFoes() + ' متبقٍ)')
+        : ('دافع عن الجسر · الموجة ' + api.wave + '/3 (' + Math.max(0, Math.ceil(api.nextWaveT)) + 'ث)'),
+    },
+    {
+      id: 'm2_nodlab',
+      num: 2,
+      zoneIdx: 2, // Redzone Rampage
+      playerFaction: 'gdi',
+      enemyFaction: 'nod',
+      diff: 'normal',
+      titleEn: 'MISSION 2: DESTROY THE NOD LAB',
+      titleAr: 'المهمة 2: تدمير مختبر نود',
+      briefEn: 'Intelligence located a secret Nod Tiberium Operations Lab deep in the Red Zone. Deploy your GDI Commando & armor to breach their Obelisk defenses and destroy the Lab!',
+      briefAr: 'رصدت الاستخبارات مختبر عمليات تايبيريوم سري لنود في المنطقة الحمراء. استخدم الكوماندو والمدرعات لاختراق دفاعات المسلة وتدمير المختبر!',
+      objEn: () => 'Destroy the Nod Operations Lab (marked TARGET)',
+      objAr: () => 'دمّر مركز عمليات نود (المحدد بـ الهدف)',
+    },
+    {
+      id: 'm3_scrin',
+      num: 3,
+      zoneIdx: 4, // Barstow Badlands
+      playerFaction: 'gdi',
+      enemyFaction: 'scrin',
+      diff: 'hard',
+      titleEn: 'MISSION 3: FIRST CONTACT',
+      titleAr: 'المهمة 3: الاتصال الأول — غزو السكرين',
+      briefEn: 'An alien Scrin invasion fleet has established a Threshold Rift Generator in Barstow Badlands. Command your GDI MARV & Ion Cannon to destroy the Rift Generator before annihilation!',
+      briefAr: 'أنشأ أسطول غزو السكرين مولد صدع فضائي في براري بارستو. قُد عملاق مارف ومدفع الأيون لتدمير مولد الصدع قبل فوات الأوان!',
+      objEn: () => 'Destroy the Scrin Rift Generator (marked TARGET)',
+      objAr: () => 'دمّر مولد الصدع الفضائي للسكرين (المحدد بـ الهدف)',
+    },
+  ];
+
+  const api = {
+    active: false,
+    missionIdx: 0,
+    wave: 0,
+    nextWaveT: 15,
+    reinforced: false,
+    targetBldgId: null,
+    MISSIONS,
+    start,
+    stop,
+    tick,
+    openModal,
+    closeModal,
+    isDone: id => !!doneMap[id],
+    getObjectiveText,
+    getTitleText,
+  };
+
+  let modal = null;
+
+  function saveDone(id) {
+    doneMap[id] = true;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(doneMap)); } catch (e) {}
+  }
+
+  function countFoes() {
+    let n = 0;
+    for (const u of G.units) if (!u.dead && isEnemy(u.team, G.myTeam)) n++;
+    for (const b of G.buildings) if (!b.dead && isEnemy(b.team, G.myTeam)) n++;
+    return n;
+  }
+
+  function stop() {
+    api.active = false;
+    api.targetBldgId = null;
+  }
+
+  function getTitleText() {
+    const m = MISSIONS[api.missionIdx] || MISSIONS[0];
+    return (typeof isAr === 'function' && isAr()) ? m.titleAr : m.titleEn;
+  }
+
+  function getObjectiveText() {
+    const m = MISSIONS[api.missionIdx] || MISSIONS[0];
+    return (typeof isAr === 'function' && isAr()) ? m.objAr() : m.objEn();
+  }
+
+  function start(idx = 0) {
+    if (typeof TUT !== 'undefined' && TUT.active) TUT.stop();
+    if (typeof NET !== 'undefined' && NET.active) NET.disconnect();
+    closeModal();
+    api.missionIdx = clamp(idx, 0, MISSIONS.length - 1);
+    const m = MISSIONS[api.missionIdx];
+    api.active = true;
+    api.wave = 0;
+    api.nextWaveT = 14;
+    api.reinforced = false;
+    api.targetBldgId = null;
+    G.matchMode = '1v1';
+    G.fogEnabled = true;
+
+    const preset = m.num === 3 ? 'epic' : 'classic';
+    setupSkirmish(m.zoneIdx, m.playerFaction, m.diff, preset, 'play', {
+      matchMode: '1v1', enemyFaction: m.enemyFaction, myTeam: 0,
+    });
+
+    const pBase = G.M.pBase, eBase = G.M.eBase;
+    if (m.num === 1) {
+      // Mission 1: Defend the Bridge
+      G.teams[0].credits = 3600; G.teams[0].creditsShown = 3600;
+      createBuilding(0, 'turret1', pBase.x + pBase.sx * 6.5, pBase.z - pBase.sz * 3.5, true);
+      spawnUnit(0, 'gdi_rifle', pBase.x + pBase.sx * 7.2, pBase.z - pBase.sz * 5.0);
+      spawnUnit(0, 'gdi_missile', pBase.x + pBase.sx * 5.8, pBase.z - pBase.sz * 6.2);
+      spawnUnit(0, 'gdi_pitbull', pBase.x + pBase.sx * 7.8, pBase.z - pBase.sz * 7.2);
+      spawnUnit(0, 'gdi_predator', pBase.x + pBase.sx * 6.4, pBase.z - pBase.sz * 8.2);
+      CAM.x = CAM.tx = pBase.x + pBase.sx * 5.0; CAM.z = CAM.tz = pBase.z - pBase.sz * 5.0;
+    } else if (m.num === 2) {
+      // Mission 2: Destroy the Nod Lab
+      G.teams[0].credits = 4500; G.teams[0].creditsShown = 4500;
+      createBuilding(0, 'power', pBase.x - pBase.sx * 4.5, pBase.z - pBase.sz * 2.5, true);
+      createBuilding(0, 'barracks', pBase.x + pBase.sx * 4.0, pBase.z + pBase.sz * 2.0, true);
+      createBuilding(0, 'factory', pBase.x + pBase.sx * 3.8, pBase.z - pBase.sz * 4.2, true);
+      createBuilding(0, 'tech', pBase.x - pBase.sx * 4.4, pBase.z - pBase.sz * 5.8, true);
+      spawnUnit(0, 'gdi_commando', pBase.x + pBase.sx * 7.5, pBase.z - pBase.sz * 5.0);
+      spawnUnit(0, 'gdi_zone', pBase.x + pBase.sx * 8.5, pBase.z - pBase.sz * 6.0);
+      spawnUnit(0, 'gdi_predator', pBase.x + pBase.sx * 9.0, pBase.z - pBase.sz * 7.2);
+      spawnUnit(0, 'gdi_predator', pBase.x + pBase.sx * 7.8, pBase.z - pBase.sz * 8.4);
+
+      const lab = createBuilding(1, 'tech', eBase.x - eBase.sx * 3.5, eBase.z - eBase.sz * 4.5, true);
+      lab.maxHp = 1800; lab.hp = 1800; lab.isMissionTarget = true;
+      api.targetBldgId = lab.id;
+      createBuilding(1, 'obelisk', eBase.x + eBase.sx * 6.5, eBase.z - eBase.sz * 5.5, true);
+      createBuilding(1, 'turret2', eBase.x + eBase.sx * 5.0, eBase.z - pBase.sz * 2.0, true);
+      spawnUnit(1, 'nod_scorpion', eBase.x + eBase.sx * 5.5, eBase.z - eBase.sz * 6.5);
+      spawnUnit(1, 'nod_flame', eBase.x + eBase.sx * 4.2, eBase.z - eBase.sz * 4.0);
+      spawnUnit(1, 'nod_blackhand', eBase.x + eBase.sx * 6.2, eBase.z - eBase.sz * 3.2);
+    } else if (m.num === 3) {
+      // Mission 3: First Contact (Scrin Invasion)
+      G.teams[0].credits = 6000; G.teams[0].creditsShown = 6000;
+      spawnUnit(0, 'gdi_marv', pBase.x + pBase.sx * 7.8, pBase.z - pBase.sz * 6.8);
+      spawnUnit(0, 'gdi_mammoth', pBase.x + pBase.sx * 9.5, pBase.z - pBase.sz * 8.2);
+      spawnUnit(0, 'gdi_commando', pBase.x + pBase.sx * 6.8, pBase.z - pBase.sz * 5.2);
+
+      let rift = G.buildings.find(b => !b.dead && b.team === 1 && b.type === 'super');
+      if (!rift) rift = createBuilding(1, 'super', eBase.x - eBase.sx * 4.8, eBase.z + eBase.sz * 6.0, true);
+      rift.maxHp = 2600; rift.hp = 2600; rift.isMissionTarget = true;
+      api.targetBldgId = rift.id;
+      spawnUnit(1, 'scrin_hexapod', eBase.x + eBase.sx * 6.5, eBase.z - eBase.sz * 6.0);
+      spawnUnit(1, 'scrin_mastermind', eBase.x + eBase.sx * 4.5, eBase.z - eBase.sz * 4.5);
+    }
+
+    evaAlert(getTitleText(), '#ffd84a', 'eva', 'Battle control online.');
+    updateFog(1);
+  }
+
+  function spawnWave(waveNum) {
+    const eBase = G.M.eBase, pBase = G.M.pBase;
+    const tx = pBase.x + pBase.sx * 6.0, tz = pBase.z - pBase.sz * 6.0;
+    const sq = [];
+    if (waveNum === 1) {
+      sq.push(spawnUnit(1, 'nod_militant', eBase.x + eBase.sx * 6, eBase.z - eBase.sz * 5));
+      sq.push(spawnUnit(1, 'nod_militant', eBase.x + eBase.sx * 7, eBase.z - eBase.sz * 6));
+      sq.push(spawnUnit(1, 'nod_bike', eBase.x + eBase.sx * 8, eBase.z - eBase.sz * 5));
+      sq.push(spawnUnit(1, 'nod_bike', eBase.x + eBase.sx * 7, eBase.z - eBase.sz * 7));
+      evaAlert('Nod Wave 1/3 incoming across the bridge!', '#ff7848', 'alert');
+    } else if (waveNum === 2) {
+      sq.push(spawnUnit(1, 'nod_scorpion', eBase.x + eBase.sx * 6, eBase.z - eBase.sz * 5));
+      sq.push(spawnUnit(1, 'nod_scorpion', eBase.x + eBase.sx * 7.5, eBase.z - eBase.sz * 6));
+      sq.push(spawnUnit(1, 'nod_flame', eBase.x + eBase.sx * 8, eBase.z - eBase.sz * 7));
+      sq.push(spawnUnit(1, 'nod_rocket', eBase.x + eBase.sx * 6.5, eBase.z - eBase.sz * 7.5));
+      evaAlert('Nod Wave 2/3 · Armor & Flame Tanks!', '#ff5448', 'alert');
+    } else {
+      sq.push(spawnUnit(1, 'nod_avatar', eBase.x + eBase.sx * 6.5, eBase.z - eBase.sz * 6.0));
+      sq.push(spawnUnit(1, 'nod_stealth', eBase.x + eBase.sx * 8.0, eBase.z - eBase.sz * 5.5));
+      sq.push(spawnUnit(1, 'nod_scorpion', eBase.x + eBase.sx * 7.2, eBase.z - eBase.sz * 7.2));
+      sq.push(spawnUnit(1, 'nod_blackhand', eBase.x + eBase.sx * 6.0, eBase.z - eBase.sz * 7.5));
+      evaAlert('Nod Final Wave 3/3 · Avatar Mech detected!', '#ff3844', 'alert');
+    }
+    issueMove(sq.filter(Boolean), tx, tz, true);
+  }
+
+  function tick(dt) {
+    if (!api.active || G.phase !== 'play') return;
+    const m = MISSIONS[api.missionIdx]; if (!m) return;
+
+    if (m.num === 1) {
+      if (api.wave < 3) {
+        api.nextWaveT -= dt;
+        if (api.nextWaveT <= 0) {
+          api.wave++;
+          spawnWave(api.wave);
+          api.nextWaveT = api.wave < 3 ? 30 : 18;
+        }
+      } else if (!api.reinforced) {
+        api.nextWaveT -= dt;
+        if (api.nextWaveT <= 0) {
+          api.reinforced = true;
+          const pBase = G.M.pBase;
+          const rx = pBase.x + pBase.sx * 4.5, rz = pBase.z - pBase.sz * 4.5;
+          spawnUnit(0, 'gdi_mammoth', rx, rz);
+          spawnUnit(0, 'gdi_mammoth', rx + pBase.sx * 2.0, rz - pBase.sz * 1.5);
+          spawnUnit(0, 'gdi_zone', rx + pBase.sx * 1.2, rz + pBase.sz * 1.2);
+          fxTimed(rx, G.M.heightAt(rx, rz) + 0.3, rz, 1.0, 5.5, 0.4, 2.2, 2.8, 0.9, 0.85, 1, 1);
+          evaAlert('GDI Mammoth Reinforcements arrived!', '#56ff88', 'eva');
+        }
+      }
+      if (api.wave >= 3 && api.reinforced && countFoes() === 0) {
+        winMission(m);
+      }
+    } else if (m.num === 2 || m.num === 3) {
+      const target = api.targetBldgId ? G.buildings.find(b => b.id === api.targetBldgId) : null;
+      if (!target || target.dead) {
+        winMission(m);
+      }
+    }
+  }
+
+  function winMission(m) {
+    if (G.phase === 'over') return;
+    saveDone(m.id);
+    G.phase = 'over';
+    G.winner = 0;
+    if (G.M && G.M.fogMesh) G.M.fogMesh.visible = false;
+    sfx('victory', CAM.x, CAM.z, 1.0);
+    AU.speak('Mission accomplished. Sector secured.', 'over', 1);
+  }
+
+  function openModal() {
+    closeModal();
+    const ar = (typeof isAr === 'function') && isAr();
+    const el = modal = document.createElement('div');
+    el.id = 'campModal';
+    el.dir = ar ? 'rtl' : 'ltr';
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(3,7,6,0.84);display:flex;align-items:center;justify-content:center;padding:16px;font:600 12px/1.45 ' + (ar ? "'Tahoma','Segoe UI','Noto Sans Arabic','Arial',sans-serif" : 'ui-monospace,Menlo,Consolas,monospace') + ';color:#e6f4ec;';
+    const cards = MISSIONS.map((m, i) => {
+      const done = api.isDone(m.id);
+      const title = ar ? m.titleAr : m.titleEn;
+      const brief = ar ? m.briefAr : m.briefEn;
+      const badge = done ? (ar ? '✓ مكتمل' : '✓ COMPLETED') : (ar ? 'جاهز' : 'READY');
+      const badgeCol = done ? '#56ff88' : '#ffd84a';
+      const btnLbl = ar ? 'ابدأ المهمة' : 'LAUNCH MISSION';
+      return `
+        <div style="background:#0d1714;border:1.5px solid ${done ? '#56ff88' : '#42584d'};padding:10px 12px;margin-bottom:9px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px;">
+            <span style="color:#ffd84a;font-size:12.5px;">${title}</span>
+            <span style="color:${badgeCol};font-size:10.5px;">${badge}</span>
+          </div>
+          <div style="color:#b8ccc0;font-size:11px;margin-bottom:8px;">${brief}</div>
+          <button data-m="${i}" style="width:100%;padding:8px;background:#1e663a;color:#fff;border:1.5px solid #56ff88;cursor:pointer;font:inherit;">${btnLbl}</button>
+        </div>`;
+    }).join('');
+    el.innerHTML = `
+      <div style="width:min(480px,96vw);max-height:90vh;overflow:auto;background:#08100d;border:2px solid #ffd84a;padding:16px;box-shadow:0 12px 42px rgba(0,0,0,0.8);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div style="font-size:15px;color:#ffd84a;">${ar ? 'حملة تايبيريوم ووتش · 3 مهام' : 'TIBERIUM WATCH · STORY CAMPAIGN'}</div>
+          <button id="campClose" style="background:#1c2824;color:#dce8e0;border:1px solid #4c6458;padding:4px 10px;cursor:pointer;font:inherit;">✕</button>
+        </div>
+        ${cards}
+      </div>`;
+    document.body.appendChild(el);
+    el.querySelector('#campClose').onclick = closeModal;
+    el.querySelectorAll('button[data-m]').forEach(btn => {
+      btn.onclick = () => {
+        if (typeof AU !== 'undefined') AU.unlock();
+        CAM.tyaw = PI / 4;
+        start(+btn.getAttribute('data-m'));
+        sfx('deploy', 0, 0, 0.9);
+      };
+    });
+  }
+
+  function closeModal() {
+    if (modal) { modal.remove(); modal = null; }
+  }
+
+  return api;
+})();
+
 /* === 72-ui.js === */
 const UI = {
   tab: 0, // 0: Bldg, 1: Def, 2: Inf, 3: Veh, 4: Upg
@@ -8057,13 +8362,20 @@ function drawUI() {
     txt('VS BROTHER', x4c + w3 * 0.5, r4y + r4h * 0.5, narrow ? 8.6 : 9.4, '#f4e4ff', 'center');
     addBtn(x4c, r4y, w3, r4h, () => { AU.unlock(); TUT.stop(); NET.openModal(); sfx('click', 0, 0, 0.6); });
 
-    // Row 5: Interactive Guided Boot-Camp Tutorial for New Commanders!
-    const r5y = r4y + r4h + 7 * d, r5h = 36 * d, fullW = deckW - fPad * 2;
-    box(dx + fPad, r5y, fullW, r5h, 'rgba(22,74,64,0.90)', '#ffd84a', 1.5 * d);
-    txt('PLAY TUTORIAL', dx + deckW * 0.5, r5y + 13 * d, 10.4, '#fff6cc', 'center');
-    txt('Learn Controls · Build Base · Command Army', dx + deckW * 0.5, r5y + 26 * d, 7.6, '#b8f4d4', 'center', false);
-    addBtn(dx + fPad, r5y, fullW, r5h, () => {
-      AU.unlock(); CAM.tyaw = PI / 4; TUT.start(); sfx('deploy', 0, 0, 0.85);
+    // Row 5: Interactive Guided Boot-Camp Tutorial + 3-Mission Story Campaign!
+    const r5y = r4y + r4h + 7 * d, r5h = 36 * d, fullW = deckW - fPad * 2, w2 = (fullW - 8 * d) * 0.5;
+    box(dx + fPad, r5y, w2, r5h, 'rgba(22,74,64,0.90)', '#ffd84a', 1.5 * d);
+    txt('PLAY TUTORIAL', dx + fPad + w2 * 0.5, r5y + 13 * d, narrow ? 9.4 : 10.2, '#fff6cc', 'center');
+    txt('Learn Controls · Build Base · Command Army', dx + fPad + w2 * 0.5, r5y + 26 * d, 7.2, '#b8f4d4', 'center', false);
+    addBtn(dx + fPad, r5y, w2, r5h, () => {
+      AU.unlock(); if (typeof CAMP !== 'undefined') CAMP.stop(); CAM.tyaw = PI / 4; TUT.start(); sfx('deploy', 0, 0, 0.85);
+    });
+    const cx2 = dx + fPad + w2 + 8 * d;
+    box(cx2, r5y, w2, r5h, 'rgba(68,52,20,0.92)', '#ffd84a', 1.5 * d);
+    txt('CAMPAIGN (3)', cx2 + w2 * 0.5, r5y + 13 * d, narrow ? 9.4 : 10.2, '#fff2c2', 'center');
+    txt('3 Story Missions · GDI vs Nod & Scrin', cx2 + w2 * 0.5, r5y + 26 * d, 7.2, '#f8d888', 'center', false);
+    addBtn(cx2, r5y, w2, r5h, () => {
+      AU.unlock(); TUT.stop(); if (typeof CAMP !== 'undefined') CAMP.openModal(); sfx('click', 0, 0, 0.6);
     });
 
     txt('Auto-Parallel Factories · Tech Upgrades · Garrisons · Support Powers', W * 0.5, dy + deckH - 10 * d, 7.6, 'rgba(175,208,190,0.75)', 'center', false);
@@ -8147,6 +8459,18 @@ function drawUI() {
       ctx.restore();
     }
 
+    // Campaign Mission Target Marker
+    for (const b of G.buildings) {
+      if (b.dead || !b.isMissionTarget) continue;
+      const p = worldToScreen(b.x, b.y + 3.2, b.z), bob = Math.sin(G.t * 5.5) * 4 * d;
+      ctx.fillStyle = '#ff4848';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 8 * d + bob); ctx.lineTo(p.x + 7 * d, p.y + bob);
+      ctx.lineTo(p.x, p.y + 8 * d + bob); ctx.lineTo(p.x - 7 * d, p.y + bob);
+      ctx.closePath(); ctx.fill();
+      txt('TARGET', p.x, p.y - 15 * d + bob, 9.2, '#ffd84a', 'center');
+    }
+
     // Unit Health, Cargo, Stealth & Veterancy
     for (const u of G.units) {
       if (u.dead || !isEntityVisibleToPlayer(u)) continue;
@@ -8222,13 +8546,24 @@ function drawUI() {
 
   if (W > 860 * d) {
     const midW = 224 * d, midX = Math.max(sL + pad + statW + 8 * d, (W - midW) * 0.5 - (UI.sidebarOpen ? 112 * d : 0));
-    box(midX, topY, midW, barH, panelBg, TUT.active ? '#ffd84a' : NET.active ? '#c078ff' : G.matchMode === '1v1v1' ? '#ffa848' : 'rgba(130,170,150,0.45)');
+    const isCamp = typeof CAMP !== 'undefined' && CAMP.active;
+    box(midX, topY, midW, barH, panelBg, TUT.active || isCamp ? '#ffd84a' : NET.active ? '#c078ff' : G.matchMode === '1v1v1' ? '#ffa848' : 'rgba(130,170,150,0.45)');
     const mm = String(Math.floor(G.t / 60)).padStart(2, '0'), ss = String(Math.floor(G.t % 60)).padStart(2, '0');
-    const tag = TUT.active ? (T('TUTORIAL') + ' · ') : NET.active ? 'P2P · ' : (G.matchMode === '1v1v1' ? (T('1v1v1') + ' · ') : G.matchMode === '2v2' ? '2v2 · ' : '');
-    txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, TUT.active ? '#ffe878' : G.matchMode === '1v1v1' ? '#ffdca8' : '#d2e2d8', 'center');
+    const tag = TUT.active ? (T('TUTORIAL') + ' · ') : isCamp ? (T('CAMPAIGN') + ' · ') : NET.active ? 'P2P · ' : (G.matchMode === '1v1v1' ? (T('1v1v1') + ' · ') : G.matchMode === '2v2' ? '2v2 · ' : '');
+    txt(tag + (G.M ? tMapName(G.M.zone.mapName) : '') + ' · ' + mm + ':' + ss, midX + midW * 0.5, topY + barH * 0.5, 9.4, (TUT.active || isCamp) ? '#ffe878' : G.matchMode === '1v1v1' ? '#ffdca8' : '#d2e2d8', 'center');
   }
 
   const sbW = compact ? Math.min(212 * d, W * 0.60) : 224 * d;
+  // 3b. Campaign Mission Objective Banner
+  if (typeof CAMP !== 'undefined' && CAMP.active && G.phase === 'play' && !UI.menuOpen) {
+    const sbOff = (UI.sidebarOpen && !compact) ? sbW : 0;
+    const obW = Math.min(W - sbOff - pad * 2, 390 * d), obH = 38 * d;
+    const obX = Math.max(sL + pad, (W - sbOff - obW) * 0.5), obY = topY + barH + 6 * d;
+    box(obX, obY, obW, obH, 'rgba(8,14,12,0.9)', '#ffd84a', 1.3 * d);
+    txt(CAMP.getTitleText(), obX + obW * 0.5, obY + 12 * d, 9.2, '#ffd84a', 'center');
+    txt(CAMP.getObjectiveText(), obX + obW * 0.5, obY + 26 * d, 8.6, '#e2f4ea', 'center', false);
+  }
+
   const ctrlRight = (UI.sidebarOpen && !compact) ? (W - sR - sbW - pad * 1.5) : (W - sR - pad);
   const tutNeedsBuild = (typeof TUT !== 'undefined' && TUT.active && !!TUT.getHighlight() && !UI.sidebarOpen);
   const tutBtnPulse = 0.55 + 0.45 * Math.sin(G.t * 7.5);
@@ -9051,13 +9386,18 @@ function drawUI() {
         plot('en', '#ff4850');
         plot('my', '#56ff88');
       }
+      const isCampNext = typeof CAMP !== 'undefined' && CAMP.active && won && CAMP.missionIdx < CAMP.MISSIONS.length - 1;
       const bw = (mw - 42 * d) * 0.5, bh = 38 * d, by = my + mh - 52 * d;
       box(mx + 14 * d, by, bw, bh, 'rgba(38,120,66,0.9)', '#56ff88', 1.5 * d);
-      txt('NEXT SECTOR', mx + 14 * d + bw * 0.5, by + bh * 0.5, 11, '#fff', 'center');
-      addBtn(mx + 14 * d, by, bw, bh, () => { UI.menuOpen = false; startSectorTransition((G.zoneIdx + 1) % ZONES.length, 'play', G.preset); });
+      txt(isCampNext ? 'NEXT MISSION' : 'NEXT SECTOR', mx + 14 * d + bw * 0.5, by + bh * 0.5, 11, '#fff', 'center');
+      addBtn(mx + 14 * d, by, bw, bh, () => {
+        UI.menuOpen = false;
+        if (isCampNext) CAMP.start(CAMP.missionIdx + 1);
+        else { if (typeof CAMP !== 'undefined') CAMP.stop(); startSectorTransition((G.zoneIdx + 1) % ZONES.length, 'play', G.preset); }
+      });
       box(mx + 28 * d + bw, by, bw, bh, panelBg, accent, 1.5 * d);
       txt('SKIRMISH SETUP', mx + 28 * d + bw * 1.5, by + bh * 0.5, 11, accent, 'center');
-      addBtn(mx + 28 * d + bw, by, bw, bh, () => { G.phase = 'play'; UI.menuOpen = true; });
+      addBtn(mx + 28 * d + bw, by, bw, bh, () => { if (typeof CAMP !== 'undefined') CAMP.stop(); G.phase = 'play'; UI.menuOpen = true; });
     } else {
       txt('SKIRMISH COMMAND SETUP', mx + mw * 0.5, my + 24 * d, 13.5, accent, 'center');
       const padX = 14 * d, fullW = mw - padX * 2;
@@ -9501,6 +9841,7 @@ function step(dt) {
       }
       if (typeof TUT !== 'undefined' && TUT.active) TUT.update(dt);
       NET.tickHost(dt);
+      if (typeof CAMP !== 'undefined' && CAMP.active) CAMP.tick(dt);
     } else {
       for (const tm of G.teams) tm.creditsShown = damp(tm.creditsShown, tm.credits, 9, dt);
     }
@@ -9557,13 +9898,15 @@ function boot() {
   const startPreset = HASH.preset === 'epic' ? 'epic' : (directPlay ? 'classic' : 'demo');
   if (HASH.tutorial === '1') {
     TUT.start();
+  } else if (HASH.mission && typeof CAMP !== 'undefined') {
+    CAMP.start(Math.max(0, (+HASH.mission || 1) - 1));
   } else {
     setupSkirmish(zIdx, fac, HASH.diff || 'normal', startPreset, directPlay ? 'play' : 'title');
   }
   initPortraits();
   if (typeof initGLBDropZone === 'function') initGLBDropZone();
   if (HASH.ff) { const n = Math.round(+HASH.ff * 20); for (let i = 0; i < n; i++) step(1 / 20); R.fade = 1; }
-  else if (!directPlay && HASH.tutorial !== '1') {
+  else if (!directPlay && HASH.tutorial !== '1' && !HASH.mission) {
     for (let i = 0; i < 65; i++) step(1 / 20);
     R.fade = 0.25;
   }
@@ -9574,7 +9917,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); if (!document.hidden) _last = performance.now(); });
 
   window.__tw = {
-    G, R, CAM, UI, NET, TUT, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
+    G, R, CAM, UI, NET, TUT, CAMP, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
     mindControlUnit, triggerRedeemerRage, blinkUnit, spawnTacticalPing, pushBattleChat,

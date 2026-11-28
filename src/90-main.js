@@ -78,6 +78,7 @@ function step(dt) {
       }
       if (typeof TUT !== 'undefined' && TUT.active) TUT.update(dt);
       NET.tickHost(dt);
+      if (typeof CAMP !== 'undefined' && CAMP.active) CAMP.tick(dt);
     } else {
       for (const tm of G.teams) tm.creditsShown = damp(tm.creditsShown, tm.credits, 9, dt);
     }
@@ -134,13 +135,15 @@ function boot() {
   const startPreset = HASH.preset === 'epic' ? 'epic' : (directPlay ? 'classic' : 'demo');
   if (HASH.tutorial === '1') {
     TUT.start();
+  } else if (HASH.mission && typeof CAMP !== 'undefined') {
+    CAMP.start(Math.max(0, (+HASH.mission || 1) - 1));
   } else {
     setupSkirmish(zIdx, fac, HASH.diff || 'normal', startPreset, directPlay ? 'play' : 'title');
   }
   initPortraits();
   if (typeof initGLBDropZone === 'function') initGLBDropZone();
   if (HASH.ff) { const n = Math.round(+HASH.ff * 20); for (let i = 0; i < n; i++) step(1 / 20); R.fade = 1; }
-  else if (!directPlay && HASH.tutorial !== '1') {
+  else if (!directPlay && HASH.tutorial !== '1' && !HASH.mission) {
     for (let i = 0; i < 65; i++) step(1 / 20);
     R.fade = 0.25;
   }
@@ -151,7 +154,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); if (!document.hidden) _last = performance.now(); });
 
   window.__tw = {
-    G, R, CAM, UI, NET, TUT, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
+    G, R, CAM, UI, NET, TUT, CAMP, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
     mindControlUnit, triggerRedeemerRage, blinkUnit, spawnTacticalPing, pushBattleChat,
