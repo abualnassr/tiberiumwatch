@@ -538,6 +538,159 @@ function initKits() {
     S.ring(0.76, 0.07, 0, 0.28, 0, COL.scrinPlasma, { n: 18, emis: 1.05, jit: 0 });
   }, 12);
 
+  // =========================================================================
+  // ICONIC FACTION COMMANDOS & KANE'S WRATH EPIC UNITS!
+  // =========================================================================
+  KIT.gdi_commando = new PartBatch(S => {
+    // Heroic GDI Commando: taller heavy spec-ops frame, gold pauldrons, jumpjet pack, C4 belt & rail-carbine!
+    for (const sx of [-0.09, 0.09]) S.bevel(0.115, 0.36, 0.14, sx, 0.18, 0, COL.gdiB, { l: L_STEEL });
+    S.bevel(0.36, 0.42, 0.24, 0, 0.54, 0, COL.gdiA, { l: L_STEEL, rough: 0.35 });
+    for (const sx of [-0.22, 0.22]) S.bevel(0.13, 0.18, 0.18, sx, 0.66, 0, COL.hazard, { l: L_HAZARD, jit: 0 });
+    // Jumpjet pack + glowing blue thrusters
+    S.bevel(0.28, 0.32, 0.16, 0, 0.56, -0.18, COL.steelD, { l: L_STEEL });
+    for (const sx of [-0.10, 0.10]) S.cyl(0.055, 0.24, sx, 0.42, -0.22, COL.gdiGlow, { n: 8, emis: 1.15, jit: 0 });
+    S.sph(0.125, 0, 0.85, 0, COL.gdiTrim, { w: 10, h: 7 });
+    S.box(0.16, 0.065, 0.09, 0, 0.85, 0.10, COL.gdiGlow, { emis: 1.15, jit: 0 });
+    // Rapid rail-carbine + glowing C4 charge on left hip
+    S.bevel(0.08, 0.10, 0.62, 0.20, 0.56, 0.28, COL.steelL, { l: L_STEEL });
+    S.box(0.055, 0.045, 0.36, 0.20, 0.58, 0.44, COL.gdiGlow, { emis: 1.1, jit: 0 });
+    S.box(0.10, 0.10, 0.12, -0.20, 0.42, 0.08, COL.ember, { emis: 1.1, jit: 0 });
+  }, 16, { shadow: false });
+
+  KIT.nod_commando = new PartBatch(S => {
+    // Sleek Nod Stealth Commando: obsidian-crimson assassin armor, tactical cape & dual crimson laser carbines!
+    for (const sx of [-0.085, 0.085]) S.bevel(0.105, 0.36, 0.13, sx, 0.18, 0, COL.black, { l: L_STEEL });
+    S.bevel(0.32, 0.42, 0.22, 0, 0.54, 0, COL.nodA, { l: L_STEEL, rough: 0.28 });
+    for (const sx of [-0.20, 0.20]) S.wedge(0.12, 0.18, 0.18, sx, 0.66, 0, COL.nodTrim, { l: L_STEEL });
+    S.wedge(0.34, 0.52, 0.12, 0, 0.46, -0.18, COL.nodB, { l: L_STEEL, r: [0.22, 0, 0] });
+    S.sph(0.12, 0, 0.84, 0, COL.black, { w: 10, h: 7 });
+    S.box(0.16, 0.055, 0.09, 0, 0.84, 0.10, COL.nodGlow, { emis: 1.35, jit: 0 });
+    // Dual glowing crimson laser pistols!
+    for (const sx of [-0.20, 0.20]) {
+      S.cyl(0.045, 0.48, sx, 0.54, 0.28, COL.steelL, { n: 7, r: [HPI, 0, 0], l: L_STEEL });
+      S.box(0.06, 0.06, 0.10, sx, 0.54, 0.52, COL.nodGlow, { emis: 1.3, jit: 0 });
+    }
+  }, 16, { shadow: false });
+
+  KIT.scrin_mastermind = new PartBatch(S => {
+    // Floating Alien Psychic Mastermind: crystalline cranium, hovering psychic ring & psionic orb staff!
+    S.ring(0.36, 0.045, 0, 0.24, 0, COL.scrinPlasma, { n: 16, emis: 1.2, jit: 0 });
+    S.cyl(0.24, 0.48, 0, 0.52, 0, COL.scrinB, { n: 8, rt: 0.55, l: L_STEEL });
+    S.bevel(0.36, 0.34, 0.26, 0, 0.66, 0, COL.scrinA, { l: L_STEEL });
+    S.sph(0.22, 0, 0.96, 0.02, COL.scrinGlow, { w: 12, h: 9, emis: 1.35, jit: 0 });
+    S.ring(0.30, 0.038, 0, 0.98, 0, COL.scrinPlasma, { n: 16, r: [0.25, 0, 0.2], emis: 1.25, jit: 0 });
+    S.shard(0.12, 0.36, 0, 1.22, -0.04, COL.scrinPlasma, { emis: 1.3, jit: 0 });
+    // Psionic staff
+    S.cyl(0.035, 0.96, 0.24, 0.64, 0.16, COL.scrinTrim, { n: 6, l: L_STEEL });
+    S.sph(0.12, 0.24, 1.14, 0.16, COL.scrinPlasma, { emis: 1.45, jit: 0 });
+  }, 16, { shadow: false });
+
+  // --- GDI MARV (Mammoth Armed Reclamation Vehicle — Colossal Triple-Sonic Fortress!) ---
+  KIT.gdi_marv_hull = new PartBatch(S => {
+    // 4 Giant independent heavy quad-track pods
+    for (const sx of [-1.10, 1.10]) for (const sz of [-0.82, 0.82]) {
+      S.bevel(0.58, 0.54, 1.18, sx, 0.28, sz, COL.steelD, { l: L_STEEL, ch: 0.18 });
+      S.bevel(0.64, 0.16, 1.24, sx, 0.58, sz, COL.gdiB, { l: L_STEEL });
+      S.bevel(0.12, 0.34, 1.08, sx + (sx > 0 ? 0.30 : -0.30), 0.36, sz, COL.gdiA, { l: L_STEEL });
+    }
+    // Massive central fortress hull
+    S.bevel(1.76, 0.68, 2.38, 0, 0.68, -0.06, COL.gdiA, { l: L_STEEL, rough: 0.36 });
+    S.bevel(1.54, 0.24, 1.92, 0, 1.08, -0.10, COL.gdiB, { l: L_STEEL });
+    // Giant hazard-striped front Tiberium Reclamation Plow/Scoop!
+    S.wedge(1.72, 0.48, 0.72, 0, 0.44, 1.46, COL.hazard, { l: L_HAZARD, jit: 0 });
+    S.bevel(1.88, 0.18, 0.24, 0, 0.24, 1.76, COL.steelL, { l: L_STEEL });
+    for (const sx of [-0.62, 0, 0.62]) S.box(0.22, 0.12, 0.10, sx, 0.72, 1.38, COL.gdiWarm, { emis: 1.15, jit: 0 });
+    // Glowing rear Tiberium refinery processing hopper!
+    S.bevel(1.30, 0.42, 0.78, 0, 1.10, -0.96, COL.steelD, { l: L_STEEL });
+    S.box(1.06, 0.28, 0.58, 0, 1.26, -0.96, COL.tibG, { l: L_CRYSTAL, emis: 0.95, jit: 0 });
+  }, 8);
+  KIT.gdi_marv_tur = new PartBatch(S => {
+    // Towering MARV Triple-Barrel Heavy Sonic-Rail Turret + Twin Side Rocket Bays!
+    S.bevel(1.42, 0.52, 1.56, 0, 0.28, -0.08, COL.gdiA, { l: L_STEEL, rough: 0.34 });
+    S.wedge(1.18, 0.36, 0.42, 0, 0.32, 0.84, COL.gdiB, { l: L_STEEL });
+    S.bevel(0.96, 0.22, 0.86, 0, 0.60, -0.18, COL.gdiTrim, { l: L_STEEL });
+    S.box(0.56, 0.14, 0.14, 0, 0.62, 0.30, COL.gdiGlow, { emis: 1.2, jit: 0 });
+    // Iconic TRIPLE Heavy Sonic-Rail Cannons!
+    for (const sx of [-0.36, 0, 0.36]) {
+      S.cyl(0.095, 2.02, sx, 0.30, 1.38, COL.steelL, { n: 10, r: [HPI, 0, 0], l: L_STEEL });
+      S.cyl(0.128, 0.36, sx, 0.30, 1.48, COL.gdiB, { n: 10, r: [HPI, 0, 0], l: L_STEEL });
+      S.box(0.06, 0.06, 1.20, sx, 0.38, 1.62, COL.gdiGlow, { emis: 1.05, jit: 0 });
+      S.cyl(0.135, 0.22, sx, 0.30, 2.34, COL.steelD, { n: 10, r: [HPI, 0, 0], l: L_STEEL });
+    }
+    for (const sx of [-0.94, 0.94]) {
+      S.bevel(0.42, 0.44, 0.80, sx, 0.38, -0.10, COL.gdiB, { l: L_STEEL });
+      S.box(0.24, 0.24, 0.08, sx, 0.38, 0.32, COL.gdiWarm, { emis: 1.0, jit: 0 });
+    }
+  }, 8, { shadow: false });
+
+  // --- NOD REDEEMER (Kane's Wrath 4-Legged Demonic Colossus w/ Rage Generator!) ---
+  KIT.nod_redeemer_hull = new PartBatch(S => {
+    // 4 Massive articulated obsidian-crimson demonic walker legs!
+    for (let k = 0; k < 4; k++) {
+      const a = k * HPI + PI / 4;
+      const cx = Math.cos(a), cz = Math.sin(a);
+      S.bevel(0.42, 0.24, 0.64, cx * 1.18, 0.12, cz * 1.18, COL.black, { r: [0, -a, 0], l: L_STEEL });
+      S.seg([cx * 1.14, 0.20, cz * 1.14], [cx * 0.86, 1.18, cz * 0.86], 0.16, 0.13, COL.nodA, { n: 8, l: L_STEEL });
+      S.seg([cx * 0.86, 1.18, cz * 0.86], [cx * 0.38, 1.68, cz * 0.38], 0.17, 0.14, COL.nodTrim, { n: 8, l: L_STEEL });
+      S.sph(0.22, cx * 0.86, 1.18, cz * 0.86, COL.nodGlow, { emis: 1.15, jit: 0 });
+    }
+    S.bevel(1.36, 0.44, 1.12, 0, 1.72, 0, COL.nodB, { l: L_STEEL });
+    S.box(0.48, 0.22, 0.34, 0, 1.70, 0.48, COL.nodGlow, { emis: 1.1, jit: 0 });
+  }, 8);
+  KIT.nod_redeemer_tur = new PartBatch(S => {
+    // Towering horned demonic torso, crimson heart core, dorsal Rage Generator obelisk & tri-beam arms!
+    S.bevel(1.48, 1.12, 1.04, 0, 0.58, 0, COL.nodA, { l: L_STEEL, rough: 0.30 });
+    S.bevel(1.16, 0.62, 0.44, 0, 0.72, -0.58, COL.nodB, { l: L_STEEL });
+    // Central glowing Crimson Heart Furnace
+    S.ring(0.38, 0.08, 0, 0.62, 0.52, COL.nodTrim, { n: 16, r: [HPI, 0, 0], l: L_STEEL });
+    S.sph(0.32, 0, 0.62, 0.52, COL.nodGlow, { emis: 1.5, jit: 0 });
+    // Crowned demonic head + sweeping horns
+    S.bevel(0.68, 0.52, 0.68, 0, 1.36, 0.10, COL.nodB, { l: L_STEEL });
+    for (const sx of [-0.34, 0.34]) S.wedge(0.15, 0.52, 0.24, sx, 1.72, 0.08, COL.nodTrim, { l: L_STEEL, r: [0, 0, sx > 0 ? -0.32 : 0.32] });
+    S.box(0.48, 0.14, 0.12, 0, 1.38, 0.44, COL.nodGlow, { emis: 1.5, jit: 0 });
+    // Dorsal Rage Generator Ruby Prism!
+    S.shard(0.24, 0.88, 0, 1.66, -0.52, COL.nodGlow, { emis: 1.45, jit: 0 });
+    // Colossal Tri-Beam Obelisk Cannon Arms!
+    for (const sx of [-1.02, 1.02]) {
+      S.bevel(0.54, 0.62, 0.76, sx, 0.88, 0, COL.nodTrim, { l: L_STEEL });
+      for (const ox of [-0.14, 0.14]) {
+        S.cyl(0.088, 1.78, sx + ox, 0.64, 0.82, COL.nodB, { n: 10, r: [HPI, 0, 0], l: L_STEEL });
+      }
+      S.sph(0.20, sx, 0.64, 1.72, COL.nodGlow, { emis: 1.55, jit: 0 });
+    }
+  }, 8, { shadow: false });
+
+  // --- SCRIN ERADICATOR HEXAPOD (Colossal 6-Legged Alien Titan w/ Phase Blink!) ---
+  KIT.scrin_hexapod_hull = new PartBatch(S => {
+    // 6 Articulated glowing biomechanical spider-legs radiating around a massive alien hub!
+    for (let k = 0; k < 6; k++) {
+      const a = k * TAU / 6 + PI / 6;
+      const cx = Math.cos(a), cz = Math.sin(a);
+      S.bevel(0.32, 0.20, 0.46, cx * 1.42, 0.10, cz * 1.42, COL.scrinB, { r: [0, -a, 0], l: L_STEEL });
+      S.seg([cx * 1.38, 0.16, cz * 1.38], [cx * 1.02, 1.24, cz * 1.02], 0.13, 0.11, COL.scrinA, { n: 8, l: L_STEEL });
+      S.seg([cx * 1.02, 1.24, cz * 1.02], [cx * 0.44, 1.62, cz * 0.44], 0.14, 0.12, COL.scrinTrim, { n: 8, l: L_STEEL });
+      S.sph(0.19, cx * 1.02, 1.24, cz * 1.02, COL.scrinGlow, { emis: 1.2, jit: 0 });
+    }
+    S.cyl(0.92, 0.48, 0, 1.66, 0, COL.scrinB, { n: 12, l: L_STEEL });
+    S.ring(0.98, 0.08, 0, 1.52, 0, COL.scrinPlasma, { n: 20, emis: 1.25, jit: 0 });
+  }, 8);
+  KIT.scrin_hexapod_tur = new PartBatch(S => {
+    // Giant alien bio-carapace dome, crystalline spire crown, outer energy ring & 4 plasma mandibles!
+    S.sph(0.96, 0, 0.50, 0, COL.scrinA, { w: 16, h: 12 });
+    S.ring(0.92, 0.075, 0, 0.48, 0, COL.scrinTrim, { n: 20, l: L_STEEL });
+    S.sph(0.48, 0, 0.64, 0.62, COL.scrinPlasma, { emis: 1.55, jit: 0 });
+    S.shard(0.36, 1.28, 0, 1.50, -0.14, COL.scrinGlow, { emis: 1.45, jit: 0 });
+    for (const sx of [-0.78, 0.78]) {
+      S.bevel(0.32, 0.58, 0.88, sx, 0.64, -0.08, COL.scrinTrim, { l: L_STEEL });
+      S.shard(0.16, 0.76, sx, 1.12, -0.22, COL.scrinPlasma, { emis: 1.35, jit: 0 });
+    }
+    // Quad heavy plasma emitter cannons
+    for (const sx of [-0.66, -0.24, 0.24, 0.66]) {
+      S.cyl(0.088, 1.58, sx, 0.34, 1.04, COL.scrinTrim, { n: 10, r: [HPI, 0, 0], l: L_STEEL });
+      S.sph(0.15, sx, 0.34, 1.84, COL.scrinPlasma, { emis: 1.55, jit: 0 });
+    }
+  }, 8, { shadow: false });
+
   // Repair Drone (orbits damaged friendly vehicles near War Factories!)
   KIT.drone = new PartBatch(S => {
     S.cyl(0.20, 0.08, 0, 0, 0, COL.steelL, { n: 8, l: L_STEEL });

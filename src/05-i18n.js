@@ -107,6 +107,10 @@ const STR_AR = {
   'RETREAT': 'انسحاب',
   'REV': 'تراجع',
   'JUMP': 'قفز',
+  'MIND CTRL': 'سيطرة',
+  'RAGE': 'غضب',
+  'BLINK': 'انتقال',
+  'MAX 1': 'مكتمل',
   'RALLY': 'تجمع',
   'DEPLOY': 'نشر',
   'CANCEL': 'إلغاء',
@@ -154,6 +158,10 @@ const STR_AR = {
   'REPAIRED 100%!': 'إصلاح كامل!',
   'SPIKE CAPTURED!': 'السيطرة على البرج!',
   'SPIKE LOST!': 'فقدنا البرج!',
+  'C4 DETONATED!': 'انفجار C4!',
+  'MIND CONTROLLED!': 'سيطرة ذهنية!',
+  'RAGE GENERATOR!': 'مولّد الغضب!',
+  'PHASE BLINK!': 'انتقال فضائي!',
   '★★★ HEROIC!': '★★★ بطل!',
   '★★ ELITE!': '★★ نخبة!',
   '★ VETERAN!': '★ مخضرم!',
@@ -164,6 +172,8 @@ const STR_AR = {
   'ATTACK-MOVE · Tap target or ground': 'هجوم · اضغط الهدف أو الأرض',
   'REVERSE MOVE · Back up facing enemy': 'تراجع تكتيكي · ارجع للخلف بدرعك الأمامي',
   'JUMPJETS · Tap landing zone': 'محركات القفز · اختر نقطة الهبوط',
+  'MIND CONTROL · Tap an enemy unit': 'السيطرة الذهنية · اضغط على وحدة للعدو',
+  'PHASE BLINK · Tap teleport destination': 'انتقال فضائي · اختر نقطة الانتقال الفوري',
   'RALLY POINT · Tap spawn destination': 'نقطة التجمع · اختر مكان تجمع الوحدات الجديدة',
   'REPAIR · Tap a friendly structure': 'إصلاح · اضغط على مبنى صديق لإصلاحه',
   'SELL · Tap a friendly structure': 'بيع · اضغط على مبنى صديق لبيعه',
@@ -233,14 +243,14 @@ const BLDG_AR = {
 
 const UNIT_AR = {
   gdi_harv: 'حصّادة GDI', gdi_rifle: 'فرقة مشاة', gdi_missile: 'فرقة صواريخ', gdi_zone: 'جنود الزون',
-  gdi_eng: 'مهندس', gdi_pitbull: 'مدرعة بيتبول', gdi_predator: 'دبابة بريداتور', gdi_jugg: 'مدفعية جاغرنوت',
-  gdi_mammoth: 'دبابة ماموث', gdi_orca: 'مروحية أوركا', gdi_surveyor: 'عربة مسح', gdi_mcv: 'مقر متنقل MCV',
+  gdi_commando: 'كوماندو GDI', gdi_eng: 'مهندس', gdi_pitbull: 'مدرعة بيتبول', gdi_predator: 'دبابة بريداتور', gdi_jugg: 'مدفعية جاغرنوت',
+  gdi_mammoth: 'دبابة ماموث', gdi_orca: 'مروحية أوركا', gdi_surveyor: 'عربة مسح', gdi_marv: 'عملاق مارف', gdi_mcv: 'مقر متنقل MCV',
   nod_harv: 'حصّادة نود', nod_militant: 'مسلحو نود', nod_rocket: 'صواريخ نود', nod_blackhand: 'اليد السوداء',
-  nod_eng: 'مخرّب نود', nod_bike: 'دراجة هجومية', nod_scorpion: 'دبابة العقرب', nod_stealth: 'دبابة التخفي',
-  nod_flame: 'دبابة اللهب', nod_avatar: 'عملاق أفاتار', nod_venom: 'طائرة فينوم', nod_emissary: 'عربة توسّع', nod_mcv: 'مقر متنقل MCV',
+  nod_commando: 'كوماندو نود', nod_eng: 'مخرّب نود', nod_bike: 'دراجة هجومية', nod_scorpion: 'دبابة العقرب', nod_stealth: 'دبابة التخفي',
+  nod_flame: 'دبابة اللهب', nod_avatar: 'عملاق أفاتار', nod_venom: 'طائرة فينوم', nod_emissary: 'عربة توسّع', nod_redeemer: 'عملاق ريديمر', nod_mcv: 'مقر متنقل MCV',
   scrin_harv: 'حصّادة سكرين', scrin_buzzer: 'سرب طنان', scrin_disint: 'مفتّت سكرين', scrin_shock: 'جنود الصدمة',
-  scrin_eng: 'مستوعب', scrin_seeker: 'دبابة باحث', scrin_devourer: 'دبابة ملتهم', scrin_tripod: 'عملاق ترايبود',
-  scrin_stormrider: 'مقاتلة عاصفة', scrin_explorer: 'مستكشف', scrin_mcv: 'منصة متنقلة',
+  scrin_mastermind: 'العقل المدبّر', scrin_eng: 'مستوعب', scrin_seeker: 'دبابة باحث', scrin_devourer: 'دبابة ملتهم', scrin_tripod: 'عملاق ترايبود',
+  scrin_stormrider: 'مقاتلة عاصفة', scrin_explorer: 'مستكشف', scrin_hexapod: 'عملاق هيكسابود', scrin_mcv: 'منصة متنقلة',
 };
 
 const UPG_AR = {
@@ -279,6 +289,12 @@ const ALERT_AR = {
   'Infantry moving to garrison': 'المشاة يتجهون لتحصين المبنى',
   'Garrison evacuated': 'تم إخلاء المبنى المحصّن',
   'Zone Troopers jumpjetting!': 'جنود الزون يقفزون بالمحركات النفاثة!',
+  'Commando jumpjetting!': 'الكوماندو يقفز بالمحركات النفاثة!',
+  'Tap a non-epic enemy unit to mind-control': 'اضغط على وحدة عادية للعدو للسيطرة عليها',
+  'Hero & Epic units resist Mind Control!': 'الوحدات البطولية والعمالقة تقاوم السيطرة الذهنية!',
+  'Move Mastermind closer to mind-control': 'اقترب بالعقل المدبّر أكثر لتفعيل السيطرة الذهنية',
+  'Cannot blink onto blocked terrain': 'لا يمكن الانتقال الفوري إلى تضاريس مغلقة',
+  'Hexapod Phase Blink complete!': 'اكتمل الانتقال الفضائي لعملاق هيكسابود!',
   'Radar Scan active · Stealth revealed': 'المسح الراداري نشط · تم كشف الوحدات المتخفية',
   'Zone Trooper Drop Pods deployed!': 'تم إنزال كبسولات جنود الزون!',
   'Catalyst Missile detonated!': 'انفجر صاروخ الكاتاليست!',
@@ -342,6 +358,12 @@ function tAlert(msg) {
   if (/[\u0600-\u06FF]/.test(msg)) return msg;
   if (ALERT_AR[msg]) return ALERT_AR[msg];
   let m;
+  if ((m = msg.match(/^(.+?) EPIC UNIT ONLINE!$/))) return 'العملاق ' + tEnNameToAr(m[1]) + ' دخل المعركة!';
+  if ((m = msg.match(/^(.+?) deployed!$/))) return 'تم نشر البطل ' + tEnNameToAr(m[1]) + '!';
+  if ((m = msg.match(/^Commando C4 destroyed (.+?)!$/))) return 'دمّر الكوماندو ' + tEnNameToAr(m[1]) + ' بمتفجرات C4!';
+  if ((m = msg.match(/^Enemy (.+?) mind-controlled!$/))) return 'تمت السيطرة الذهنية على ' + tEnNameToAr(m[1]) + ' للعدو!';
+  if ((m = msg.match(/^Enemy mind-controlled our (.+?)!$/))) return 'سيطر العدو ذهنياً على ' + tEnNameToAr(m[1]) + '!';
+  if ((m = msg.match(/^Rage Generator unleashed \((\d+) enemies berserk\)!$/))) return 'تم تفعيل مولّد الغضب (' + m[1] + ' أعداء في حالة هياج)!';
   if ((m = msg.match(/^(.+?) ready — place in base$/))) return 'اكتمل بناء ' + tEnNameToAr(m[1]) + ' — ضعه في القاعدة';
   if ((m = msg.match(/^(.+?) ready$/))) return 'تم تدريب ' + tEnNameToAr(m[1]) + '!';
   if ((m = msg.match(/^(.+?) deployed · Build radius expanded!$/))) return 'تم نشر ' + tEnNameToAr(m[1]) + ' · توسّع نطاق البناء!';

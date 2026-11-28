@@ -99,6 +99,9 @@ const NET = (() => {
     else if (c.a === 'harvest') { const n = G.M.tib[c.ni]; if (n) issueHarvest(pickU(c.ids), n); }
     else if (c.a === 'stop') { for (const u of pickU(c.ids)) { u.path.length = 0; u.order = 'idle'; u.targetId = null; } }
     else if (c.a === 'jump') jumpUnits(pickU(c.ids), c.x, c.z);
+    else if (c.a === 'mindctrl') { const mm = pickU([c.id])[0], tg = findEntityById(c.tid); if (mm && tg) mindControlUnit(mm, tg); }
+    else if (c.a === 'rage') { const r = pickU([c.id])[0]; if (r) triggerRedeemerRage(r); }
+    else if (c.a === 'blink') { const h = pickU([c.id])[0]; if (h) blinkUnit(h, c.x, c.z); }
     else if (c.a === 'deploy') { const u = pickU([c.id])[0]; if (u) deployUnit(u); }
     else if (c.a === 'garrison') { const g = G.garrisons.find(x => x.id === c.gid); if (g) garrisonUnits(pickU(c.ids), g); }
     else if (c.a === 'evac') { const g = G.garrisons.find(x => x.id === c.gid && x.owner === tid); if (g) evacuateGarrison(g); }

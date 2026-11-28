@@ -154,6 +154,7 @@ function boot() {
     G, R, CAM, UI, NET, TUT, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
+    mindControlUnit, triggerRedeemerRage, blinkUnit,
     garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
     setVisualMode, registerCustomModel, applyCustomGLB, initPortraits, setLang, T,
   };

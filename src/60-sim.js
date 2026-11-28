@@ -71,6 +71,7 @@ const UDEF = {
   gdi_rifle:    { faction: 'gdi', tab: 2, prod: 'barracks', req: 'barracks', name: 'Rifle Squad',   cost: 300,  time: 4.5, hp: 150,  spd: 2.9, rad: 0.45, range: 6.2,  dmg: 13, rate: 0.55, wpn: 'bullet',  armor: 'inf',   squad: 3, air: false, vsAir: false },
   gdi_missile:  { faction: 'gdi', tab: 2, prod: 'barracks', req: 'barracks', name: 'Missile Squad', cost: 450,  time: 5.5, hp: 145,  spd: 2.6, rad: 0.45, range: 8.4,  dmg: 32, rate: 1.65, wpn: 'rocket',  armor: 'inf',   squad: 2, air: false, vsAir: true },
   gdi_zone:     { faction: 'gdi', tab: 2, prod: 'barracks', req: 'tech',     name: 'Zone Troopers', cost: 900,  time: 7.5, hp: 310,  spd: 2.8, rad: 0.52, range: 7.8,  dmg: 46, rate: 1.15, wpn: 'railgun', armor: 'inf',   squad: 2, air: false, vsAir: false, jumpjet: true },
+  gdi_commando: { faction: 'gdi', tab: 2, prod: 'barracks', req: 'tech',     name: 'GDI Commando',  cost: 2000, time: 11.0,hp: 420,  spd: 3.5, rad: 0.54, range: 7.4,  dmg: 72, rate: 0.55, wpn: 'railgun', armor: 'inf',   squad: 1, air: false, vsAir: false, jumpjet: true, c4: true, hero: true, limit: 1 },
   gdi_eng:      { faction: 'gdi', tab: 2, prod: 'barracks', req: 'barracks', name: 'Engineer',      cost: 500,  time: 5.5, hp: 90,   spd: 2.7, rad: 0.42, range: 0,    dmg: 0,  rate: 1,    wpn: null,      armor: 'inf',   squad: 1, air: false, vsAir: false, engineer: true },
   gdi_harv:     { faction: 'gdi', tab: 3, prod: 'factory',  req: 'refinery', name: 'Harvester',     cost: 1100, time: 9.0, hp: 640,  spd: 2.8, rad: 0.85, range: 0,    dmg: 0,  rate: 1,    wpn: null,      armor: 'heavy', harv: true, cap: 700, air: false },
   gdi_pitbull:  { faction: 'gdi', tab: 3, prod: 'factory',  req: 'factory',  name: 'Pitbull',       cost: 650,  time: 6.0, hp: 265,  spd: 5.0, rad: 0.65, range: 7.8,  dmg: 26, rate: 1.25, wpn: 'rocket',  armor: 'light', turret: true, air: false, vsAir: true, detect: true },
@@ -79,12 +80,14 @@ const UDEF = {
   gdi_mammoth:  { faction: 'gdi', tab: 3, prod: 'factory',  req: 'tech',     name: 'Mammoth Tank',  cost: 2200, time: 13.0,hp: 1380, spd: 2.2, rad: 1.12, range: 9.4,  dmg: 94, rate: 1.85, wpn: 'mammoth', armor: 'heavy', turret: true, crush: true, air: false, vsAir: true },
   gdi_orca:     { faction: 'gdi', tab: 3, prod: 'factory',  req: 'tech',     name: 'Orca Gunship',  cost: 1200, time: 9.0, hp: 320,  spd: 5.8, rad: 0.75, range: 8.2,  dmg: 48, rate: 1.45, wpn: 'rocket',  armor: 'light', air: true, vsAir: true },
   gdi_surveyor: { faction: 'gdi', tab: 3, prod: 'factory',  req: 'factory',  name: 'Surveyor',      cost: 1200, time: 8.5, hp: 520,  spd: 3.0, rad: 0.78, range: 0,    dmg: 0,  rate: 1,    wpn: null,      armor: 'heavy', deploy: 'outpost', air: false },
+  gdi_marv:     { faction: 'gdi', tab: 3, prod: 'factory',  req: 'tech',     name: 'GDI MARV',      cost: 4200, time: 20.0,hp: 4400, spd: 1.85,rad: 1.55, range: 11.2, dmg: 185,rate: 2.10, wpn: 'marv',    armor: 'heavy', turret: true, crush: true, air: false, vsAir: true, marvHarv: true, epic: true, limit: 1 },
   gdi_mcv:      { faction: 'gdi', tab: -1,prod: 'factory',  req: 'factory',  name: 'GDI MCV',       cost: 2500, time: 16,  hp: 2100, spd: 2.1, rad: 1.15, range: 0,    dmg: 0,  rate: 1,    wpn: null,      armor: 'heavy', deploy: 'cyard', crush: true, air: false },
 
   // --- NOD ---
   nod_militant: { faction: 'nod', tab: 2, prod: 'barracks', req: 'barracks', name: 'Militant Squad',cost: 250,  time: 4.0, hp: 140,  spd: 3.1, rad: 0.45, range: 6.0,  dmg: 12, rate: 0.50, wpn: 'bullet',  armor: 'inf',   squad: 4, air: false, vsAir: false },
   nod_rocket:   { faction: 'nod', tab: 2, prod: 'barracks', req: 'barracks', name: 'Rocket Squad',  cost: 420,  time: 5.2, hp: 135,  spd: 2.7, rad: 0.45, range: 8.4,  dmg: 31, rate: 1.60, wpn: 'rocket',  armor: 'inf',   squad: 2, air: false, vsAir: true },
   nod_blackhand:{ faction: 'nod', tab: 2, prod: 'barracks', req: 'factory',  name: 'Black Hand',    cost: 750,  time: 6.8, hp: 280,  spd: 2.8, rad: 0.50, range: 6.2,  dmg: 32, rate: 0.65, wpn: 'flame',   armor: 'inf',   squad: 2, air: false, vsAir: false, clearGarrison: true },
+  nod_commando: { faction: 'nod', tab: 2, prod: 'barracks', req: 'tech',     name: 'Nod Commando',  cost: 2000, time: 11.0,hp: 380,  spd: 3.9, rad: 0.54, range: 7.4,  dmg: 74, rate: 0.48, wpn: 'laser',   armor: 'inf',   squad: 1, air: false, vsAir: false, stealth: true, c4: true, hero: true, limit: 1 },
   nod_eng:      { faction: 'nod', tab: 2, prod: 'barracks', req: 'barracks', name: 'Saboteur',      cost: 500,  time: 5.5, hp: 90,   spd: 2.8, rad: 0.42, range: 0,    dmg: 0,  rate: 1,    wpn: null,      armor: 'inf',   squad: 1, air: false, vsAir: false, engineer: true },
   nod_harv:     { faction: 'nod', tab: 3, prod: 'factory',  req: 'refinery', name: 'Nod Harvester', cost: 1100, time: 9.0, hp: 600,  spd: 3.0, rad: 0.85, range: 0,    dmg: 0,  rate: 1,    wpn: null,      armor: 'heavy', harv: true, cap: 700, air: false },
   nod_bike:     { faction: 'nod', tab: 3, prod: 'factory',  req: 'factory',  name: 'Attack Bike',   cost: 580,  time: 5.5, hp: 205,  spd: 5.7, rad: 0.55, range: 8.0,  dmg: 30, rate: 1.35, wpn: 'rocket',  armor: 'light', air: false, vsAir: true, detect: true },
@@ -94,12 +97,14 @@ const UDEF = {
   nod_avatar:   { faction: 'nod', tab: 3, prod: 'factory',  req: 'tech',     name: 'Avatar Mech',   cost: 2150, time: 13.0,hp: 1320, spd: 2.5, rad: 1.05, range: 9.8,  dmg: 112,rate: 1.75, wpn: 'avatar',  armor: 'heavy', turret: true, crush: true, air: false, vsAir: false },
   nod_venom:    { faction: 'nod', tab: 3, prod: 'factory',  req: 'tech',     name: 'Venom Craft',   cost: 950,  time: 7.5, hp: 270,  spd: 6.2, rad: 0.70, range: 7.6,  dmg: 24, rate: 0.65, wpn: 'laser',   armor: 'light', air: true, vsAir: true, detect: true },
   nod_emissary: { faction: 'nod', tab: 3, prod: 'factory',  req: 'factory',  name: 'Emissary',      cost: 1200, time: 8.5, hp: 500,  spd: 3.2, rad: 0.76, range: 0,    dmg: 0,  rate: 1,    wpn: null,      armor: 'heavy', deploy: 'outpost', air: false },
+  nod_redeemer: { faction: 'nod', tab: 3, prod: 'factory',  req: 'tech',     name: 'Nod Redeemer',  cost: 4200, time: 20.0,hp: 4200, spd: 2.05,rad: 1.45, range: 11.5, dmg: 195,rate: 1.95, wpn: 'redeemer',armor: 'heavy', turret: true, crush: true, air: false, vsAir: true, rage: true, epic: true, limit: 1 },
   nod_mcv:      { faction: 'nod', tab: -1,prod: 'factory',  req: 'factory',  name: 'Nod MCV',       cost: 2500, time: 16,  hp: 2050, spd: 2.2, rad: 1.15, range: 0,    dmg: 0,  rate: 1,    wpn: null,      armor: 'heavy', deploy: 'cyard', crush: true, air: false },
 
   // --- SCRIN ---
   scrin_buzzer:     { faction: 'scrin', tab: 2, prod: 'barracks', req: 'barracks', name: 'Buzzers',        cost: 240,  time: 3.8, hp: 135,  spd: 4.1, rad: 0.45, range: 3.8,  dmg: 20, rate: 0.40, wpn: 'bullet', armor: 'inf',   squad: 4, air: false, vsAir: false, clearGarrison: true },
   scrin_disint:     { faction: 'scrin', tab: 2, prod: 'barracks', req: 'barracks', name: 'Disintegrators', cost: 400,  time: 5.0, hp: 145,  spd: 2.8, rad: 0.45, range: 7.2,  dmg: 32, rate: 1.25, wpn: 'laser',  armor: 'inf',   squad: 3, air: false, vsAir: false },
   scrin_shock:      { faction: 'scrin', tab: 2, prod: 'barracks', req: 'tech',     name: 'Shock Troopers', cost: 850,  time: 7.2, hp: 295,  spd: 3.0, rad: 0.50, range: 8.0,  dmg: 44, rate: 1.10, wpn: 'plasma', armor: 'inf',   squad: 2, air: false, vsAir: true },
+  scrin_mastermind: { faction: 'scrin', tab: 2, prod: 'barracks', req: 'tech',     name: 'Mastermind',     cost: 2200, time: 12.0,hp: 460,  spd: 3.3, rad: 0.54, range: 8.6,  dmg: 48, rate: 1.15, wpn: 'plasma', armor: 'inf',   squad: 1, air: false, vsAir: false, mindCtrl: true, hero: true, limit: 1 },
   scrin_eng:        { faction: 'scrin', tab: 2, prod: 'barracks', req: 'barracks', name: 'Assimilator',    cost: 500,  time: 5.5, hp: 95,   spd: 2.9, rad: 0.42, range: 0,    dmg: 0,  rate: 1,    wpn: null,     armor: 'inf',   squad: 1, air: false, vsAir: false, engineer: true },
   scrin_harv:       { faction: 'scrin', tab: 3, prod: 'factory',  req: 'refinery', name: 'Scrin Harv',     cost: 1100, time: 9.0, hp: 620,  spd: 3.0, rad: 0.85, range: 0,    dmg: 0,  rate: 1,    wpn: null,     armor: 'heavy', harv: true, cap: 700, air: false },
   scrin_seeker:     { faction: 'scrin', tab: 3, prod: 'factory',  req: 'factory',  name: 'Seeker Tank',    cost: 720,  time: 6.2, hp: 310,  spd: 5.1, rad: 0.68, range: 8.2,  dmg: 32, rate: 1.15, wpn: 'plasma', armor: 'light', air: false, vsAir: true, detect: true },
@@ -107,6 +112,7 @@ const UDEF = {
   scrin_tripod:     { faction: 'scrin', tab: 3, prod: 'factory',  req: 'tech',     name: 'Annih. Tripod',  cost: 2250, time: 13.5,hp: 1360, spd: 2.4, rad: 1.08, range: 9.6,  dmg: 102,rate: 1.65, wpn: 'tripod', armor: 'heavy', turret: true, crush: true, air: false, vsAir: true },
   scrin_stormrider: { faction: 'scrin', tab: 3, prod: 'factory',  req: 'tech',     name: 'Stormrider',     cost: 1100, time: 8.2, hp: 300,  spd: 6.4, rad: 0.72, range: 8.0,  dmg: 38, rate: 1.05, wpn: 'plasma', armor: 'light', air: true, vsAir: true },
   scrin_explorer:   { faction: 'scrin', tab: 3, prod: 'factory',  req: 'factory',  name: 'Explorer',       cost: 1200, time: 8.5, hp: 510,  spd: 3.2, rad: 0.76, range: 0,    dmg: 0,  rate: 1,    wpn: null,     armor: 'heavy', deploy: 'outpost', air: false },
+  scrin_hexapod:    { faction: 'scrin', tab: 3, prod: 'factory',  req: 'tech',     name: 'Hexapod',        cost: 4400, time: 21.0,hp: 4500, spd: 2.0, rad: 1.52, range: 11.4, dmg: 190,rate: 1.85, wpn: 'hexapod',armor: 'heavy', turret: true, crush: true, air: false, vsAir: true, blink: true, epic: true, limit: 1 },
   scrin_mcv:        { faction: 'scrin', tab: -1,prod: 'factory',  req: 'factory',  name: 'Drone Ship',     cost: 2500, time: 16,  hp: 2100, spd: 2.2, rad: 1.15, range: 0,    dmg: 0,  rate: 1,    wpn: null,     armor: 'heavy', deploy: 'cyard', crush: true, air: false },
 };
 
@@ -142,6 +148,9 @@ function dmgMult(wpn, armor) {
   if (wpn === 'avatar')    return armor === 'heavy' ? 1.35 : (armor === 'bldg' ? 1.28 : 1.0);
   if (wpn === 'plasma')    return armor === 'heavy' ? 1.20 : (armor === 'light' ? 1.18 : (armor === 'bldg' ? 1.05 : 0.85));
   if (wpn === 'tripod')    return armor === 'heavy' ? 1.34 : (armor === 'bldg' ? 1.25 : 1.05);
+  if (wpn === 'marv')      return armor === 'heavy' ? 1.42 : (armor === 'bldg' ? 1.45 : (armor === 'inf' ? 1.35 : 1.25));
+  if (wpn === 'redeemer')  return armor === 'heavy' ? 1.45 : (armor === 'bldg' ? 1.38 : (armor === 'inf' ? 1.40 : 1.28));
+  if (wpn === 'hexapod')   return armor === 'heavy' ? 1.42 : (armor === 'bldg' ? 1.35 : (armor === 'inf' ? 1.35 : 1.30));
   if (wpn === 'storm')     return armor === 'heavy' ? 1.30 : (armor === 'light' ? 1.35 : (armor === 'inf' ? 1.35 : 1.15));
   if (wpn === 'obelisk')   return armor === 'heavy' ? 1.42 : (armor === 'bldg' ? 1.25 : 1.30);
   if (wpn === 'sonic')     return armor === 'inf' ? 1.50 : (armor === 'bldg' ? 1.30 : 1.10);
@@ -196,10 +205,22 @@ function canBuildStructure(team, type) {
   if (d.limit && countBuilding(team.id, type) >= d.limit) return false;
   return true;
 }
+function countUnitWithQueue(team, type) {
+  let n = 0;
+  for (const u of G.units) if (!u.dead && u.team === team.id && u.type === type) n++;
+  const q = UDEF[type] && UDEF[type].tab === 2 ? team.qInf : team.qVeh;
+  if (q) for (const it of q) if (it.type === type) n++;
+  return n;
+}
+function isUnitAtLimit(team, type) {
+  const d = UDEF[type];
+  return !!(d && d.limit && countUnitWithQueue(team, type) >= d.limit);
+}
 function canTrainUnit(team, type) {
   const d = UDEF[type]; if (!d || d.tab < 0 || d.faction !== team.faction) return false;
   if (!hasBuilding(team.id, d.prod)) return false;
   if (d.req && !hasBuilding(team.id, d.req)) return false;
+  if (d.limit && countUnitWithQueue(team, type) >= d.limit) return false;
   return true;
 }
 function canResearchUpgrade(team, upgId) {
@@ -313,7 +334,7 @@ function spawnUnit(teamId, type, x, z) {
   let maxHp = def.hp;
   // Apply already-researched armor/shield upgrades!
   if (team.upgrades.gdi_armor && (def.armor === 'inf' || type === 'gdi_pitbull')) maxHp = Math.round(maxHp * 1.3);
-  if (team.upgrades.scrin_shield && (type === 'scrin_devourer' || type === 'scrin_tripod' || type === 'scrin_seeker')) maxHp = Math.round(maxHp * 1.35);
+  if (team.upgrades.scrin_shield && (type === 'scrin_devourer' || type === 'scrin_tripod' || type === 'scrin_seeker' || type === 'scrin_hexapod')) maxHp = Math.round(maxHp * 1.35);
   const u = {
     id: G.nextId++, isUnit: true, team: teamId, faction: team.faction, type, def,
     x, y, z, vx: 0, vz: 0, yaw: Math.atan2(-x, -z), turYaw: 0,
@@ -321,9 +342,10 @@ function spawnUnit(teamId, type, x, z) {
     kills: 0, vet: 0,
     path: [], order: 'idle', targetId: null, moveX: x, moveZ: z, reverse: false,
     cd: rr(0, 0.25), flash: 0, ph: rr(0, TAU), recoil: 0, bank: 0, moving: 0, dead: false,
-    // Stealth / abilities
+    // Stealth / Hero & Epic abilities
     cloaked: !!def.stealth, cloakT: 0, revealT: 0, phaseT: 0,
     jumpT: 0, jumpCD: 0, jx0: x, jz0: z, jx1: x, jz1: z,
+    specCD: 0, rageT: 0, marvSum: 0,
     garrisonTargetId: null,
     // Harvester fields
     cargo: 0, cargoBlue: false, harvState: def.harv ? 'seek' : null, harvNode: null, harvRef: null, unloadSum: 0,
@@ -588,8 +610,85 @@ function jumpUnits(units, tx, tz) {
     fxTimed(u.x, u.y + 0.2, u.z, 0.4, 2.0, 2.8, 1.6, 0.4, 0.9, 0.4, 1, 1);
     jumped = true;
   }
-  if (jumped) evaAlert('Zone Troopers jumpjetting!', '#68d8ff', null);
+  if (jumped) evaAlert(units.some(u => u.type === 'gdi_commando') ? 'Commando jumpjetting!' : 'Zone Troopers jumpjetting!', '#68d8ff', null);
   return jumped;
+}
+
+// Scrin Mastermind Mind-Control (Permanently converts a non-epic enemy unit!)
+function mindControlUnit(mm, target) {
+  if (!mm || mm.dead || !mm.def.mindCtrl || mm.specCD > 0) return false;
+  if (!target || target.dead || !target.isUnit || !isEnemy(target.team, mm.team)) {
+    if (mm.team === G.myTeam) evaAlert('Tap a non-epic enemy unit to mind-control', '#d878ff', 'alert');
+    return false;
+  }
+  if (target.def.epic || target.def.hero) {
+    if (mm.team === G.myTeam) evaAlert('Hero & Epic units resist Mind Control!', '#ff6248', 'alert');
+    return false;
+  }
+  if (dist2(mm.x, mm.z, target.x, target.z) > 14.5 * 14.5) {
+    if (mm.team === G.myTeam) evaAlert('Move Mastermind closer to mind-control', '#f0c450', 'alert');
+    return false;
+  }
+  mm.specCD = 18.0;
+  const oldTeam = target.team;
+  target.team = mm.team;
+  target.order = 'idle'; target.targetId = null; target.path.length = 0; target.rageT = 0;
+  fxBeam(mm.x, mm.y + 0.95, mm.z, target.x, target.y + 0.65, target.z, 0.20, 0xe848ff, 0.55, true);
+  fxTimed(target.x, target.y + 0.3, target.z, 0.5, 3.6, 2.4, 0.4, 2.9, 0.95, 0.55, 1, 1);
+  lightFlash(target.x, target.y + 0.8, target.z, 0xe848ff, 300, 0.4, 15);
+  fxPopup(target.x, target.y + 1.8, target.z, 'MIND CONTROLLED!', '#e878ff');
+  sfx('capture', target.x, target.z, 0.9);
+  if (mm.team === G.myTeam) evaAlert('Enemy ' + target.def.name + ' mind-controlled!', '#e878ff', null, 'Unit mind controlled.');
+  else if (oldTeam === G.myTeam) evaAlert('Enemy mind-controlled our ' + target.def.name + '!', '#ff5448', 'alert');
+  return true;
+}
+
+// Nod Redeemer Rage Generator (Drives nearby enemies berserk so they attack each other!)
+function triggerRedeemerRage(u) {
+  if (!u || u.dead || !u.def.rage || u.specCD > 0) return false;
+  u.specCD = 24.0;
+  let hits = 0;
+  for (const o of G.units) {
+    if (o.dead || !isEnemy(o.team, u.team) || o.def.epic) continue;
+    if (dist2(u.x, u.z, o.x, o.z) <= 11.5 * 11.5) {
+      o.rageT = 8.0;
+      o.targetId = null;
+      hits++;
+    }
+  }
+  triggerShockwave(u.x, u.z, 11.5, 1.3, 0xff2838);
+  fxTimed(u.x, u.y + 0.5, u.z, 1.0, 22, 2.9, 0.25, 0.35, 0.92, 0.75, 1, 1, 0.14);
+  lightFlash(u.x, u.y + 2.2, u.z, 0xff2030, 520, 0.65, 22);
+  fxPopup(u.x, u.y + 3.2, u.z, 'RAGE GENERATOR!', '#ff3848');
+  sfx('obelisk', u.x, u.z, 0.95);
+  if (u.team === G.myTeam) evaAlert('Rage Generator unleashed (' + hits + ' enemies berserk)!', '#ff4858', null);
+  return true;
+}
+
+// Scrin Eradicator Hexapod Tactical Phase Blink (Teleports through a violet wormhole!)
+function blinkUnit(u, tx, tz) {
+  if (!u || u.dead || !u.def.blink || u.specCD > 0) return false;
+  let gx = clamp(tx, -MAP_H + 2.5, MAP_H - 2.5), gz = clamp(tz, -MAP_H + 2.5, MAP_H - 2.5);
+  const dx = gx - u.x, dz = gz - u.z, d = Math.hypot(dx, dz);
+  if (d > 18.0) { gx = u.x + (dx / d) * 18.0; gz = u.z + (dz / d) * 18.0; }
+  if (G.M.isBlocked(...G.M.toCell(gx, gz))) {
+    if (u.team === G.myTeam) evaAlert('Cannot blink onto blocked terrain', '#ff6248', 'alert');
+    return false;
+  }
+  const ox = u.x, oy = u.y, oz = u.z;
+  u.specCD = 20.0;
+  u.x = gx; u.z = gz; u.y = G.M.heightAt(gx, gz);
+  u.path.length = 0; u.order = 'idle'; u.targetId = null;
+  u.phaseT = Math.max(u.phaseT, 2.5);
+  fxBeam(ox, oy + 1.2, oz, gx, u.y + 1.2, gz, 0.34, 0xb868ff, 0.45, true);
+  fxTimed(ox, oy + 0.4, oz, 0.8, 5.2, 1.8, 0.5, 2.9, 0.95, 0.55, 1, 1);
+  fxTimed(gx, u.y + 0.4, gz, 0.9, 6.2, 0.6, 2.2, 2.9, 0.95, 0.60, 1, 1);
+  triggerShockwave(gx, gz, 6.5, 0.9, 0xb868ff);
+  lightFlash(gx, u.y + 1.6, gz, 0xb868ff, 440, 0.5, 18);
+  fxPopup(gx, u.y + 3.2, gz, 'PHASE BLINK!', '#c878ff');
+  sfx('plasma', gx, gz, 0.95);
+  if (u.team === G.myTeam) evaAlert('Hexapod Phase Blink complete!', '#c878ff', null);
+  return true;
 }
 
 // Commander Support Powers!
@@ -739,11 +838,24 @@ function killUnit(u) {
   if (u.dead) return;
   u.dead = true;
   const big = u.def.armor === 'heavy';
-  fxExplosion(u.x, u.y + 0.25, u.z, big ? 0.95 : (u.def.armor === 'inf' ? 0.35 : 0.65));
-  sfx(big ? 'boom' : (u.def.armor === 'inf' ? 'infDie' : 'boomSmall'), u.x, u.z, big ? 0.85 : 0.55);
+  const ep = !!u.def.epic;
+  fxExplosion(u.x, u.y + (ep ? 0.8 : 0.25), u.z, ep ? 1.85 : (big ? 0.95 : (u.def.armor === 'inf' ? 0.35 : 0.65)));
+  if (ep) triggerShockwave(u.x, u.z, 9.0, 1.4, 0xffaa40);
+  sfx(big ? 'boom' : (u.def.armor === 'inf' ? 'infDie' : 'boomSmall'), u.x, u.z, ep ? 1.0 : (big ? 0.85 : 0.55));
   if (u.def.armor !== 'inf') {
     const tint = factionCol(u.faction);
-    for (let i = 0; i < (big ? 7 : 4); i++) addDebris(KIT.chunk, u.x, u.y + 0.4, u.z, rr(-3.5, 3.5), rr(3.5, 8), rr(-3.5, 3.5), big ? 1.0 : 0.7, tint);
+    for (let i = 0; i < (ep ? 14 : big ? 7 : 4); i++) addDebris(KIT.chunk, u.x, u.y + 0.4, u.z, rr(-4.5, 4.5), rr(4.0, 9.5), rr(-4.5, 4.5), ep ? 1.4 : (big ? 1.0 : 0.7), tint);
+  }
+  // Eradicator Hexapod passive Salvage Assimilation (+$120 & +140 HP on nearby enemy kills!)
+  for (const h of G.units) {
+    if (!h.dead && h.type === 'scrin_hexapod' && isEnemy(h.team, u.team) && dist2(h.x, h.z, u.x, u.z) < 12.5 * 12.5) {
+      const ht = G.teams[h.team];
+      if (ht) { ht.credits += 120; ht.stats.harvested += 120; }
+      h.hp = Math.min(h.maxHp, h.hp + 140);
+      fxBeam(u.x, u.y + 0.4, u.z, h.x, h.y + 1.4, h.z, 0.14, 0x68f8ff, 0.35, true);
+      if (h.team === G.myTeam) fxPopup(h.x, h.y + 2.8, h.z, '+$120', '#68f8ff');
+      break;
+    }
   }
   const si = G.sel.indexOf(u.id); if (si >= 0) G.sel.splice(si, 1);
 }
@@ -765,7 +877,7 @@ function fireWeapon(src, target, wpn, dmg, sx, sy, sz) {
   }
   const tibMiss = !!(upg.nod_tibmiss && (src.type === 'nod_rocket' || src.type === 'nod_stealth' || src.type === 'nod_bike'));
   if (tibMiss) vDmg *= 1.30;
-  if (upg.scrin_plasma && (src.type === 'scrin_seeker' || src.type === 'scrin_shock' || src.type === 'scrin_stormrider')) {
+  if (upg.scrin_plasma && (src.type === 'scrin_seeker' || src.type === 'scrin_shock' || src.type === 'scrin_stormrider' || src.type === 'scrin_hexapod')) {
     vDmg *= 1.35;
   }
 
@@ -783,6 +895,39 @@ function fireWeapon(src, target, wpn, dmg, sx, sy, sz) {
     fxTimed(sx, sy, sz, 0.12, 0.35, 2.2, heroic ? 0.9 : 1.7, heroic ? 0.25 : 0.6, 0.9, 0.09);
     damageEntity(target, vDmg, effWpn, src.team, attId, sx, sz);
     sfx('rifle', sx, sz, 0.35);
+  } else if (effWpn === 'marv') {
+    // GDI MARV Triple Heavy Sonic-Rail Salvo + Shockwave Splash!
+    const perpX = Math.cos(src.turYaw || 0) * 0.45, perpZ = -Math.sin(src.turYaw || 0) * 0.45;
+    for (const m of [-1, 0, 1]) {
+      fxBeam(sx + perpX * m, sy + 0.55, sz + perpZ * m, tx + rr(-0.35, 0.35), ty, tz + rr(-0.35, 0.35), 0.19, 0x68e4ff, 0.36, true);
+    }
+    fxTimed(tx, ty + 0.2, tz, 0.5, 4.4, 0.4, 2.1, 2.9, 0.95, 0.36, 1, 1);
+    lightFlash(tx, ty + 0.5, tz, 0x58dcff, 400, 0.34, 18);
+    for (const o of G.units) if (!o.dead && isEnemy(o.team, src.team) && dist2(o.x, o.z, tx, tz) < 3.4 * 3.4) damageEntity(o, vDmg * 0.55, 'marv', src.team, attId, sx, sz);
+    damageEntity(target, vDmg * 0.65, 'marv', src.team, attId, sx, sz);
+    sfx('sonic', sx, sz, 0.95);
+  } else if (effWpn === 'redeemer') {
+    // Nod Redeemer Triple Obelisk-of-Light Thermal Sweep!
+    const perpX = Math.cos(src.turYaw || 0) * 0.65, perpZ = -Math.sin(src.turYaw || 0) * 0.65;
+    for (const m of [-1, 0, 1]) {
+      fxBeam(sx + perpX * m, sy + 1.15, sz + perpZ * m, tx + rr(-0.3, 0.3), ty, tz + rr(-0.3, 0.3), 0.21, 0xff2234, 0.44, true);
+    }
+    fxTimed(tx, ty + 0.25, tz, 0.5, 4.0, 2.9, 0.35, 0.25, 0.95, 0.38, 1, 1);
+    lightFlash(tx, ty + 0.6, tz, 0xff2234, 440, 0.38, 18);
+    for (const o of G.units) if (!o.dead && isEnemy(o.team, src.team) && dist2(o.x, o.z, tx, tz) < 3.2 * 3.2) damageEntity(o, vDmg * 0.52, 'redeemer', src.team, attId, sx, sz);
+    damageEntity(target, vDmg * 0.68, 'redeemer', src.team, attId, sx, sz);
+    sfx('obelisk', sx, sz, 0.95);
+  } else if (effWpn === 'hexapod') {
+    // Scrin Eradicator Hexapod Quad Plasma Disc Barrage + Lightning Arc!
+    const perpX = Math.cos(src.turYaw || 0) * 0.55, perpZ = -Math.sin(src.turYaw || 0) * 0.55;
+    for (const m of [-1.2, -0.4, 0.4, 1.2]) {
+      fxBeam(sx + perpX * m, sy + 1.10, sz + perpZ * m, tx + rr(-0.4, 0.4), ty, tz + rr(-0.4, 0.4), 0.14, m === -0.4 || m === 0.4 ? 0x58f8ff : 0xb868ff, 0.36, true);
+    }
+    fxTimed(tx, ty + 0.25, tz, 0.5, 4.2, 1.6, 0.6, 2.9, 0.95, 0.36, 1, 1);
+    lightFlash(tx, ty + 0.6, tz, 0xb868ff, 420, 0.36, 18);
+    for (const o of G.units) if (!o.dead && isEnemy(o.team, src.team) && dist2(o.x, o.z, tx, tz) < 3.2 * 3.2) damageEntity(o, vDmg * 0.52, 'hexapod', src.team, attId, sx, sz);
+    damageEntity(target, vDmg * 0.68, 'hexapod', src.team, attId, sx, sz);
+    sfx('plasma', sx, sz, 0.95);
   } else if (effWpn === 'railgun') {
     // Piercing blue-white GDI Railgun beam + spiral ring!
     fxBeam(sx, sy, sz, tx, ty, tz, src.type === 'gdi_mammoth' ? 0.18 : 0.12, heroic ? 0x90f4ff : 0x58c8ff, 0.26, true);
@@ -1103,14 +1248,17 @@ function updateProduction(team, dt) {
           const u = spawnUnit(team.id, item.type, sx, sz);
           if (u && !u.def.harv) issueMove([u], prod.rallyX + rr(-1.4, 1.4), prod.rallyZ + rr(-1.4, 1.4), true);
           if (team.id === G.myTeam) {
-            evaAlert(UDEF[item.type].name + ' ready', '#74e0ff', 'ready');
-            if (item.type === 'gdi_mammoth') AU.bark('gdi', 'mammoth');
+            const dU = UDEF[item.type];
+            if (dU.epic) evaAlert(dU.name.toUpperCase() + ' EPIC UNIT ONLINE!', factionHex(team.faction), 'super', 'Epic unit deployed.');
+            else if (dU.hero) evaAlert(dU.name + ' deployed!', '#ffd84a', 'upgrade', 'Commando ready.');
+            else evaAlert(dU.name + ' ready', '#74e0ff', 'ready');
+            if (item.type === 'gdi_mammoth' || item.type === 'gdi_marv') AU.bark('gdi', 'mammoth');
             else if (item.type === 'gdi_jugg') AU.bark('gdi', 'jugg');
-            else if (item.type === 'gdi_zone') AU.bark('gdi', 'zone');
-            else if (item.type === 'nod_avatar') AU.bark('nod', 'avatar');
-            else if (item.type === 'nod_stealth') AU.bark('nod', 'stealth');
-            else if (item.type === 'scrin_tripod') AU.bark('scrin', 'tripod');
-            else AU.speak('Unit ready.', 'unit_ready', 4.5);
+            else if (item.type === 'gdi_zone' || item.type === 'gdi_commando') AU.bark('gdi', 'zone');
+            else if (item.type === 'nod_avatar' || item.type === 'nod_redeemer') AU.bark('nod', 'avatar');
+            else if (item.type === 'nod_stealth' || item.type === 'nod_commando') AU.bark('nod', 'stealth');
+            else if (item.type === 'scrin_tripod' || item.type === 'scrin_hexapod') AU.bark('scrin', 'tripod');
+            else if (!dU.epic && !dU.hero) AU.speak('Unit ready.', 'unit_ready', 4.5);
           }
         }
       }
@@ -1395,8 +1543,13 @@ function updateUnits(dt) {
     if (u.cloakT > 0) { u.cloakT = Math.max(0, u.cloakT - dt); if (u.cloakT <= 0 && !u.def.stealth) u.cloaked = false; }
     if (u.phaseT > 0) u.phaseT = Math.max(0, u.phaseT - dt);
     if (u.jumpCD > 0) u.jumpCD = Math.max(0, u.jumpCD - dt);
+    if (u.specCD > 0) u.specCD = Math.max(0, u.specCD - dt);
+    if (u.rageT > 0) {
+      u.rageT = Math.max(0, u.rageT - dt);
+      if (rnd() < dt * 5) fxPart(u.x + rr(-0.35, 0.35), u.y + 0.7, u.z + rr(-0.35, 0.35), 0, 1.5, 0, 0.35, 0.14, 2.9, 0.25, 0.3, { grav: -0.5 });
+    }
 
-    // Zone Trooper Jumpjet airborne arc!
+    // Zone Trooper & GDI Commando Jumpjet airborne arc!
     if (u.jumpT > 0) {
       u.jumpT = Math.max(0, u.jumpT - dt);
       const p = 1 - u.jumpT / 1.05;
@@ -1408,9 +1561,9 @@ function updateUnits(dt) {
 
     // Elite & Heroic veteran self-repair + Scrin Forcefield shield regen!
     const team = G.teams[u.team];
-    const hasShield = team && team.upgrades.scrin_shield && (u.type === 'scrin_devourer' || u.type === 'scrin_tripod' || u.type === 'scrin_seeker');
+    const hasShield = team && team.upgrades.scrin_shield && (u.type === 'scrin_devourer' || u.type === 'scrin_tripod' || u.type === 'scrin_seeker' || u.type === 'scrin_hexapod');
     if ((u.vet >= 2 || hasShield) && u.hp < u.maxHp) {
-      const rate = (u.vet >= 3 ? 14 : u.vet >= 2 ? 6 : 0) + (hasShield ? 8 : 0);
+      const rate = (u.vet >= 3 ? 14 : u.vet >= 2 ? 6 : 0) + (hasShield ? 10 : 0);
       u.hp = Math.min(u.maxHp, u.hp + rate * dt);
       if (rnd() < dt * 3) fxPart(u.x + rr(-0.3, 0.3), u.y + 0.6, u.z + rr(-0.3, 0.3), 0, 1.4, 0, 0.35, 0.11, hasShield ? 0.5 : 2.6, hasShield ? 2.0 : 2.0, hasShield ? 2.9 : 0.4, { grav: -1 });
     }
@@ -1419,6 +1572,25 @@ function updateUnits(dt) {
     }
 
     if (u.def.harv) updateHarvester(u, dt);
+
+    // GDI MARV Rolling Tiberium Reclamation Vacuum (instantly harvests crystals it drives over!)
+    if (u.def.marvHarv && G.M && team) {
+      for (const n of G.M.tib) {
+        if (n.amount > 10 && dist2(u.x, u.z, n.x, n.z) < 3.6 * 3.6) {
+          const take = Math.min(n.amount, 85 * dt);
+          n.amount -= take;
+          const val = take * (n.blue ? 1.65 : 1.0);
+          team.credits += val; team.stats.harvested += val;
+          u.marvSum = (u.marvSum || 0) + val;
+          if (rnd() < dt * 8) fxPart(n.x, n.y + 0.4, n.z, (u.x - n.x) * 2.2, 1.4, (u.z - n.z) * 2.2, 0.35, 0.14, n.blue ? 0.35 : 0.45, n.blue ? 1.9 : 2.8, n.blue ? 2.9 : 0.8);
+          if (u.marvSum >= 120) {
+            if (u.team === G.myTeam) fxPopup(u.x, u.y + 2.4, u.z, '+$' + Math.round(u.marvSum), n.blue ? '#48dcff' : '#56ff88');
+            u.marvSum = 0;
+          }
+          break;
+        }
+      }
+    }
 
     // Entering garrisonable building
     if (u.order === 'garrison' && u.garrisonTargetId) {
@@ -1451,29 +1623,31 @@ function updateUnits(dt) {
       }
     }
 
-    // Acquire target if combat unit
+    // Acquire target if combat unit (Berserk units from Redeemer Rage fire at ANY nearest unit!)
+    const raged = u.rageT > 0;
     let target = u.targetId ? findEntityById(u.targetId) : null;
-    if (target && !u.def.engineer && (target.isGarrison ? (target.owner < 0 || isAlly(target.owner, u.team)) : isAlly(target.team, u.team))) {
+    if (target && !u.def.engineer && !raged && (target.isGarrison ? (target.owner < 0 || isAlly(target.owner, u.team)) : isAlly(target.team, u.team))) {
       target = null; u.targetId = null;
     }
     if (target && target.isUnit && (target.cloaked || target.cloakT > 0) && !isDetected(target)) { target = null; u.targetId = null; }
-    if (!u.def.harv && !u.def.engineer && !u.def.deploy && !target && (u.order === 'idle' || u.order === 'attackMove' || u.order === 'attack')) {
+    if (!u.def.harv && !u.def.engineer && !u.def.deploy && (!target || raged) && (raged || u.order === 'idle' || u.order === 'attackMove' || u.order === 'attack')) {
       let best = null, bd = (u.def.range + 4.5) * (u.def.range + 4.5);
       for (const o of G.units) {
-        if (o.dead || !isEnemy(o.team, u.team)) continue;
+        if (o === u || o.dead) continue;
+        if (!raged && !isEnemy(o.team, u.team)) continue;
         if (o.def.air && !u.def.vsAir) continue;
-        if ((o.cloaked || o.cloakT > 0) && !isDetected(o)) continue;
+        if (!raged && (o.cloaked || o.cloakT > 0) && !isDetected(o)) continue;
         const d = dist2(u.x, u.z, o.x, o.z);
         if (d < bd) { bd = d; best = o; }
       }
-      if (!best) {
+      if (!best && !raged) {
         for (const g of G.garrisons) {
           if (g.dead || g.owner < 0 || !isEnemy(g.owner, u.team)) continue;
           const d = dist2(u.x, u.z, g.x, g.z);
           if (d < bd) { bd = d; best = g; }
         }
       }
-      if (!best) {
+      if (!best && !raged) {
         for (const b of G.buildings) {
           if (b.dead || !isEnemy(b.team, u.team)) continue;
           const d = dist2(u.x, u.z, b.x, b.z);
@@ -1483,23 +1657,44 @@ function updateUnits(dt) {
       if (best) target = best;
     }
 
-    // Combat check
+    // Combat check (includes Commando C4 Instant Building Demolition!)
     let inRange = false;
     if (target && !u.def.harv && !u.def.engineer && !u.def.deploy) {
-      const effR = u.def.range + ((target.isBldg || target.isGarrison) ? target.rad * 0.8 : target.rad * 0.5);
-      const d2 = dist2(u.x, u.z, target.x, target.z);
-      if (d2 <= effR * effR) {
-        inRange = true;
-        const want = Math.atan2(target.x - u.x, target.z - u.z);
-        if (u.def.turret) u.turYaw = angDamp(u.turYaw, want, 9, dt);
-        else u.yaw = u.turYaw = angDamp(u.yaw, want, 10, dt);
-        if (u.cd <= 0) {
-          const vetRate = 1 - (u.vet || 0) * 0.14;
-          u.cd = u.def.rate * vetRate * rr(0.92, 1.08);
-          fireWeapon(u, target, u.def.wpn, u.def.dmg, u.x + Math.sin(u.turYaw) * u.rad, u.y + (u.def.air ? -0.15 : 0.65), u.z + Math.cos(u.turYaw) * u.rad);
+      if (u.def.c4 && target.isBldg && isEnemy(target.team, u.team)) {
+        const c4R = target.rad + 2.1;
+        if (dist2(u.x, u.z, target.x, target.z) <= c4R * c4R) {
+          inRange = true;
+          u.yaw = u.turYaw = angDamp(u.yaw, Math.atan2(target.x - u.x, target.z - u.z), 12, dt);
+          if (u.cd <= 0) {
+            u.cd = 2.6;
+            if (u.cloaked || u.def.stealth) u.revealT = Math.max(u.revealT, 2.5);
+            fxExplosion(target.x, target.y + 1.2, target.z, 1.55);
+            triggerShockwave(target.x, target.z, 7.5, 1.2, 0xff9638);
+            fxPopup(target.x, target.y + 2.6, target.z, 'C4 DETONATED!', '#ff9638');
+            sfx('boom', target.x, target.z, 1.0);
+            if (u.team === G.myTeam) evaAlert('Commando C4 destroyed ' + target.name + '!', '#ffaa48', null);
+            damageEntity(target, 2600, 'sonic', u.team, u.id, u.x, u.z);
+            u.targetId = null;
+          }
+        } else if (u.order === 'attack' && (!u.path.length || rnd() < dt * 1.4)) {
+          u.path = G.M.findPath(u.x, u.z, target.x, target.z);
         }
-      } else if (u.order === 'attack' && (!u.path.length || rnd() < dt * 1.2)) {
-        u.path = u.def.air ? [[target.x, target.z]] : G.M.findPath(u.x, u.z, target.x, target.z);
+      } else {
+        const effR = u.def.range + ((target.isBldg || target.isGarrison) ? target.rad * 0.8 : target.rad * 0.5);
+        const d2 = dist2(u.x, u.z, target.x, target.z);
+        if (d2 <= effR * effR) {
+          inRange = true;
+          const want = Math.atan2(target.x - u.x, target.z - u.z);
+          if (u.def.turret) u.turYaw = angDamp(u.turYaw, want, 9, dt);
+          else u.yaw = u.turYaw = angDamp(u.yaw, want, 10, dt);
+          if (u.cd <= 0) {
+            const vetRate = 1 - (u.vet || 0) * 0.14;
+            u.cd = u.def.rate * vetRate * rr(0.92, 1.08);
+            fireWeapon(u, target, u.def.wpn, u.def.dmg, u.x + Math.sin(u.turYaw) * u.rad, u.y + (u.def.air ? -0.15 : 0.65), u.z + Math.cos(u.turYaw) * u.rad);
+          }
+        } else if (u.order === 'attack' && (!u.path.length || rnd() < dt * 1.2)) {
+          u.path = u.def.air ? [[target.x, target.z]] : G.M.findPath(u.x, u.z, target.x, target.z);
+        }
       }
     }
 
@@ -1734,18 +1929,35 @@ function updateEnemyAI(dt, teamId = 1) {
       const infPool = f === 'gdi' ? ['gdi_rifle', 'gdi_missile', 'gdi_zone']
                     : f === 'scrin' ? ['scrin_buzzer', 'scrin_disint', 'scrin_shock']
                     : ['nod_militant', 'nod_rocket', 'nod_blackhand'];
+      const heroId = f === 'gdi' ? 'gdi_commando' : f === 'scrin' ? 'scrin_mastermind' : 'nod_commando';
+      const epicId = f === 'gdi' ? 'gdi_marv' : f === 'scrin' ? 'scrin_hexapod' : 'nod_redeemer';
       if (ai.qInf.length < 2 && ai.credits > 350) {
-        const availI = infPool.filter(t => canTrainUnit(ai, t));
-        if (availI.length) queueUnit(ai, availI[Math.floor(rnd() * availI.length)]);
+        if (G.t > 70 && ai.credits > 2200 && canTrainUnit(ai, heroId)) queueUnit(ai, heroId);
+        else {
+          const availI = infPool.filter(t => canTrainUnit(ai, t));
+          if (availI.length) queueUnit(ai, availI[Math.floor(rnd() * availI.length)]);
+        }
       }
       if (ai.qVeh.length < 3 && ai.credits > 650) {
-        const vehPool = f === 'gdi'
-          ? (style === 'rusher' ? ['gdi_pitbull', 'gdi_predator', 'gdi_pitbull'] : style === 'guerrilla' ? ['gdi_pitbull', 'gdi_orca', 'gdi_jugg'] : ['gdi_pitbull', 'gdi_predator', 'gdi_predator', 'gdi_jugg', 'gdi_mammoth', 'gdi_orca'])
-          : f === 'scrin'
-          ? (style === 'rusher' ? ['scrin_seeker', 'scrin_devourer', 'scrin_seeker'] : style === 'guerrilla' ? ['scrin_seeker', 'scrin_stormrider', 'scrin_devourer'] : ['scrin_seeker', 'scrin_devourer', 'scrin_devourer', 'scrin_tripod', 'scrin_stormrider'])
-          : (style === 'rusher' ? ['nod_bike', 'nod_scorpion', 'nod_bike'] : style === 'guerrilla' ? ['nod_stealth', 'nod_bike', 'nod_venom'] : ['nod_bike', 'nod_scorpion', 'nod_scorpion', 'nod_stealth', 'nod_flame', 'nod_avatar', 'nod_venom']);
-        const availV = vehPool.filter(t => canTrainUnit(ai, t));
-        if (availV.length) queueUnit(ai, availV[Math.floor(rnd() * availV.length)]);
+        if (G.t > 100 && G.diff !== 'easy' && ai.credits > 4000 && canTrainUnit(ai, epicId)) {
+          queueUnit(ai, epicId);
+        } else {
+          const vehPool = f === 'gdi'
+            ? (style === 'rusher' ? ['gdi_pitbull', 'gdi_predator', 'gdi_pitbull'] : style === 'guerrilla' ? ['gdi_pitbull', 'gdi_orca', 'gdi_jugg'] : ['gdi_pitbull', 'gdi_predator', 'gdi_predator', 'gdi_jugg', 'gdi_mammoth', 'gdi_orca'])
+            : f === 'scrin'
+            ? (style === 'rusher' ? ['scrin_seeker', 'scrin_devourer', 'scrin_seeker'] : style === 'guerrilla' ? ['scrin_seeker', 'scrin_stormrider', 'scrin_devourer'] : ['scrin_seeker', 'scrin_devourer', 'scrin_devourer', 'scrin_tripod', 'scrin_stormrider'])
+            : (style === 'rusher' ? ['nod_bike', 'nod_scorpion', 'nod_bike'] : style === 'guerrilla' ? ['nod_stealth', 'nod_bike', 'nod_venom'] : ['nod_bike', 'nod_scorpion', 'nod_scorpion', 'nod_stealth', 'nod_flame', 'nod_avatar', 'nod_venom']);
+          const availV = vehPool.filter(t => canTrainUnit(ai, t));
+          if (availV.length) queueUnit(ai, availV[Math.floor(rnd() * availV.length)]);
+        }
+      }
+    }
+
+    // AI auto-triggers Redeemer Rage Generator when enemies close in!
+    for (const u of G.units) {
+      if (!u.dead && u.team === teamId && u.def.rage && u.specCD <= 0) {
+        const nearFoes = G.units.filter(o => !o.dead && isEnemy(o.team, teamId) && dist2(u.x, u.z, o.x, o.z) < 10.5 * 10.5).length;
+        if (nearFoes >= 2) triggerRedeemerRage(u);
       }
     }
 
@@ -1807,15 +2019,18 @@ function updateTiberium(dt) {
 // Render all Instanced Models (Tiberium, Units, Drones, Projectiles, Tactical Rings)
 const _um = new THREE.Matrix4(), _uq = new THREE.Quaternion(), _ue = new THREE.Euler(), _uv = new THREE.Vector3(), _us = new THREE.Vector3(1, 1, 1);
 const TURRET_MAP = {
-  gdi_predator: ['gdi_pred_hull', 'gdi_pred_tur', 0.48],
-  gdi_mammoth:  ['gdi_mam_hull', 'gdi_mam_tur', 0.68],
-  gdi_pitbull:  ['gdi_pitbull_hull', 'gdi_pitbull_tur', 0.54],
-  gdi_jugg:     ['gdi_jugg_hull', 'gdi_jugg_tur', 1.32],
-  nod_scorpion: ['nod_scorp_hull', 'nod_scorp_tur', 0.48],
-  nod_flame:    ['nod_flame_hull', 'nod_flame_tur', 0.58],
-  nod_avatar:   ['nod_avatar_hull', 'nod_avatar_tur', 1.54],
+  gdi_predator:  ['gdi_pred_hull', 'gdi_pred_tur', 0.48],
+  gdi_mammoth:   ['gdi_mam_hull', 'gdi_mam_tur', 0.68],
+  gdi_marv:      ['gdi_marv_hull', 'gdi_marv_tur', 1.18],
+  gdi_pitbull:   ['gdi_pitbull_hull', 'gdi_pitbull_tur', 0.54],
+  gdi_jugg:      ['gdi_jugg_hull', 'gdi_jugg_tur', 1.32],
+  nod_scorpion:  ['nod_scorp_hull', 'nod_scorp_tur', 0.48],
+  nod_flame:     ['nod_flame_hull', 'nod_flame_tur', 0.58],
+  nod_avatar:    ['nod_avatar_hull', 'nod_avatar_tur', 1.54],
+  nod_redeemer:  ['nod_redeemer_hull', 'nod_redeemer_tur', 1.90],
   scrin_devourer:['scrin_devourer_hull', 'scrin_devourer_tur', 0.56],
-  scrin_tripod: ['scrin_tripod_hull', 'scrin_tripod_tur', 1.54],
+  scrin_tripod:  ['scrin_tripod_hull', 'scrin_tripod_tur', 1.54],
+  scrin_hexapod: ['scrin_hexapod_hull', 'scrin_hexapod_tur', 1.88],
 };
 
 function drawDynamicModels() {
@@ -1859,23 +2074,24 @@ function drawDynamicModels() {
     if (!isEntityVisibleToPlayer(u)) continue;
     const d = u.def;
     const cloakedFriendly = (u.cloaked || u.cloakT > 0) && isAlly(u.team, G.myTeam) && !isDetected(u);
-    const tint = u.phaseT > 0 ? [0.55, 1.4, 1.9] : (cloakedFriendly ? [0.42, 0.52, 0.68] : null);
+    const tint = u.rageT > 0 ? [2.1, 0.42, 0.42] : u.phaseT > 0 ? [0.55, 1.4, 1.9] : (cloakedFriendly ? [0.42, 0.52, 0.68] : null);
     const mv = u.moving || 0, rec = u.recoil || 0, bnk = u.bank || 0;
     if (d.squad) {
       const batch = KIT[u.type];
+      const hoverInf = u.type === 'scrin_mastermind';
       for (let k = 0; k < d.squad; k++) {
         const a = k * TAU / d.squad + u.yaw;
         const ox = d.squad === 1 ? 0 : Math.cos(a) * 0.34, oz = d.squad === 1 ? 0 : Math.sin(a) * 0.34;
         const stepPh = u.ph + k * 1.7;
-        const bob = Math.abs(Math.sin(stepPh)) * 0.08 * mv;
-        const lean = 0.11 * mv, sway = Math.sin(stepPh) * 0.09 * mv;
+        const bob = hoverInf ? (0.14 + Math.sin(G.t * 3.8 + u.ph) * 0.08) : (Math.abs(Math.sin(stepPh)) * 0.08 * mv);
+        const lean = 0.11 * mv, sway = hoverInf ? 0 : Math.sin(stepPh) * 0.09 * mv;
         _uq.setFromEuler(_ue.set(lean, u.yaw + (u.type === 'scrin_buzzer' ? G.t * 9 : 0), sway, 'YXZ'));
         _um.compose(_uv.set(u.x + ox, u.y + bob, u.z + oz), _uq, _us.set(1, 1, 1));
         batch.put(_um, u.flash, tint);
       }
     } else if (d.turret && TURRET_MAP[u.type]) {
       const [hk, tk, ty] = TURRET_MAP[u.type];
-      const isWalker = u.type === 'gdi_jugg' || u.type === 'nod_avatar' || u.type === 'scrin_tripod';
+      const isWalker = u.type === 'gdi_jugg' || u.type === 'nod_avatar' || u.type === 'scrin_tripod' || u.type === 'nod_redeemer' || u.type === 'scrin_hexapod';
       const isHover = u.type === 'scrin_devourer';
       const wBob = isWalker ? Math.abs(Math.sin(u.ph * 0.65)) * 0.11 * mv : (isHover ? Math.sin(G.t * 3.4 + u.ph) * 0.09 : 0);
       const wRoll = isWalker ? Math.sin(u.ph * 0.65) * 0.065 * mv : (isHover ? -bnk * 0.45 : -bnk * 0.10);
@@ -1901,7 +2117,12 @@ function drawDynamicModels() {
         batch.put(_um, u.flash, tint);
       }
     }
-    // Scrin Phase / Shield ring
+    // Epic / Heroic Command Halo & Phase / Berserk Rings!
+    if (d.epic) {
+      const ec = u.faction === 'gdi' ? [2.6, 2.0, 0.45] : u.faction === 'scrin' ? [1.7, 0.85, 2.9] : [2.8, 0.35, 0.42];
+      fxRing(u.x, u.y + 0.08, u.z, u.rad * 2.55, ec[0], ec[1], ec[2], 0.58, 0.07, 1);
+    }
+    if (u.rageT > 0) fxRing(u.x, u.y + 0.12, u.z, u.rad * 2.4, 2.9, 0.25, 0.28, 0.85, 0.10, 0);
     if (u.phaseT > 0) fxRing(u.x, u.y + 0.1, u.z, u.rad * 2.5, 0.4, 2.2, 2.9, 0.75, 0.09, 1);
     if (G.sel.includes(u.id)) {
       const fr = u.team === G.myTeam, al = !fr && isAlly(u.team, G.myTeam);

@@ -233,11 +233,30 @@ function handleWorldClick(sx, sy, isRight = false) {
     else if (useSupportPower(team, pid, tx, tz)) G.mode = null;
     return;
   }
-  // Zone Trooper Jumpjet targeting!
+  // Zone Trooper & Commando Jumpjet targeting!
   if (G.mode === 'jump') {
     const units = selectedUnits();
     if (NET.isGuest) NET.sendCmd({ a: 'jump', ids: units.map(u => u.id), x: w.x, z: w.z });
     else jumpUnits(units, w.x, w.z);
+    G.mode = null; return;
+  }
+  // Scrin Mastermind Mind-Control targeting!
+  if (G.mode === 'mindctrl') {
+    const mm = selectedUnits().find(u => u.def.mindCtrl && u.specCD <= 0);
+    const tg = pickEntityAt(w.x, w.z, 2.4, sx, sy);
+    if (mm && tg) {
+      if (NET.isGuest) NET.sendCmd({ a: 'mindctrl', id: mm.id, tid: tg.id });
+      else mindControlUnit(mm, tg);
+    } else evaAlert('Tap a non-epic enemy unit to mind-control', '#d878ff', 'alert');
+    G.mode = null; return;
+  }
+  // Scrin Eradicator Hexapod Phase Blink targeting!
+  if (G.mode === 'blink') {
+    const hex = selectedUnits().find(u => u.def.blink && u.specCD <= 0);
+    if (hex) {
+      if (NET.isGuest) NET.sendCmd({ a: 'blink', id: hex.id, x: w.x, z: w.z });
+      else blinkUnit(hex, w.x, w.z);
+    }
     G.mode = null; return;
   }
   // Building placement
@@ -1317,13 +1336,16 @@ function drawUI() {
     const rows = Math.max(1, Math.ceil(items.length / cols));
     const cellW = (sbW - 14 * d - (cols - 1) * 5 * d) / cols;
     const cellH = UI.tab === 4 ? Math.min(72 * d, Math.floor(availH / Math.max(2, rows)) - 5 * d)
-                               : clamp(Math.floor(availH / Math.max(4, rows)) - 4 * d, 46 * d, compact ? 56 * d : 60 * d);
+                               : clamp(Math.floor(availH / Math.max(4, rows)) - 4 * d, 40 * d, compact ? 54 * d : 60 * d);
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i], col = i % cols, row = Math.floor(i / cols);
       const cx = sx + 7 * d + col * (cellW + 5 * d), cy = gridY + row * (cellH + 4 * d);
       if (cy + cellH > sy + sh - 2 * d) break;
       let prog = 0, ready = false, count = 0;
+      const uDef = it.kind === 'unit' ? UDEF[it.id] : null;
+      const atMax = it.kind === 'unit' && isUnitAtLimit(team, it.id);
+      const isSpecial = !!(uDef && (uDef.epic || uDef.hero));
       if (it.kind === 'bldg') {
         const slot = UI.tab === 1 ? 'qDef' : 'qBldg';
         const q = team[slot];
@@ -1336,8 +1358,9 @@ function drawUI() {
       }
       const placingThis = G.placing === it.id;
       const hiCard = tutHi && tutHi.item === it.id && it.avail;
-      const border = it.done ? '#58e4ff' : (placingThis || ready) ? '#48ff78' : hiCard ? '#ffd84a' : (it.avail ? accent : 'rgba(90,105,98,0.3)');
-      box(cx, cy, cellW, cellH, it.done ? 'rgba(20,56,64,0.85)' : it.avail ? 'rgba(18,26,23,0.92)' : 'rgba(10,13,12,0.65)', border, hiCard ? (2.0 + tutPulse * 1.4) * d : (placingThis || ready || it.done) ? 1.8 * d : 1 * d);
+      const specCol = uDef && uDef.epic ? '#ffbe44' : '#74e8ff';
+      const border = it.done ? '#58e4ff' : (placingThis || ready) ? '#48ff78' : hiCard ? '#ffd84a' : (it.avail ? (isSpecial ? specCol : accent) : 'rgba(90,105,98,0.3)');
+      box(cx, cy, cellW, cellH, it.done ? 'rgba(20,56,64,0.85)' : it.avail ? 'rgba(18,26,23,0.92)' : 'rgba(10,13,12,0.65)', border, hiCard ? (2.0 + tutPulse * 1.4) * d : (placingThis || ready || it.done || (isSpecial && it.avail)) ? 1.7 * d : 1 * d);
 
       if (it.kind === 'upg') {
         if (prog > 0 && !ready && !it.done) {
@@ -1354,7 +1377,7 @@ function drawUI() {
         if (cameo) {
           ctx.save();
           ctx.beginPath(); ctx.rect(cx + 1, cy + 1, cellW - 2, cellH - 2); ctx.clip();
-          ctx.globalAlpha = it.avail ? 0.98 : 0.32;
+          ctx.globalAlpha = (it.avail || count > 0) ? 0.98 : 0.34;
           const iw = cellW - 2, ih = iw * (cameo.height / cameo.width);
           const drawH = Math.max(ih, cellH - 2), drawW = drawH * (cameo.width / cameo.height);
           const ox = cx + 1 + (iw - drawW) * 0.5;
@@ -1379,9 +1402,14 @@ function drawUI() {
           ctx.fillRect(cx + 1, cy + cellH * (1 - prog), cellW - 2, 1.5 * d);
         }
         if (ready) { ctx.fillStyle = 'rgba(56,240,116,0.24)'; ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2); }
+        if (isSpecial) {
+          txt(uDef.epic ? '★' : '◆', cx + 8 * d, cy + 9 * d, 9.0, specCol, 'center');
+        }
         const shortName = isAr() ? it.name : it.name.replace('Tiberium ', '').replace('Operations', 'Ops').replace('Control', 'Ctrl').replace('Turret', '').replace('Squad', '').trim();
-        txt(shortName.slice(0, isAr() ? 18 : 14), cx + cellW * 0.5, cy + cellH - 18.5 * d, 8.2, it.avail ? '#f6fff8' : '#687870', 'center');
-        txt(ready ? 'PLACE' : ('$' + it.cost), cx + cellW * 0.5, cy + cellH - 8 * d, 8.4, ready ? '#56ff88' : (it.avail ? '#96f0b0' : '#4e5e56'), 'center');
+        txt(shortName.slice(0, isAr() ? 18 : 14), cx + cellW * 0.5, cy + cellH - 18.5 * d, 8.2, (it.avail || count > 0) ? '#f6fff8' : '#687870', 'center');
+        const subLbl = ready ? 'PLACE' : (atMax && count === 0 ? 'MAX 1' : ('$' + it.cost));
+        const subC = ready ? '#56ff88' : (atMax && count === 0 ? '#ffd84a' : (it.avail ? '#96f0b0' : '#4e5e56'));
+        txt(subLbl, cx + cellW * 0.5, cy + cellH - 8 * d, 8.4, subC, 'center');
         if (count > 0) {
           ctx.fillStyle = accent; ctx.fillRect(cx + cellW - 17 * d, cy + 2 * d, 15 * d, 13 * d);
           txt(String(count), cx + cellW - 9.5 * d, cy + 8.5 * d, 8.5, '#080c0a', 'center');
@@ -1391,7 +1419,7 @@ function drawUI() {
           ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2);
         }
       }
-      if (it.avail || (it.kind === 'upg' && prog > 0)) {
+      if (it.avail || count > 0 || (it.kind === 'upg' && prog > 0)) {
         addBtn(cx, cy, cellW, cellH,
           () => {
             if (it.kind === 'bldg') {
@@ -1402,7 +1430,7 @@ function drawUI() {
                 sfx('click', CAM.x, CAM.z, 0.6);
               } else if (NET.isGuest) NET.sendCmd({ a: 'qBldg', type: it.id });
               else queueBuilding(team, it.id);
-            } else if (it.kind === 'unit') {
+            } else if (it.kind === 'unit' && it.avail) {
               if (NET.isGuest) NET.sendCmd({ a: 'qUnit', type: it.id });
               else queueUnit(team, it.id);
             } else if (it.kind === 'upg' && it.avail) {
@@ -1650,6 +1678,9 @@ function drawUI() {
           const allHarv = selU.every(u => u.def.harv);
           const canDeploy = selU.length === 1 && !!selU[0].def.deploy;
           const canJump = selU.some(u => u.def.jumpjet);
+          const canMindCtrl = selU.some(u => u.def.mindCtrl);
+          const canRage = selU.some(u => u.def.rage);
+          const canBlink = selU.some(u => u.def.blink);
           const canRev = selU.some(u => !u.def.air && u.def.armor !== 'inf');
           for (const u of selU) { hpCur += u.hp; hpMax += u.maxHp; }
           if (selU.length === 1) {
@@ -1686,7 +1717,23 @@ function drawUI() {
           } else {
             actions.push({ l: 'MOVE', on: G.mode === 'move', fn: () => { G.mode = G.mode === 'move' ? null : 'move'; G.placing = null; } });
             actions.push({ l: 'ATK-MV', on: G.mode === 'attackMove', col: '#ff9644', fn: () => { G.mode = G.mode === 'attackMove' ? null : 'attackMove'; G.placing = null; } });
-            if (canJump) {
+            if (canMindCtrl) {
+              const cd = Math.ceil(Math.min(...selU.filter(u => u.def.mindCtrl).map(u => u.specCD || 0)));
+              actions.push({ l: cd > 0 ? ((isAr() ? 'سيطرة ' : 'MC ') + cd + (isAr() ? 'ث' : 's')) : 'MIND CTRL', hi: cd <= 0, on: G.mode === 'mindctrl', dis: cd > 0, col: '#e868ff', fn: () => { if (cd <= 0) { G.mode = G.mode === 'mindctrl' ? null : 'mindctrl'; G.placing = null; } } });
+            } else if (canRage) {
+              const redU = selU.find(u => u.def.rage);
+              const cd = Math.ceil(redU ? (redU.specCD || 0) : 0);
+              actions.push({ l: cd > 0 ? ((isAr() ? 'غضب ' : 'RG ') + cd + (isAr() ? 'ث' : 's')) : 'RAGE', hi: cd <= 0, dis: cd > 0, col: '#ff4858', fn: () => {
+                if (redU && cd <= 0) {
+                  G.mode = null;
+                  if (NET.isGuest) NET.sendCmd({ a: 'rage', id: redU.id });
+                  else triggerRedeemerRage(redU);
+                }
+              } });
+            } else if (canBlink) {
+              const cd = Math.ceil(Math.min(...selU.filter(u => u.def.blink).map(u => u.specCD || 0)));
+              actions.push({ l: cd > 0 ? ((isAr() ? 'انتقال ' : 'BLK ') + cd + (isAr() ? 'ث' : 's')) : 'BLINK', hi: cd <= 0, on: G.mode === 'blink', dis: cd > 0, col: '#b878ff', fn: () => { if (cd <= 0) { G.mode = G.mode === 'blink' ? null : 'blink'; G.placing = null; } } });
+            } else if (canJump) {
               const cd = Math.ceil(Math.min(...selU.filter(u => u.def.jumpjet).map(u => u.jumpCD || 0)));
               actions.push({ l: cd > 0 ? ((isAr() ? 'قفز ' : 'JMP ') + cd + (isAr() ? 'ث' : 's')) : 'JUMP', hi: cd <= 0, on: G.mode === 'jump', dis: cd > 0, col: '#58e4ff', fn: () => { if (cd <= 0) { G.mode = G.mode === 'jump' ? null : 'jump'; G.placing = null; } } });
             } else if (canRev) {
@@ -1745,6 +1792,8 @@ function drawUI() {
         attackMove: { msg: 'ATTACK-MOVE · Tap target or ground', col: '#ff9644' },
         reverse:    { msg: 'REVERSE MOVE · Back up facing enemy', col: '#58d8ff' },
         jump:       { msg: 'JUMPJETS · Tap landing zone', col: '#58e4ff' },
+        mindctrl:   { msg: 'MIND CONTROL · Tap an enemy unit', col: '#e868ff' },
+        blink:      { msg: 'PHASE BLINK · Tap teleport destination', col: '#b878ff' },
         rally:      { msg: 'RALLY POINT · Tap spawn destination', col: '#58d8ff' },
         repair:     { msg: 'REPAIR · Tap a friendly structure', col: '#58d8ff' },
         sell:       { msg: 'SELL · Tap a friendly structure', col: '#ff5448' },
