@@ -1,8 +1,119 @@
 // =========================================================================
-// Native Zero-Dependency Binary GLB (glTF 2.0) Custom Model Loader
-// Supports drag-and-drop hot-swapping of custom .glb models (e.g. gdi_mammoth.glb)
+// Full Textured PBR glTF 2.0 (.glb) Loader + GPU Instanced Batch Renderer
+// Supports embedded Albedo, Normal, Metallic/Roughness & Emissive Maps,
+// Auto-Loading from assets/models/manifest.json & Drag-and-Drop Hot-Swapping
 // =========================================================================
-function parseGLBToSoupGeometry(buf, targetHeight = 1.4) {
+const GLB_UNITS = {};
+
+const DEFAULT_GLB_SCALE = {
+  gdi_predator: 2.35, gdi_mammoth: 3.15, gdi_marv: 4.55, gdi_harv: 2.45, gdi_jugg: 2.85, gdi_orca: 2.35, gdi_pitbull: 1.95, gdi_commando: 1.25,
+  nod_scorpion: 2.25, nod_flame: 2.45, nod_stealth: 2.15, nod_avatar: 3.10, nod_redeemer: 4.65, nod_venom: 2.25, nod_commando: 1.25,
+  scrin_seeker: 2.05, scrin_devourer: 2.55, scrin_tripod: 3.20, scrin_hexapod: 4.70, scrin_stormrider: 2.35, scrin_mastermind: 1.45,
+};
+
+class GLBBatch {
+  constructor(parts, cap = 32, rotY = 0, yOff = 0) {
+    this.parts = parts; // [{ geo, mat }]
+    this.cap = cap;
+    this.rotY = rotY;
+    this.yOff = yOff;
+    this.n = 0;
+    this.meshes = [];
+    this._adj = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+    this._adj.compose(new THREE.Vector3(0, yOff, 0), q, new THREE.Vector3(1, 1, 1));
+    this._tmp = new THREE.Matrix4();
+    for (const p of parts) {
+      const m = new THREE.InstancedMesh(p.geo, p.mat, cap);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.count = 0;
+      R.scene.add(m);
+      this.meshes.push(m);
+    }
+    PartBatch.all.push(this);
+  }
+  put(mat, flash = 0, tint = null) {
+    if (this.n >= this.cap) return;
+    const i = this.n++;
+    this._tmp.multiplyMatrices(mat, this._adj);
+    const r = tint ? tint[0] : (flash > 0.05 ? 1 + flash * 1.4 : 1);
+    const g = tint ? tint[1] : (flash > 0.05 ? 1 + flash * 1.15 : 1);
+    const b = tint ? tint[2] : (flash > 0.05 ? 1 + flash * 0.85 : 1);
+    for (const m of this.meshes) {
+      this._tmp.toArray(m.instanceMatrix.array, i * 16);
+      const c = m.instanceColor.array;
+      c[i * 3] = r; c[i * 3 + 1] = g; c[i * 3 + 2] = b;
+    }
+  }
+  end() {
+    for (const m of this.meshes) {
+      m.count = this.n;
+      m.visible = this.n > 0;
+      if (this.n) {
+        for (const a of [m.instanceMatrix, m.instanceColor]) {
+          a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true;
+        }
+      }
+    }
+  }
+  makePreviewGroup() {
+    const g = new THREE.Group();
+    for (const p of this.parts) {
+      const m = new THREE.Mesh(p.geo, p.mat);
+      m.rotation.y = this.rotY;
+      m.position.y = this.yOff;
+      g.add(m);
+    }
+    return g;
+  }
+  dispose() {
+    const idx = PartBatch.all.indexOf(this);
+    if (idx >= 0) PartBatch.all.splice(idx, 1);
+    for (const m of this.meshes) R.scene.remove(m);
+    for (const p of this.parts) {
+      if (p.geo) p.geo.dispose();
+      if (p.mat) {
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+          if (p.mat[k]) p.mat[k].dispose();
+        }
+        p.mat.dispose();
+      }
+    }
+  }
+}
+
+async function decodeGLBTexture(bin, json, texIdx, isSRGB) {
+  if (texIdx === undefined || !json.textures || !json.textures[texIdx]) return null;
+  const tdef = json.textures[texIdx];
+  const imgDef = json.images && json.images[tdef.source];
+  if (!imgDef || imgDef.bufferView === undefined) return null;
+  const bv = json.bufferViews[imgDef.bufferView];
+  const off = bin.byteOffset + (bv.byteOffset || 0);
+  const slice = new Uint8Array(bin.buffer, off, bv.byteLength);
+  const blob = new Blob([slice], { type: imgDef.mimeType || 'image/png' });
+  const img = await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const el = new Image();
+    el.onload = () => { URL.revokeObjectURL(url); resolve(el); };
+    el.onerror = e => { URL.revokeObjectURL(url); reject(e); };
+    el.src = url;
+  });
+  const tex = new THREE.Texture(img);
+  tex.flipY = false;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = isSRGB ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+async function parseGLBToPBRParts(buf, targetSpan = 2.4) {
   const dv = new DataView(buf);
   if (dv.byteLength < 20 || dv.getUint32(0, true) !== 0x46546C67) throw new Error('Invalid GLB header');
   let off = 12, json = null, bin = null;
@@ -40,10 +151,47 @@ function parseGLBToSoupGeometry(buf, targetHeight = 1.4) {
     return { data: out, count: cnt, nc };
   };
 
-  const P = [], N = [], K = [], U = [], S = [];
-  const mat4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3();
-  const nMat = new THREE.Matrix3();
+  // Decode glTF PBR materials with embedded textures
+  const texCache = {};
+  const getTex = async (idx, srgb) => {
+    if (idx === undefined) return null;
+    const ck = idx + '_' + (srgb ? 's' : 'l');
+    if (texCache[ck] === undefined) texCache[ck] = await decodeGLBTexture(bin, json, idx, srgb);
+    return texCache[ck];
+  };
+  const matCache = {};
+  const getMat = async mi => {
+    const key = mi === undefined ? -1 : mi;
+    if (matCache[key]) return matCache[key];
+    const mt = (mi !== undefined && json.materials) ? json.materials[mi] : null;
+    const pbr = (mt && mt.pbrMetallicRoughness) || {};
+    const bc = pbr.baseColorFactor || [1, 1, 1, 1];
+    const map = pbr.baseColorTexture ? await getTex(pbr.baseColorTexture.index, true) : null;
+    const mrTex = pbr.metallicRoughnessTexture ? await getTex(pbr.metallicRoughnessTexture.index, false) : null;
+    const nrmTex = mt && mt.normalTexture ? await getTex(mt.normalTexture.index, false) : null;
+    const emTex = mt && mt.emissiveTexture ? await getTex(mt.emissiveTexture.index, true) : null;
+    const ef = (mt && mt.emissiveFactor) || (emTex ? [1, 1, 1] : [0, 0, 0]);
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(bc[0], bc[1], bc[2]),
+      map,
+      roughnessMap: mrTex,
+      metalnessMap: mrTex,
+      normalMap: nrmTex,
+      emissiveMap: emTex,
+      emissive: new THREE.Color(ef[0], ef[1], ef[2]),
+      emissiveIntensity: emTex ? 2.1 : 1.0,
+      roughness: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 0.72,
+      metalness: pbr.metallicFactor !== undefined ? pbr.metallicFactor : 0.35,
+      envMapIntensity: 1.5,
+      side: mt && mt.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    matCache[key] = mat;
+    return mat;
+  };
 
+  // Group primitives by material index
+  const buckets = new Map();
+  const mat4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), nMat = new THREE.Matrix3();
   const walkNode = (ni, parentM) => {
     const nd = json.nodes[ni]; if (!nd) return;
     const lm = new THREE.Matrix4();
@@ -56,23 +204,17 @@ function parseGLBToSoupGeometry(buf, targetHeight = 1.4) {
     }
     const wm = new THREE.Matrix4().multiplyMatrices(parentM, lm);
     nMat.getNormalMatrix(wm);
-
     if (nd.mesh !== undefined) {
       const mesh = json.meshes[nd.mesh];
       for (const prim of (mesh.primitives || [])) {
         if (prim.attributes.POSITION === undefined) continue;
+        const mi = prim.material !== undefined ? prim.material : -1;
+        if (!buckets.has(mi)) buckets.set(mi, { P: [], N: [], U: [] });
+        const bk = buckets.get(mi);
         const pos = readAcc(prim.attributes.POSITION);
         const nrm = prim.attributes.NORMAL !== undefined ? readAcc(prim.attributes.NORMAL) : null;
         const uv = prim.attributes.TEXCOORD_0 !== undefined ? readAcc(prim.attributes.TEXCOORD_0) : null;
-        const col = prim.attributes.COLOR_0 !== undefined ? readAcc(prim.attributes.COLOR_0) : null;
         const ind = prim.indices !== undefined ? readAcc(prim.indices) : null;
-        const mt = (prim.material !== undefined && json.materials) ? json.materials[prim.material] : null;
-        const pbr = mt && mt.pbrMetallicRoughness ? mt.pbrMetallicRoughness : {};
-        const bc = pbr.baseColorFactor || [0.85, 0.85, 0.85, 1];
-        const em = mt && mt.emissiveFactor ? Math.max(mt.emissiveFactor[0], mt.emissiveFactor[1], mt.emissiveFactor[2]) : 0;
-        const rough = pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 0.48;
-        const layer = (pbr.metallicFactor === undefined || pbr.metallicFactor > 0.25) ? L_STEEL : L_PLAIN;
-
         const triCount = ind ? Math.floor(ind.count / 3) : Math.floor(pos.count / 3);
         for (let t = 0; t < triCount; t++) {
           const i0 = ind ? ind.data[t * 3] : t * 3;
@@ -83,14 +225,11 @@ function parseGLBToSoupGeometry(buf, targetHeight = 1.4) {
           const idxList = [i0, i1, i2];
           for (let j = 0; j < 3; j++) {
             const ix = idxList[j], p = pts[j];
-            P.push(p.x, p.y, p.z);
-            if (nrm) { n3.set(nrm.data[ix * 3], nrm.data[ix * 3 + 1], nrm.data[ix * 3 + 2]).applyMatrix3(nMat).normalize(); N.push(n3.x, n3.y, n3.z); }
-            else N.push(fn.x, fn.y, fn.z);
-            if (col) K.push(col.data[ix * col.nc] * bc[0], col.data[ix * col.nc + 1] * bc[1], col.data[ix * col.nc + 2] * bc[2]);
-            else K.push(bc[0], bc[1], bc[2]);
-            if (uv) U.push(uv.data[ix * 2], uv.data[ix * 2 + 1]);
-            else U.push(p.x * 0.35, p.z * 0.35);
-            S.push(layer, rough, 0, em);
+            bk.P.push(p.x, p.y, p.z);
+            if (nrm) { n3.set(nrm.data[ix * 3], nrm.data[ix * 3 + 1], nrm.data[ix * 3 + 2]).applyMatrix3(nMat).normalize(); bk.N.push(n3.x, n3.y, n3.z); }
+            else bk.N.push(fn.x, fn.y, fn.z);
+            if (uv) bk.U.push(uv.data[ix * 2], uv.data[ix * 2 + 1]);
+            else bk.U.push(0, 0);
           }
         }
       }
@@ -102,33 +241,62 @@ function parseGLBToSoupGeometry(buf, targetHeight = 1.4) {
   const roots = scene && scene.nodes ? scene.nodes : json.nodes.map((_, i) => i);
   for (const r of roots) walkNode(r, mat4.identity());
 
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3));
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(K), 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2));
-  g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(S), 4));
-  g.computeBoundingBox();
-  const bb = g.boundingBox, sz = new THREE.Vector3(), ctr = new THREE.Vector3();
-  bb.getSize(sz); bb.getCenter(ctr);
-  const scale = targetHeight / Math.max(sz.x, sz.y, sz.z, 0.001);
-  g.translate(-ctr.x, -bb.min.y, -ctr.z);
-  g.scale(scale, scale, scale);
-  g.computeBoundingBox(); g.computeBoundingSphere();
-  return g;
+  // Compute global bounding box across all buckets for unified centering + scaling
+  const gbb = new THREE.Box3();
+  const pt = new THREE.Vector3();
+  for (const bk of buckets.values()) {
+    for (let i = 0; i < bk.P.length; i += 3) gbb.expandByPoint(pt.set(bk.P[i], bk.P[i + 1], bk.P[i + 2]));
+  }
+  const sz = new THREE.Vector3(), ctr = new THREE.Vector3();
+  gbb.getSize(sz); gbb.getCenter(ctr);
+  const span = Math.max(sz.x, sz.y, sz.z, 0.001);
+  const sc = targetSpan / span;
+
+  const parts = [];
+  for (const [mi, bk] of buckets.entries()) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bk.P), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(bk.N), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bk.U), 2));
+    g.translate(-ctr.x, -gbb.min.y, -ctr.z);
+    g.scale(sc, sc, sc);
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    const mat = await getMat(mi === -1 ? undefined : mi);
+    parts.push({ geo: g, mat });
+  }
+  return parts;
 }
 
-function applyCustomGLB(key, arrayBuffer) {
-  const batch = KIT[key];
-  const targetH = key.includes('mam') || key.includes('avatar') || key.includes('tripod') || key.includes('mcv') ? 2.2 : 1.4;
-  const geom = parseGLBToSoupGeometry(arrayBuffer, targetH);
-  MODEL_OVERRIDES[key] = geom;
-  if (batch && batch.mesh) {
-    batch.mesh.geometry.dispose();
-    batch.mesh.geometry = geom;
-  }
-  if (typeof refreshPortrait === 'function') refreshPortrait(key);
+async function applyCustomGLB(key, arrayBuffer, opts = {}) {
+  const span = opts.scale || DEFAULT_GLB_SCALE[key] || 2.2;
+  const rotY = opts.rotY || 0;
+  const yOff = opts.yOff || 0;
+  const cap = (UDEF[key] && UDEF[key].limit === 1) ? 8 : 36;
+  const parts = await parseGLBToPBRParts(arrayBuffer, span);
+  if (GLB_UNITS[key]) GLB_UNITS[key].dispose();
+  GLB_UNITS[key] = new GLBBatch(parts, cap, rotY, yOff);
+  MODEL_OVERRIDES[key] = GLB_UNITS[key];
+  if (typeof refreshUnitPortrait === 'function') refreshUnitPortrait(key);
   return true;
+}
+
+async function loadModelManifest() {
+  if (location.protocol === 'file:' && !HASH.models) return;
+  try {
+    const res = await fetch('assets/models/manifest.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const man = await res.json();
+    const entries = Object.entries(man.units || {});
+    await Promise.all(entries.map(async ([key, cfg]) => {
+      try {
+        const url = typeof cfg === 'string' ? cfg : cfg.file;
+        const r = await fetch('assets/models/' + url);
+        if (!r.ok) return;
+        const buf = await r.arrayBuffer();
+        await applyCustomGLB(key, buf, typeof cfg === 'object' ? cfg : {});
+      } catch (e) {}
+    }));
+  } catch (e) {}
 }
 
 function initGLBDropZone() {
@@ -142,7 +310,7 @@ function initGLBDropZone() {
       const key = f.name.replace(/\.glb$/i, '').toLowerCase();
       try {
         const buf = await f.arrayBuffer();
-        applyCustomGLB(key, buf);
+        await applyCustomGLB(key, buf);
         evaAlert('Custom 3D model loaded: ' + key, '#56ff88', 'upgrade');
       } catch (err) {
         evaAlert('GLB error (' + f.name + '): ' + err.message, '#ff6248', 'alert');

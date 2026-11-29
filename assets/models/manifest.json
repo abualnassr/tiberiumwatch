@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "units": {
+    "gdi_predator": { "file": "gdi_predator.glb", "scale": 2.50, "rotY": 1.5708 },
+    "gdi_mammoth":  { "file": "gdi_mammoth.glb",  "scale": 3.35, "rotY": 1.5708 },
+    "gdi_marv":     { "file": "gdi_marv.glb",     "scale": 4.70, "rotY": 1.5708 },
+    "nod_scorpion": { "file": "nod_scorpion.glb", "scale": 2.35, "rotY": 1.5708 },
+    "nod_redeemer": { "file": "nod_redeemer.glb", "scale": 4.65, "rotY": 0 },
+    "scrin_hexapod":{ "file": "scrin_hexapod.glb","scale": 4.70, "rotY": 0 }
+  }
+}

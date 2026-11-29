@@ -848,7 +848,9 @@ function killUnit(u) {
     const tint = factionCol(u.faction);
     for (let i = 0; i < (ep ? 14 : big ? 7 : 4); i++) addDebris(KIT.chunk, u.x, u.y + 0.4, u.z, rr(-4.5, 4.5), rr(4.0, 9.5), rr(-4.5, 4.5), ep ? 1.4 : (big ? 1.0 : 0.7), tint);
     if (!u.def.air && typeof addWreck === 'function') {
-      const wb = (u.def.turret && TURRET_MAP[u.type]) ? KIT[TURRET_MAP[u.type][0]] : KIT[u.type];
+      const wb = (typeof GLB_UNITS !== 'undefined' && GLB_UNITS[u.type])
+        ? GLB_UNITS[u.type]
+        : ((u.def.turret && TURRET_MAP[u.type]) ? KIT[TURRET_MAP[u.type][0]] : KIT[u.type]);
       if (wb) addWreck(wb, u.x, G.M ? G.M.heightAt(u.x, u.z) : u.y, u.z, u.yaw, 1);
     }
   }
@@ -2100,8 +2102,20 @@ function drawDynamicModels() {
     const cloakedFriendly = (u.cloaked || u.cloakT > 0) && isAlly(u.team, G.myTeam) && !isDetected(u);
     const tint = u.rageT > 0 ? [2.1, 0.42, 0.42] : u.phaseT > 0 ? [0.55, 1.4, 1.9] : (cloakedFriendly ? [0.42, 0.52, 0.68] : null);
     const mv = u.moving || 0, rec = u.recoil || 0, bnk = u.bank || 0;
-    if (d.squad) {
-      const batch = KIT[u.type];
+    const glbB = (typeof GLB_UNITS !== 'undefined') ? GLB_UNITS[u.type] : null;
+    if (glbB && !d.squad) {
+      const isWalker = u.type === 'gdi_jugg' || u.type === 'nod_avatar' || u.type === 'scrin_tripod' || u.type === 'nod_redeemer' || u.type === 'scrin_hexapod';
+      const isHover = u.type === 'scrin_devourer' || u.type === 'scrin_seeker' || u.type === 'scrin_harv';
+      const bob = isWalker ? Math.abs(Math.sin(u.ph * 0.65)) * 0.12 * mv : (isHover ? Math.sin(G.t * 3.4 + u.ph) * 0.09 : 0);
+      const roll = isWalker ? Math.sin(u.ph * 0.65) * 0.065 * mv : (d.air ? -bnk : -bnk * 0.14);
+      const pitch = d.air ? (0.10 + 0.08 * mv) : (isWalker ? (Math.cos(u.ph * 0.65) * 0.04 * mv - rec * 0.05) : -rec * 0.045);
+      const aimYaw = (d.turret && u.order === 'attack') ? u.turYaw : u.yaw;
+      const kick = rec * (isWalker ? 0.16 : 0.20);
+      _uq.setFromEuler(_ue.set(pitch, aimYaw, roll, 'YXZ'));
+      _um.compose(_uv.set(u.x - Math.sin(aimYaw) * kick, u.y + bob, u.z - Math.cos(aimYaw) * kick), _uq, _us.set(1, 1, 1));
+      glbB.put(_um, u.flash, tint);
+    } else if (d.squad) {
+      const batch = glbB || KIT[u.type];
       const hoverInf = u.type === 'scrin_mastermind';
       for (let k = 0; k < d.squad; k++) {
         const a = k * TAU / d.squad + u.yaw;

@@ -153,6 +153,7 @@ function boot() {
   }
   initPortraits();
   if (typeof initGLBDropZone === 'function') initGLBDropZone();
+  if (typeof loadModelManifest === 'function') loadModelManifest();
   if (HASH.ff) { const n = Math.round(+HASH.ff * 20); for (let i = 0; i < n; i++) step(1 / 20); R.fade = 1; }
   else if (!directPlay && HASH.tutorial !== '1' && !HASH.mission) {
     for (let i = 0; i < 65; i++) step(1 / 20);
@@ -165,12 +166,12 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); if (!document.hidden) _last = performance.now(); });
 
   window.__tw = {
-    G, R, CAM, UI, NET, TUT, CAMP, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, step, setupSkirmish, startSectorTransition,
+    G, R, CAM, UI, NET, TUT, CAMP, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, GLB_UNITS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
     mindControlUnit, triggerRedeemerRage, blinkUnit, spawnTacticalPing, pushBattleChat,
     garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
-    setVisualMode, registerCustomModel, applyCustomGLB, initPortraits, setLang, T,
+    setVisualMode, registerCustomModel, applyCustomGLB, loadModelManifest, initPortraits, setLang, T,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
   NET.checkUrlInvite();

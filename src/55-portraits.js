@@ -101,36 +101,46 @@ function initPortraits() {
     }
   }
 
-  // 2. Render all units (squads in dramatic V-formation, tanks with slightly turned turrets!)
-  for (const k in UDEF) {
+  // 2. Render all units (uses full PBR GLB_UNITS when loaded, else procedural KIT!)
+  function renderUnitPortrait(k) {
     const d = UDEF[k];
-    if (d.tab < 0) continue;
-    const g = new THREE.Group();
-    if (d.turret && TURRET_MAP[k]) {
-      const [hk, tk, ty] = TURRET_MAP[k];
-      if (KIT[hk] && KIT[tk]) {
-        g.add(new THREE.Mesh(KIT[hk].mesh.geometry, MAT.world));
-        const tm = new THREE.Mesh(KIT[tk].mesh.geometry, MAT.world);
-        tm.position.y = ty; tm.rotation.y = 0.28;
-        g.add(tm);
+    if (!d || d.tab < 0) return;
+    let g = null;
+    if (typeof GLB_UNITS !== 'undefined' && GLB_UNITS[k]) {
+      g = GLB_UNITS[k].makePreviewGroup();
+    } else {
+      g = new THREE.Group();
+      if (d.turret && TURRET_MAP[k]) {
+        const [hk, tk, ty] = TURRET_MAP[k];
+        if (KIT[hk] && KIT[tk]) {
+          g.add(new THREE.Mesh(KIT[hk].mesh.geometry, MAT.world));
+          const tm = new THREE.Mesh(KIT[tk].mesh.geometry, MAT.world);
+          tm.position.y = ty; tm.rotation.y = 0.28;
+          g.add(tm);
+        }
+      } else if (d.squad && KIT[k]) {
+        const cnt = Math.min(3, d.squad);
+        const offs = cnt === 1 ? [[0, 0]] : cnt === 2 ? [[-0.24, 0.08], [0.24, -0.08]] : [[0, 0.22], [-0.30, -0.14], [0.30, -0.14]];
+        for (const [ox, oz] of offs) {
+          const m = new THREE.Mesh(KIT[k].mesh.geometry, MAT.world);
+          m.position.set(ox, 0, oz);
+          g.add(m);
+        }
+      } else if (KIT[k]) {
+        g.add(new THREE.Mesh(KIT[k].mesh.geometry, MAT.world));
       }
-    } else if (d.squad && KIT[k]) {
-      const cnt = Math.min(3, d.squad);
-      const offs = cnt === 1 ? [[0, 0]] : cnt === 2 ? [[-0.24, 0.08], [0.24, -0.08]] : [[0, 0.22], [-0.30, -0.14], [0.30, -0.14]];
-      for (const [ox, oz] of offs) {
-        const m = new THREE.Mesh(KIT[k].mesh.geometry, MAT.world);
-        m.position.set(ox, 0, oz);
-        g.add(m);
-      }
-    } else if (KIT[k]) {
-      g.add(new THREE.Mesh(KIT[k].mesh.geometry, MAT.world));
     }
-    if (g.children.length) snap(k, g, d.faction, d.air ? 0.82 : 0.64);
+    if (g && g.children.length) snap(k, g, d.faction, d.air ? 0.82 : 0.64);
   }
+  for (const k in UDEF) renderUnitPortrait(k);
 
-  rt.dispose();
+  initPortraits._snapUnit = renderUnitPortrait;
+  initPortraits._rt = rt;
 }
 
+function refreshUnitPortrait(key) {
+  if (initPortraits._snapUnit) initPortraits._snapUnit(key);
+}
 function refreshPortrait(key) {
-  initPortraits();
+  refreshUnitPortrait(key);
 }

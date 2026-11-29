@@ -59,7 +59,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await send('Emulation.setDeviceMetricsOverride', { width: vw, height: vh, deviceScaleFactor: dsf, mobile: true, screenOrientation: { type: vw > vh ? 'landscapePrimary' : 'portraitPrimary', angle: vw > vh ? 90 : 0 } });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   }
-  await send('Page.navigate', { url: 'file://' + ROOT + '/index.html#' + hash });
+  const baseUrl = process.env.BASE_URL || ('file://' + ROOT + '/index.html');
+  await send('Page.navigate', { url: baseUrl + '#' + hash });
   await sleep(800);
   for (const op of args) {
     const idx = op.indexOf(':');
