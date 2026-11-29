@@ -2119,7 +2119,8 @@ function drawDynamicModels() {
       const hoverInf = u.type === 'scrin_mastermind';
       for (let k = 0; k < d.squad; k++) {
         const a = k * TAU / d.squad + u.yaw;
-        const ox = d.squad === 1 ? 0 : Math.cos(a) * 0.34, oz = d.squad === 1 ? 0 : Math.sin(a) * 0.34;
+        const sp = glbB ? 0.44 : 0.34;
+        const ox = d.squad === 1 ? 0 : Math.cos(a) * sp, oz = d.squad === 1 ? 0 : Math.sin(a) * sp;
         const stepPh = u.ph + k * 1.7;
         const bob = hoverInf ? (0.14 + Math.sin(G.t * 3.8 + u.ph) * 0.08) : (Math.abs(Math.sin(stepPh)) * 0.08 * mv);
         const lean = 0.11 * mv, sway = hoverInf ? 0 : Math.sin(stepPh) * 0.09 * mv;

@@ -189,9 +189,12 @@ async function parseGLBToPBRParts(buf, targetSpan = 2.4) {
     return mat;
   };
 
-  // Group primitives by material index
+  // Group primitives by material index (zero per-triangle allocations!)
   const buckets = new Map();
-  const mat4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), nMat = new THREE.Matrix3();
+  const mat4 = new THREE.Matrix4(), nMat = new THREE.Matrix3();
+  const p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3(), n3 = new THREE.Vector3();
+  const pts = [p0, p1, p2];
   const walkNode = (ni, parentM) => {
     const nd = json.nodes[ni]; if (!nd) return;
     const lm = new THREE.Matrix4();
@@ -220,8 +223,10 @@ async function parseGLBToPBRParts(buf, targetSpan = 2.4) {
           const i0 = ind ? ind.data[t * 3] : t * 3;
           const i1 = ind ? ind.data[t * 3 + 1] : t * 3 + 1;
           const i2 = ind ? ind.data[t * 3 + 2] : t * 3 + 2;
-          const pts = [i0, i1, i2].map(ix => v3.set(pos.data[ix * 3], pos.data[ix * 3 + 1], pos.data[ix * 3 + 2]).applyMatrix4(wm).clone());
-          const fn = new THREE.Vector3().subVectors(pts[1], pts[0]).cross(new THREE.Vector3().subVectors(pts[2], pts[0])).normalize();
+          p0.set(pos.data[i0 * 3], pos.data[i0 * 3 + 1], pos.data[i0 * 3 + 2]).applyMatrix4(wm);
+          p1.set(pos.data[i1 * 3], pos.data[i1 * 3 + 1], pos.data[i1 * 3 + 2]).applyMatrix4(wm);
+          p2.set(pos.data[i2 * 3], pos.data[i2 * 3 + 1], pos.data[i2 * 3 + 2]).applyMatrix4(wm);
+          if (!nrm) { e1.subVectors(p1, p0); e2.subVectors(p2, p0); fn.crossVectors(e1, e2).normalize(); }
           const idxList = [i0, i1, i2];
           for (let j = 0; j < 3; j++) {
             const ix = idxList[j], p = pts[j];
@@ -271,32 +276,40 @@ async function applyCustomGLB(key, arrayBuffer, opts = {}) {
   const span = opts.scale || DEFAULT_GLB_SCALE[key] || 2.2;
   const rotY = opts.rotY || 0;
   const yOff = opts.yOff || 0;
-  const cap = (UDEF[key] && UDEF[key].limit === 1) ? 8 : 36;
+  const udef = (typeof UDEF !== 'undefined') ? UDEF[key] : null;
+  const cap = (udef && udef.squad > 1) ? 140 : (udef && udef.limit === 1) ? 8 : 40;
   const parts = await parseGLBToPBRParts(arrayBuffer, span);
   if (GLB_UNITS[key]) GLB_UNITS[key].dispose();
   GLB_UNITS[key] = new GLBBatch(parts, cap, rotY, yOff);
   MODEL_OVERRIDES[key] = GLB_UNITS[key];
-  if (typeof refreshUnitPortrait === 'function') refreshUnitPortrait(key);
+  if (typeof markPortraitDirty === 'function') markPortraitDirty(key);
+  else if (typeof refreshUnitPortrait === 'function') refreshUnitPortrait(key);
   return true;
 }
 
-async function loadModelManifest() {
-  if (location.protocol === 'file:' && !HASH.models) return;
-  try {
-    const res = await fetch('assets/models/manifest.json', { cache: 'no-cache' });
-    if (!res.ok) return;
-    const man = await res.json();
-    const entries = Object.entries(man.units || {});
-    await Promise.all(entries.map(async ([key, cfg]) => {
-      try {
-        const url = typeof cfg === 'string' ? cfg : cfg.file;
-        const r = await fetch('assets/models/' + url);
-        if (!r.ok) return;
-        const buf = await r.arrayBuffer();
-        await applyCustomGLB(key, buf, typeof cfg === 'object' ? cfg : {});
-      } catch (e) {}
-    }));
-  } catch (e) {}
+let _manifestPromise = null;
+function loadModelManifest() {
+  if (_manifestPromise) return _manifestPromise;
+  _manifestPromise = (async () => {
+    if (location.protocol === 'file:' && !HASH.models) return;
+    try {
+      const res = await fetch('assets/models/manifest.json', { cache: 'no-cache' });
+      if (!res.ok) return;
+      const man = await res.json();
+      const entries = Object.entries(man.units || {});
+      await Promise.all(entries.map(async ([key, cfg]) => {
+        if (GLB_UNITS[key]) return;
+        try {
+          const url = typeof cfg === 'string' ? cfg : cfg.file;
+          const r = await fetch('assets/models/' + url);
+          if (!r.ok) return;
+          const buf = await r.arrayBuffer();
+          await applyCustomGLB(key, buf, typeof cfg === 'object' ? cfg : {});
+        } catch (e) {}
+      }));
+    } catch (e) {}
+  })();
+  return _manifestPromise;
 }
 
 function initGLBDropZone() {

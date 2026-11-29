@@ -1523,6 +1523,10 @@ function drawUI() {
         txt(it.done ? 'RESEARCHED ✓' : (prog > 0 ? Math.round(prog * 100) + '%' : ('$' + it.cost + (isAr() ? ' · يتطلب قيادة' : ' · Req Tech'))), cx + 42 * d, cy + cellH - 12 * d, 8.2, it.done ? '#56ff88' : it.avail ? '#96e8aa' : '#586860', 'left');
       } else {
         const pKey = it.kind === 'bldg' ? (fac + ':' + it.id) : it.id;
+        if (typeof PORTRAIT_DIRTY !== 'undefined' && PORTRAIT_DIRTY[pKey]) {
+          PORTRAIT_DIRTY[pKey] = false;
+          if (typeof refreshUnitPortrait === 'function') refreshUnitPortrait(pKey);
+        }
         const cameo = (typeof PORTRAITS !== 'undefined') ? PORTRAITS[pKey] : null;
         if (cameo) {
           ctx.save();

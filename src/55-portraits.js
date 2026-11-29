@@ -3,7 +3,12 @@
 // + Stage 2 Drop-in Custom Model Override Registry
 // =========================================================================
 const PORTRAITS = {};
+const PORTRAIT_DIRTY = {};
 const MODEL_OVERRIDES = {};
+
+function markPortraitDirty(key) {
+  PORTRAIT_DIRTY[key] = true;
+}
 
 function registerCustomModel(key, obj) {
   MODEL_OVERRIDES[key] = obj;
