@@ -21,25 +21,22 @@ function makeDetailTextures() {
   const S = N / 64;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = x / S, v = y / S;
-    // 0: Detailed wasteland earth, wind-rippled dunes, dried soil cracks & fine grit
+    // 0: Fine wasteland sand & mineral grain (macro wind ripples & mudcracks rendered live in world-space GLSL!)
     {
       const n = pfbm(u / 8, v / 8, 8, 1, 4), n2 = pfbm(u / 16, v / 16, 4, 5, 3), n3 = pfbm(u / 4, v / 4, 16, 9, 2);
       const sp = h2(x, y, 3);
-      const dune = Math.sin((u * 0.24 + v * 0.14 + n2 * 5.0) * 1.6) * 0.085;
-      const crack = Math.abs(n2 - 0.50) < 0.014 ? 0.16 : 0;
-      let m = 0.78 + 0.32 * n + (n2 - 0.5) * 0.24 + (n3 - 0.5) * 0.10 + dune - crack;
-      let h = 0.36 + 0.40 * n + (n3 - 0.5) * 0.14 + dune - crack * 1.4;
-      if (sp > 0.986) { m += 0.18; h += 0.36; } else if (sp < 0.020) { m -= 0.14; h -= 0.18; }
-      put(L_DIRT, x, y, m * 1.04, m, m * 0.94, h);
+      const micro = (pnoise2(u * 0.85, v * 0.85, 48, 48, 13) - 0.5) * 0.08;
+      let m = 0.86 + 0.20 * n + (n2 - 0.5) * 0.16 + (n3 - 0.5) * 0.09 + micro;
+      let h = 0.42 + 0.34 * n + (n3 - 0.5) * 0.18 + micro;
+      if (sp > 0.988) { m += 0.14; h += 0.28; } else if (sp < 0.016) { m -= 0.10; h -= 0.14; }
+      put(L_DIRT, x, y, m * 1.03, m, m * 0.95, h);
     }
-    // 1: Stratified volcanic cliff rock / basalt with crisp geological fissures
+    // 1: Natural granite / basalt rock grain (geological bedding strata rendered live in world-space GLSL!)
     {
-      const n = pfbm(u / 8, v / 8, 8, 21, 4), n2 = pfbm(u / 16, v / 16, 4, 23, 3), n3 = pfbm(u / 16 + 9, v / 16 + 3, 4, 27, 3);
-      const crack = (Math.abs(n2 - 0.5) < 0.020 || Math.abs(n3 - 0.52) < 0.015) ? 1 : 0;
-      const strata = Math.sin((v + n2 * 26) * TAU / 13) * 0.11;
-      const micro = (pnoise2(u * 0.75, v * 0.75, 48, 48, 29) - 0.5) * 0.10;
-      const m = 0.74 + 0.40 * n + strata + micro - crack * 0.42;
-      const h = 0.30 + 0.60 * n + strata * 0.5 - crack * 0.46;
+      const n = pfbm(u / 8, v / 8, 8, 21, 4), n2 = pfbm(u / 16, v / 16, 4, 23, 3);
+      const micro = (pnoise2(u * 0.85, v * 0.85, 48, 48, 29) - 0.5) * 0.14;
+      const m = 0.80 + 0.30 * n + (n2 - 0.5) * 0.16 + micro;
+      const h = 0.34 + 0.52 * n + micro * 0.6;
       put(L_ROCK, x, y, m, m, m * 1.03, h);
     }
     // 2: Poured reinforced military concrete slabs with chamfered expansion joints & tie-down bolts
@@ -177,7 +174,7 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
 
 const SH = {
   uTime: { value: 0 }, uTexA: { value: null }, uTexH: { value: null }, uBump: { value: 0.115 },
-  uSky: { value: new THREE.Color(0.06, 0.08, 0.12) }, uWind: { value: 1 },
+  uSky: { value: new THREE.Color(0.06, 0.08, 0.12) }, uWind: { value: 1 }, uZone: { value: 0 },
   uCover: { value: new THREE.Vector4(0, 0.55, 0.3, 0.5) },
   uCoverCol: { value: new THREE.Vector3(0.4, 0.35, 0.25) },
   uCoverP: { value: new THREE.Vector4(0.82, 0.5, 0.2, 0.0) },
@@ -186,15 +183,17 @@ const SH = {
   uWatB: { value: new THREE.Vector3(0.18, 0.45, 0.28) },
 };
 
+// Analytical GLSL kernels below (dune ripples, mudcracks, rock strata, crystal internal glow, underwater caustics)
+// adapted from gokayfem/glsl-studies (MIT License).
 function litMaterial(kind, params = {}) {
   const mat = new THREE.MeshStandardMaterial(Object.assign({
     vertexColors: kind !== 'water', roughness: 0.68, metalness: 0.18, envMapIntensity: kind === 'inst' ? 1.55 : 1.35,
   }, params));
   const inst = kind === 'inst', water = kind === 'water', world = !inst && !water;
-  mat.customProgramCacheKey = () => 'tw-hd2-' + kind;
+  mat.customProgramCacheKey = () => 'tw-hd3-' + kind;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = SH.uTime; sh.uniforms.uTexA = SH.uTexA; sh.uniforms.uTexH = SH.uTexH;
-    sh.uniforms.uBump = SH.uBump; sh.uniforms.uSky = SH.uSky; sh.uniforms.uWind = SH.uWind;
+    sh.uniforms.uBump = SH.uBump; sh.uniforms.uSky = SH.uSky; sh.uniforms.uWind = SH.uWind; sh.uniforms.uZone = SH.uZone;
     sh.uniforms.uCover = SH.uCover; sh.uniforms.uCoverCol = SH.uCoverCol; sh.uniforms.uCoverP = SH.uCoverP;
     sh.uniforms.uWat = SH.uWat; sh.uniforms.uWatA = SH.uWatA; sh.uniforms.uWatB = SH.uWatB;
     sh.vertexShader = sh.vertexShader
@@ -214,7 +213,7 @@ ${world ? `if (aSurf.z > 0.0) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 precision highp sampler2DArray;
-uniform sampler2DArray uTexA; uniform sampler2DArray uTexH; uniform float uBump; uniform float uTime; uniform vec3 uSky;
+uniform sampler2DArray uTexA; uniform sampler2DArray uTexH; uniform float uBump; uniform float uTime; uniform vec3 uSky; uniform float uZone;
 uniform vec4 uCover; uniform vec3 uCoverCol; uniform vec4 uCoverP; uniform vec4 uWat; uniform vec3 uWatA; uniform vec3 uWatB;
 varying vec4 vSurf; varying vec2 vTuv; varying vec3 vWpos;
 ${inst ? 'varying float vFlash;' : ''}
@@ -226,8 +225,35 @@ vec3 twBump(vec3 P, vec3 N, float dBx, float dBy, float sc) {
   return normalize(abs(det) * N - sc * grad);
 }
 float twH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec2 twH2(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
 float twN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(twH(i), twH(i + vec2(1.0, 0.0)), f.x), mix(twH(i + vec2(0.0, 1.0)), twH(i + vec2(1.0, 1.0)), f.x), f.y); }
+float twFbm(vec2 p){
+  const mat2 R = mat2(0.8, 0.6, -0.6, 0.8);
+  return 0.54 * twN(p) + 0.27 * twN(R * p * 2.03 + 17.0) + 0.13 * twN(p * 4.19 - 8.0) + 0.06 * twN(R * p * 8.37);
+}
+// Voronoi edge distance (adapted from sculpt/lib/04_mudcrack.glsl)
+float twVorEdge(vec2 p) {
+  vec2 n = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = twH2(n + g);
+    vec2 r = g + (0.15 + 0.70 * o) - f;
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+  }
+  return sqrt(d2) - sqrt(d1);
+}
+// Animated underwater sunlight caustics (adapted from volumes/lib/09_underwater_shimmer.glsl)
+float twCaustic(vec2 p, float t) {
+  vec2 q = p * 1.12;
+  vec2 w1 = q * 0.85 + vec2(t * 0.14, -t * 0.11);
+  vec2 w2 = q * 1.32 + vec2(-t * 0.12, t * 0.16) + 4.7;
+  float c1 = 1.0 - smoothstep(0.0, 0.18, twVorEdge(w1 + 0.30 * vec2(sin(q.y * 1.2 + t), cos(q.x * 1.1 - t))));
+  float c2 = 1.0 - smoothstep(0.0, 0.20, twVorEdge(w2 - 0.26 * vec2(cos(q.x * 1.4 + t * 0.8), sin(q.y * 1.3 + t))));
+  return clamp(c1 * 0.45 + c2 * 0.38 + c1 * c2 * 0.55, 0.0, 1.0);
+}
 float twCloud(vec2 xz, float t) {
   vec2 p = xz * 0.036 + vec2(t * 0.016, t * 0.009);
   float c = twN(p) * 0.62 + twN(p * 2.15 - vec2(t * 0.01, -t * 0.006)) * 0.38;
@@ -240,28 +266,76 @@ float twRipple(vec2 p, float t) {
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float twL = floor(vSurf.x + 0.5);
+float twProcH = 0.0;
 ${water ? `vec4 twT = vec4(0.5);
 float wn1 = twN(vTuv * vec2(1.8, 1.2) + uTime * 0.08), wn2 = twN(vTuv * vec2(4.6, 3.2) - uTime * 0.14);
 float wPulse = smoothstep(0.46, 0.84, wn1 * 0.58 + wn2 * 0.42);
-diffuseColor.rgb = mix(uWatA, uWatB, wPulse * max(0.38, uWat.w));` :
-'vec4 twT = texture(uTexA, vec3(vTuv, twL)); diffuseColor.rgb *= twT.rgb * 2.0;'}`)
+float wCaust = twCaustic(vWpos.xz, uTime * max(0.5, uWat.y));
+diffuseColor.rgb = mix(uWatA, uWatB, clamp(wPulse * max(0.34, uWat.w) + wCaust * 0.18, 0.0, 0.92));` :
+`vec4 twT = texture(uTexA, vec3(vTuv, twL));
+diffuseColor.rgb *= twT.rgb * 2.0;
+${world ? `{
+  // World-space procedural terrain & cliff geology (adapted from dune_sea, mudcrack & strata!)
+  if (twL < 0.5) {
+    vec2 wp = vWpos.xz;
+    float macro = twFbm(wp * 0.085 + 3.1);
+    float microN = twFbm(wp * 0.38 + 11.4);
+    float isDesert = (uZone < 0.5 || uZone > 3.5) ? 1.0 : (uZone > 1.5 && uZone < 2.5 ? 0.22 : 0.20);
+    // Asymmetric aeolian wind ripples & ochre/gold mineral sorting (terrain/02_dune_sea.glsl)
+    float rPhase = 3.2 * (wp.y + 0.38 * wp.x) + 1.5 * sin(wp.x * 0.42 + wp.y * 0.16) + 2.6 * twN(wp * 0.45);
+    float sRip = fract(rPhase * 0.159155);
+    float stoss = pow(clamp(sRip / 0.74, 0.0, 1.0), 1.35);
+    float lee = clamp((1.0 - sRip) / 0.26, 0.0, 1.0);
+    float ripH = mix(stoss, lee * lee * (1.8 - 0.8 * lee), smoothstep(0.71, 0.77, sRip));
+    float ripMask = isDesert * smoothstep(-0.30, 0.06, vWpos.y) * (0.48 + 0.52 * smoothstep(0.28, 0.72, macro));
+    // Warm apricot-ochre troughs -> sunlit golden-buff crests
+    vec3 warmTone = mix(vec3(0.87, 0.76, 0.65), vec3(1.12, 1.05, 0.92), ripH);
+    diffuseColor.rgb *= mix(vec3(1.0), warmTone, ripMask * 0.58);
+    diffuseColor.rgb *= 0.87 + 0.26 * macro;
+    twProcH += ripH * ripMask * 0.52;
+    // Organic domain-warped mudcracks & scorched fissures (sculpt/04_mudcrack.glsl)
+    float mudZone = (uZone > 1.5 && uZone < 2.5) ? 0.62 : (uZone > 2.5 && uZone < 3.5 ? 0.28 : 0.08);
+    float basin = smoothstep(-0.08, -0.55, vWpos.y);
+    float mudMask = clamp(mudZone * smoothstep(0.36, 0.72, 1.0 - macro) * smoothstep(0.28, 0.68, microN) + basin * 0.48, 0.0, 0.75);
+    if (mudMask > 0.03) {
+      vec2 warp = vec2(twFbm(wp * 0.34 + 2.3) - 0.5, twFbm(wp * 0.34 + 9.7) - 0.5);
+      vec2 mp = wp * 0.42 + warp * 1.35;
+      float ve1 = twVorEdge(mp);
+      float ve2 = twVorEdge(mp * 2.15 + warp * 0.85 + 5.1);
+      float fissure = clamp((1.0 - smoothstep(0.008, 0.052, ve1)) + (1.0 - smoothstep(0.006, 0.038, ve2)) * 0.45, 0.0, 1.0);
+      float curlRim = smoothstep(0.035, 0.11, ve1) * (1.0 - smoothstep(0.11, 0.24, ve1));
+      diffuseColor.rgb *= 1.0 - fissure * 0.32 * mudMask + curlRim * 0.06 * mudMask;
+      twProcH += (-fissure * 0.48 + curlRim * 0.12) * mudMask;
+    }
+  } else if (twL > 0.5 && twL < 1.5) {
+    // Sedimentary rock strata & canyon bedding (sculpt/09_strata.glsl + terrain/03_bedded_canyon.glsl)
+    float warp = twFbm(vWpos.xz * 0.22 + 5.7) * 1.45;
+    float sCoord = vWpos.y * 4.4 + warp;
+    float band1 = sin(sCoord) * 0.5 + 0.5;
+    float band2 = sin(sCoord * 2.7 + 1.3) * 0.5 + 0.5;
+    float ledge = smoothstep(0.32, 0.68, fract(sCoord * 0.3183));
+    vec3 rockTint = mix(vec3(0.76, 0.72, 0.70), vec3(1.16, 1.08, 0.96), band1 * 0.68 + band2 * 0.32);
+    diffuseColor.rgb *= rockTint;
+    twProcH += (ledge * 0.42 + band2 * 0.18);
+  }
+}` : ''}`}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 ${water ? 'metalnessFactor = 0.55;' : `
 float twMet = 0.06;
 if (twL > 3.5 && twL < 4.5) twMet = 0.78;
 else if (twL > 4.5 && twL < 5.5) twMet = 0.34;
-else if (twL > 5.5 && twL < 6.5) twMet = 0.28;
+else if (twL > 5.5 && twL < 6.5) twMet = 0.24;
 metalnessFactor = twMet;`}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-${water ? 'roughnessFactor = mix(0.05, 0.26, wPulse);' : `
+${water ? 'roughnessFactor = mix(0.05, 0.24, wPulse);' : `
 float twR = vSurf.y * (1.08 - 0.36 * twT.a);
 if (twL > 3.5 && twL < 4.5) twR *= 0.54;
-else if (twL > 5.5 && twL < 6.5) twR = 0.13;
+else if (twL > 5.5 && twL < 6.5) twR = 0.08;
 roughnessFactor = clamp(twR, 0.06, 0.98);`}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${water ? `{
   float h0 = twRipple(vTuv, uTime * uWat.y);
-  normal = twBump(-vViewPosition, normal, dFdx(h0), dFdy(h0), 0.11 * uWat.z);
+  normal = twBump(-vViewPosition, normal, dFdx(h0), dFdy(h0), 0.12 * uWat.z);
 }` : `float twH0 = texture(uTexH, vec3(vTuv, twL)).a;
 {
   vec2 cdx = dFdx(vTuv), cdy = dFdy(vTuv);
@@ -269,7 +343,10 @@ ${water ? `{
   float hy = texture(uTexH, vec3(vTuv + cdy, twL)).a - twH0;
   normal = twBump(-vViewPosition, normal, hx, hy, uBump);
 }
-${world ? `if (uCover.x > 0.001) {
+${world ? `if (abs(twProcH) > 0.0001) {
+  normal = twBump(-vViewPosition, normal, dFdx(twProcH), dFdy(twProcH), 0.26);
+}
+if (uCover.x > 0.001) {
   vec3 wn = inverseTransformDirection(normal, viewMatrix);
   float n1 = twN(vWpos.xz * 0.55 + 17.0), n2 = twN(vWpos.xz * 2.8 + vWpos.y * 1.1), nn = n1 * 0.6 + n2 * 0.4;
   float cv = smoothstep(uCover.y, uCover.y + 0.22, wn.y + (nn - 0.5) * uCover.z);
@@ -279,16 +356,36 @@ ${world ? `if (uCover.x > 0.001) {
   normal = normalize(mix(normal, nonPerturbedNormal, cv * uCoverP.y));
 }` : ''}`}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-float twPulse = (twL > 5.5 && twL < 6.5) ? (0.85 + 0.25 * sin(uTime * 2.6 + vTuv.x * 5.0)) : 1.0;
-totalEmissiveRadiance += diffuseColor.rgb * vSurf.w * 5.8 * twPulse;
-${water ? 'totalEmissiveRadiance += uWatB * wPulse * uWat.x * 0.95;' : ''}
+if (twL > 5.5 && twL < 6.5) {
+  // Refractive internally-glowing Tiberium crystal optics (adapted from quartz_cluster & opal!)
+  vec3 vC = normalize(vViewPosition);
+  float ndv = clamp(abs(dot(vC, normal)), 0.0, 1.0);
+  vec3 refr = refract(-vC, normal, 0.68);
+  vec2 innerUv = vTuv * 2.2 + refr.xy * 0.42 + vec2(0.0, uTime * 0.08);
+  float coreVein = smoothstep(0.28, 0.85, twFbm(innerUv * 2.4 + vWpos.xz * 0.4));
+  float deepCore = pow(ndv, 1.45) * (0.65 + 0.95 * coreVein);
+  float rimSpark = pow(1.0 - ndv, 2.6);
+  float pulse = 0.84 + 0.22 * sin(uTime * 2.8 + vWpos.x * 0.9 + vWpos.z * 0.7);
+  // Subtle opalescent spectral shift along grazing crystal edges
+  vec3 opalEdge = diffuseColor.rgb.g > diffuseColor.rgb.b ? vec3(0.35, 1.35, 0.82) : vec3(0.55, 0.82, 1.55);
+  vec3 crystalRad = (diffuseColor.rgb * (0.95 + 1.35 * deepCore) + opalEdge * rimSpark * 1.15) * max(0.35, vSurf.w) * 4.4 * pulse;
+  totalEmissiveRadiance += crystalRad;
+} else {
+  totalEmissiveRadiance += diffuseColor.rgb * vSurf.w * 5.8;
+}
+${water ? 'totalEmissiveRadiance += uWatB * (wPulse * uWat.x * 0.62 + wCaust * min(0.55, max(0.18, uWat.x)) * 0.28);' : ''}
 ${inst ? 'totalEmissiveRadiance += vec3(1.0, 0.85, 0.65) * vFlash * 0.90;' : ''}`)
       .replace('#include <opaque_fragment>', `${water ? `{
   vec3 vDirW = normalize(vViewPosition);
   float fres = pow(1.0 - clamp(abs(dot(vDirW, normal)), 0.0, 1.0), 3.0);
   float glint = pow(clamp(dot(reflect(-vDirW, normal), normalize(vec3(0.45, 0.72, 0.52))), 0.0, 1.0), 56.0);
-  outgoingLight += uSky * (0.55 + 4.8 * fres) + vec3(1.15, 1.05, 0.92) * glint * 1.35;
+  outgoingLight += uSky * (0.50 + 4.6 * fres) + vec3(1.15, 1.05, 0.92) * glint * 1.35 + uWatB * wCaust * (1.0 - fres) * 0.24;
 }` : `{
+  if (twL > 5.5 && twL < 6.5) {
+    vec3 vCr = normalize(vViewPosition);
+    float spCr = pow(clamp(dot(reflect(-vCr, normal), normalize(vec3(0.48, 0.74, 0.46))), 0.0, 1.0), 42.0);
+    outgoingLight += vec3(1.15, 1.25, 1.18) * spCr * 0.95;
+  }
   float clSh = twCloud(vWpos.xz, uTime);
   outgoingLight = mix(outgoingLight * clSh, outgoingLight, clamp(vSurf.w * 8.0, 0.0, 1.0));
 }`}

@@ -2160,7 +2160,17 @@ function drawDynamicModels() {
     const gySh = G.M ? G.M.heightAt(u.x, u.z) : 0;
     const shD = u.rad * (d.air ? 2.3 : d.squad ? 1.85 : 2.35);
     fxPush(FX.alpha, u.x, gySh + 0.03, u.z, shD, shD, 0, 0.015, 0.015, 0.02, d.air ? 0.34 : 0.48, 6, 0, 0, 1);
-    // Epic / Heroic Command Halo & Phase / Berserk Rings!
+    // Epic / Heroic Command Halo, Thin-Film Scrin Forcefields & Nod Optical Stealth Shimmer!
+    const uTeam = G.teams[u.team];
+    const hasScrinShield = uTeam && uTeam.upgrades && uTeam.upgrades.scrin_shield && (u.type === 'scrin_devourer' || u.type === 'scrin_tripod' || u.type === 'scrin_seeker' || u.type === 'scrin_hexapod');
+    if (u.phaseT > 0 || hasScrinShield) {
+      const sRad = u.rad * (d.epic ? 1.52 : 1.58);
+      const sInt = u.phaseT > 0 ? 1.05 : (u.flash > 0.05 ? 1.15 : 0.72);
+      fxShield(u.x, u.y + sRad * 0.44, u.z, sRad, 0, sInt, u.id * 0.73, d.epic ? 0.88 : 0.82);
+    } else if (cloakedFriendly) {
+      const cRad = u.rad * (d.squad ? 1.55 : 1.38);
+      fxShield(u.x, u.y + cRad * 0.42, u.z, cRad, 1, 0.78, u.id * 1.13, 0.74);
+    }
     if (d.epic) {
       const ec = u.faction === 'gdi' ? [2.6, 2.0, 0.45] : u.faction === 'scrin' ? [1.7, 0.85, 2.9] : [2.8, 0.35, 0.42];
       fxRing(u.x, u.y + 0.08, u.z, u.rad * 2.55, ec[0], ec[1], ec[2], 0.58, 0.07, 1);

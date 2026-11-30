@@ -108,10 +108,10 @@ function collectMistLights() {
 // Sprite / Ring / Particle / Beam / Debris / Scar FX Engine
 // =========================================================================
 const FX = {
-  add: [], alpha: [], parts: [], smoke: [], timed: [], beams: [], debris: [], weather: [],
+  add: [], alpha: [], shields: [], parts: [], smoke: [], timed: [], beams: [], debris: [], weather: [],
   scars: [], tracks: [], wrecks: [], popups: [], stormT: 6,
   shake: 0, shakeX: 0, shakeY: 0,
-  addMesh: null, alphaMesh: null, beamMesh: null,
+  addMesh: null, alphaMesh: null, shieldMesh: null, beamMesh: null,
 };
 
 function makeSpriteBatch(cap, additive) {
@@ -174,30 +174,40 @@ void main(){
       a *= step(0.0, sin(ang * 12.0));
     }
   } else if (k < 2.5) {
-    // Volumetric billowing smoke puff with sunlit top & shadowed underside
-    float n = shFbm(q * 2.3 + vec2(vSeed * 1.9, -uTime * 0.45));
-    float d = r + (n - 0.5) * 0.48;
-    a = smoothstep(0.96, 0.28, d) * 0.88;
-    float shade = clamp(0.62 + q.y * 0.42 + (n - 0.5) * 0.5, 0.28, 1.45);
-    rgb *= shade;
+    // Self-shadowed turbulent smoke plume (adapted from volumes/02_self_shadowed_plume.glsl)
+    float n1 = shFbm(q * 2.3 + vec2(vSeed * 1.9, -uTime * 0.45));
+    float n2 = shFbm(q * 4.6 + vec2(-vSeed * 1.1, -uTime * 0.72));
+    float d = r + (n1 - 0.5) * 0.46 + (n2 - 0.5) * 0.16;
+    a = smoothstep(0.96, 0.24, d) * 0.90;
+    float sunDot = clamp(q.y * 0.55 + q.x * 0.35 + (n1 - 0.5) * 0.65, -0.6, 1.0);
+    float coreShadow = smoothstep(0.62, 0.05, d) * 0.32;
+    vec3 litCol = rgb * mix(vec3(0.45, 0.48, 0.58), vec3(1.48, 1.38, 1.24), smoothstep(-0.35, 0.75, sunDot));
+    rgb = litCol * (1.0 - coreShadow);
   } else if (k < 3.5) {
-    // Boiling turbulent fireball / explosion plume
-    float n = shFbm(q * 2.8 + vec2(vSeed * 2.3, -uTime * 1.6));
-    float d = r + (n - 0.45) * 0.52;
+    // Soot-cap incandescent fireball / napalm plume (adapted from volumes/14_soot_flame.glsl)
+    float n = shFbm(q * 2.9 + vec2(vSeed * 2.3, -uTime * 1.8));
+    float f2 = shFbm(q * 5.8 + vec2(-vSeed * 1.7, -uTime * 2.6));
+    float d = r + (n - 0.46) * 0.48 + (f2 - 0.5) * 0.14;
     a = smoothstep(0.98, 0.18, d);
-    float hot = smoothstep(0.62, 0.08, d);
-    rgb = mix(rgb * 0.65, rgb * 1.55 + vec3(0.45, 0.35, 0.18), hot);
+    float filament = smoothstep(0.68, 0.12, d) * (0.45 + 1.15 * smoothstep(0.32, 0.78, f2));
+    float sootCap = smoothstep(0.38, 0.84, d) * smoothstep(-0.25, 0.65, q.y + (n - 0.5) * 0.45);
+    vec3 fireRamp = mix(vec3(2.2, 0.32, 0.04), vec3(4.8, 2.2, 0.48), clamp(filament, 0.0, 1.0));
+    vec3 fireCol = mix(rgb * 1.25, fireRamp * (0.55 + 0.45 * normalize(rgb + 0.01)), 0.68);
+    rgb = mix(fireCol, vec3(0.08, 0.07, 0.075), clamp(sootCap * 0.78, 0.0, 0.82));
   } else if (k < 4.5) {
-    // 3D-shaded blast crater with jagged scorch streaks & raised dirt rim
+    // Scalloped 3D impact crater with raised ejecta rim & radial rays (adapted from sculpt/03_crater.glsl)
     float ang = atan(q.y, q.x);
-    float rays = shN(vec2(ang * 4.5 + vSeed, r * 2.2));
-    float cr = r + (rays - 0.5) * 0.28;
-    float pit = smoothstep(0.66, 0.22, cr);
-    float rim = smoothstep(0.22, 0.0, abs(cr - 0.70));
-    float outer = smoothstep(0.98, 0.52, cr) * 0.45;
-    a = clamp(pit * 0.82 + rim * 0.48 + outer, 0.0, 0.92);
-    float rimLit = clamp(0.65 + (q.x * 0.55 + q.y * 0.55), 0.35, 1.35);
-    rgb = mix(vec3(0.03, 0.025, 0.02), vec3(0.22, 0.18, 0.14) * rimLit, rim * (1.0 - pit * 0.7));
+    float scallop = (shN(vec2(ang * 3.8 + vSeed, 1.7)) - 0.5) * 0.16;
+    float rays = shN(vec2(ang * 7.5 + vSeed * 2.1, r * 1.6));
+    float x = r / max(0.55, 0.72 + scallop);
+    float pit = smoothstep(1.02, 0.34, x);
+    float rim = exp(-pow((x - 1.0) / 0.18, 2.0));
+    float ejecta = smoothstep(1.42, 0.92, x) * smoothstep(0.38, 0.85, rays) * 0.44;
+    a = clamp(pit * 0.86 + rim * 0.62 + ejecta, 0.0, 0.94);
+    float sunGrad = clamp(0.62 + (q.x * 0.62 + q.y * 0.62), 0.25, 1.50);
+    vec3 bowlCol = vec3(0.025, 0.022, 0.020) * (0.75 + 0.45 * smoothstep(0.25, 0.88, x));
+    vec3 rimCol = vec3(0.28, 0.22, 0.16) * sunGrad;
+    rgb = mix(bowlCol, rimCol, clamp(rim * 0.92 + ejecta * 0.55, 0.0, 1.0));
   } else if (k < 5.5) {
     // Crisp twin tank tread track mark
     float edge = smoothstep(0.95, 0.65, abs(q.x)) * smoothstep(0.95, 0.55, abs(q.y));
@@ -219,9 +229,78 @@ void main(){
   return { mesh, cap, aPos, aSz, aCol, aKind, inst };
 }
 
+// GPU-Instanced Thin-Film Optical Energy Shield & Stealth Cloak Shimmer Domes
+// Two-beam optical path interference adapted from gokayfem/glsl-studies (materials/lib/06_thinfilm.glsl, MIT)
+function makeShieldBatch(cap = 64) {
+  const geo = new THREE.SphereGeometry(1, 20, 14);
+  const inst = new THREE.InstancedBufferGeometry();
+  inst.index = geo.index;
+  inst.attributes.position = geo.attributes.position;
+  inst.attributes.normal = geo.attributes.normal;
+  const aPos = new Float32Array(cap * 4); // x, y, z, radius
+  const aOpt = new Float32Array(cap * 4); // mode(0=shield,1=stealth), intensity, phaseSeed, squashY
+  inst.setAttribute('aPos', new THREE.InstancedBufferAttribute(aPos, 4));
+  inst.setAttribute('aOpt', new THREE.InstancedBufferAttribute(aOpt, 4));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.FrontSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uTime: SH.uTime },
+    vertexShader: `
+attribute vec4 aPos; attribute vec4 aOpt;
+varying vec3 vNrmV; varying vec3 vViewPos; varying vec3 vLoc; varying vec4 vOpt;
+void main() {
+  vOpt = aOpt;
+  vLoc = position;
+  vec3 sc = vec3(aPos.w, aPos.w * aOpt.w, aPos.w);
+  vec3 wp = aPos.xyz + position * sc;
+  vec4 mv = viewMatrix * vec4(wp, 1.0);
+  vViewPos = -mv.xyz;
+  vNrmV = normalize(mat3(viewMatrix) * normalize(normal / vec3(1.0, aOpt.w, 1.0)));
+  gl_Position = projectionMatrix * mv;
+}`,
+    fragmentShader: `
+precision highp float;
+uniform float uTime;
+varying vec3 vNrmV; varying vec3 vViewPos; varying vec3 vLoc; varying vec4 vOpt;
+float tfH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float tfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tfH(i), tfH(i + vec2(1.0, 0.0)), f.x), mix(tfH(i + vec2(0.0, 1.0)), tfH(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main() {
+  vec3 N = normalize(vNrmV);
+  vec3 V = normalize(vViewPos);
+  float cosT = clamp(abs(dot(N, V)), 0.0, 1.0);
+  float fres = pow(1.0 - cosT, 2.35);
+  // Swirling optical film thickness (nm) advected along sphere latitude/longitude
+  float phi = atan(vLoc.z, vLoc.x);
+  vec2 sw = vec2(phi * 1.6 + uTime * 0.55 + vOpt.z, vLoc.y * 3.2 - uTime * 0.42);
+  float swirl = tfN(sw) * 0.65 + tfN(sw * 2.1 - vec2(uTime * 0.3, -uTime * 0.25)) * 0.35;
+  float thickNm = 340.0 + 420.0 * swirl + 180.0 * (1.0 - vLoc.y);
+  // Two-beam Airy optical path difference: 2 * n * d * cos(theta_t) across RGB wavelengths (650/532/460nm)
+  float cosTt = sqrt(max(0.05, 1.0 - (1.0 - cosT * cosT) / 1.77));
+  float opd = 2.0 * 1.33 * thickNm * cosTt;
+  vec3 airy = 0.5 + 0.5 * cos(6.283185 * opd / vec3(650.0, 532.0, 460.0));
+  float isStealth = step(0.5, vOpt.x);
+  // Subtle hex-grid energy shimmer for Scrin forcefields
+  float hexBand = 0.78 + 0.22 * sin(vLoc.y * 22.0 - uTime * 3.8 + swirl * 3.0);
+  vec3 shieldCol = mix(vec3(0.32, 0.85, 1.55), vec3(0.95, 0.52, 1.65), swirl) * (0.45 + 0.85 * airy) * hexBand;
+  vec3 stealthCol = mix(vec3(0.28, 0.58, 0.92), vec3(0.85, 0.26, 0.45), airy.r * 0.55) * (0.55 + 0.65 * airy);
+  vec3 col = mix(shieldCol, stealthCol, isStealth);
+  float groundFade = smoothstep(-0.78, -0.15, vLoc.y);
+  float alpha = mix(0.06 + 0.62 * fres, 0.02 + 0.36 * pow(1.0 - cosT, 3.0), isStealth) * vOpt.y * groundFade;
+  if (alpha < 0.005) discard;
+  gl_FragColor = vec4(col * (0.75 + 1.25 * fres), alpha);
+}`,
+  });
+  const mesh = new THREE.Mesh(inst, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 13;
+  R.scene.add(mesh);
+  return { mesh, cap, aPos, aOpt, inst };
+}
+
 function initFX() {
   FX.addMesh = makeSpriteBatch(1600, true);
   FX.alphaMesh = makeSpriteBatch(1500, false);
+  FX.shieldMesh = makeShieldBatch(64);
   // Pre-seed ambient weather particles
   for (let i = 0; i < 120; i++) {
     FX.weather.push({
@@ -234,6 +313,9 @@ function initFX() {
 
 function fxPush(arr, x, y, z, sx, sy, rot, r, g, b, a, kind, param1 = 0.08, dashed = 0, flat = 0) {
   arr.push(x, y, z, sx, sy, rot, 0, r, g, b, a, kind, param1, dashed, flat);
+}
+function fxShield(x, y, z, rad, mode = 0, intensity = 0.85, seed = 0, squashY = 0.78) {
+  FX.shields.push(x, y, z, rad, mode, intensity, seed, squashY);
 }
 function fxRing(x, y, z, diam, r, g, b, a, thick = 0.09, dashed = 0) {
   fxPush(FX.add, x, y + 0.08, z, diam, diam, 0, r, g, b, a, 1, thick, dashed, 1);
@@ -366,7 +448,7 @@ function clearFX() {
 
 const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dv = new THREE.Vector3(), _ds = new THREE.Vector3();
 function updateFX(dt, t) {
-  FX.add.length = 0; FX.alpha.length = 0;
+  FX.add.length = 0; FX.alpha.length = 0; FX.shields.length = 0;
   FX.shake = Math.max(0, FX.shake - dt * 2.4);
   const sh = FX.shake * FX.shake * 0.35;
   FX.shakeX = (rnd() * 2 - 1) * sh; FX.shakeY = (rnd() * 2 - 1) * sh;
@@ -524,7 +606,25 @@ function flushSpriteBatch(b, arr) {
     }
   }
 }
+function flushShieldBatch(b, arr) {
+  if (!b) return;
+  const n = Math.min(b.cap, (arr.length / 8) | 0);
+  for (let i = 0; i < n; i++) {
+    const o = i * 8;
+    b.aPos[i * 4] = arr[o]; b.aPos[i * 4 + 1] = arr[o + 1]; b.aPos[i * 4 + 2] = arr[o + 2]; b.aPos[i * 4 + 3] = arr[o + 3];
+    b.aOpt[i * 4] = arr[o + 4]; b.aOpt[i * 4 + 1] = arr[o + 5]; b.aOpt[i * 4 + 2] = arr[o + 6]; b.aOpt[i * 4 + 3] = arr[o + 7];
+  }
+  b.inst.instanceCount = n;
+  b.mesh.visible = n > 0;
+  if (n > 0) {
+    for (const k of ['aPos', 'aOpt']) {
+      const a = b.inst.attributes[k];
+      a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true;
+    }
+  }
+}
 function endFX() {
   flushSpriteBatch(FX.addMesh, FX.add);
   flushSpriteBatch(FX.alphaMesh, FX.alpha);
+  flushShieldBatch(FX.shieldMesh, FX.shields);
 }

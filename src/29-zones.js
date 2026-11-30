@@ -74,6 +74,7 @@ function applyZoneLook(z) {
   SH.uSky.value.setRGB(z.sky[0], z.sky[1], z.sky[2]);
   c.uLift.value.set(z.lift[0], z.lift[1], z.lift[2]);
   c.uGrade.value.y = z.sat; R.exposure = z.expo;
+  SH.uZone.value = Math.max(0, ZONES.indexOf(z));
   SH.uCover.value.fromArray(z.cover); SH.uCoverCol.value.fromArray(z.coverCol); SH.uCoverP.value.fromArray(z.coverP);
   SH.uWat.value.fromArray(z.wat); SH.uWatA.value.fromArray(z.watA); SH.uWatB.value.fromArray(z.watB);
   buildZoneEnv(z);
