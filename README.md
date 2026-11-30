@@ -35,6 +35,20 @@
 
 ---
 
+## 📸 Screenshots
+
+| 🟡 **GDI · Tournament Dustbowl** *(Yellow Zone)* | 🔴 **Nod · Redzone Rampage** *(Red Zone)* |
+|---|---|
+| ![GDI Yellow Zone](assets/screenshots/gdi-yellow-zone.jpg) | ![Nod Redzone Rampage](assets/screenshots/nod-redzone.jpg) |
+| *PBR Construction Yard HQ, Mammoth Tank, GDI MARV, Orca Gunship & live 3D portraits* | *Obelisk of Light, Temple of Nod, Avatar Mech, Nod Redeemer & mudcrack terrain* |
+
+| 🟣 **Scrin · Small Town USA** *(Blue Zone)* | 🌍 **Arabic RTL · Pipeline Problems** *(Industrial Zone)* |
+|---|---|
+| ![Scrin Blue Zone](assets/screenshots/scrin-blue-zone.jpg) | ![Arabic RTL Pipeline Problems](assets/screenshots/arabic-rtl-pipeline.jpg) |
+| *Annihilator Tripod, Eradicator Hexapod, optical forcefields & underwater caustics* | *Full right-to-left Arabic interface, Tiberium pipelines & blue/green crystal fields* |
+
+---
+
 ## ⚔️ Three Playable Factions
 
 | | 🟡 **GDI** *(Global Defense Initiative)* | 🔴 **Nod** *(Brotherhood of Nod)* | 🟣 **Scrin** *(Alien Harvesters)* |
@@ -118,9 +132,10 @@ tiberiumwatch/
 ├── index.html          # Built standalone playable game bundle
 ├── src/                # Modular game source (i18n, render, shaders, map, FX, GLB, sim, UI, net)
 ├── assets/
-│   ├── hero.png        # README hero banner
+│   ├── hero.png            # README hero banner
 │   ├── social-preview.png  # 1280×640 (2:1) GitHub Social Preview banner
-│   └── models/         # 43 quantized WebP PBR .glb models + manifest.json
+│   ├── screenshots/        # In-game README gallery screenshots
+│   └── models/             # 43 quantized WebP PBR .glb models + manifest.json
 ├── tools/
 │   ├── build.py        # Bundles src/ + vendor/ into index.html
 │   └── quant_glb.py    # Lossless INT16/INT8/UINT16 geometry + WebP PBR optimizer
