@@ -3740,6 +3740,10 @@ function initKits() {
 
 // Procedural Building Models (Returns { group, turret, dish })
 function buildStructureModel(faction, type) {
+  const bKey = faction + ':' + type;
+  if (typeof GLB_BUILDINGS !== 'undefined' && GLB_BUILDINGS[bKey] && typeof makeBuildingGLBGroup === 'function') {
+    return { group: makeBuildingGLBGroup(bKey), turret: null, dish: null };
+  }
   const gdi = faction === 'gdi', scrin = faction === 'scrin';
   const main = gdi ? COL.gdiA : scrin ? COL.scrinA : COL.nodA;
   const dark = gdi ? COL.gdiB : scrin ? COL.scrinB : COL.nodB;
@@ -4417,6 +4421,62 @@ async function applyCustomGLB(key, arrayBuffer, opts = {}) {
   return true;
 }
 
+const GLB_BUILDINGS = {};
+
+function makeBuildingGLBGroup(key) {
+  const b = GLB_BUILDINGS[key];
+  const g = new THREE.Group();
+  if (!b) return g;
+  for (const p of b.parts) {
+    const m = new THREE.Mesh(p.geo, p.mat);
+    m.rotation.y = b.rotY;
+    m.position.y = b.yOff;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.sharedGeo = true;
+    g.add(m);
+  }
+  return g;
+}
+
+async function applyCustomBuildingGLB(key, arrayBuffer, opts = {}) {
+  const span = opts.scale || 5.2;
+  const rotY = opts.rotY || 0;
+  const yOff = opts.yOff || 0;
+  const parts = await parseGLBToPBRParts(arrayBuffer, span);
+  if (GLB_BUILDINGS[key]) {
+    for (const p of GLB_BUILDINGS[key].parts) {
+      if (p.geo) p.geo.dispose();
+      if (p.mat) {
+        for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+          if (p.mat[tk]) p.mat[tk].dispose();
+        }
+        p.mat.dispose();
+      }
+    }
+  }
+  GLB_BUILDINGS[key] = { parts, rotY, yOff };
+  // Seamlessly hot-swap any already-placed matching buildings in the live match!
+  if (typeof G !== 'undefined' && G.buildings && typeof R !== 'undefined' && R.scene) {
+    for (const b of G.buildings) {
+      if (b.dead || (b.faction + ':' + b.type) !== key) continue;
+      const oldG = b.group;
+      const ng = makeBuildingGLBGroup(key);
+      ng.position.copy(oldG.position);
+      ng.rotation.copy(oldG.rotation);
+      ng.scale.copy(oldG.scale);
+      ng.visible = oldG.visible;
+      if (oldG.parent) oldG.parent.add(ng);
+      else R.scene.add(ng);
+      if (oldG.parent) oldG.parent.remove(oldG);
+      oldG.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
+      b.group = ng; b.turret = null; b.dish = null;
+    }
+  }
+  if (typeof markPortraitDirty === 'function') markPortraitDirty(key);
+  return true;
+}
+
 let _manifestPromise = null;
 function loadModelManifest() {
   if (_manifestPromise) return _manifestPromise;
@@ -4426,17 +4486,30 @@ function loadModelManifest() {
       const res = await fetch('assets/models/manifest.json', { cache: 'no-cache' });
       if (!res.ok) return;
       const man = await res.json();
-      const entries = Object.entries(man.units || {});
-      await Promise.all(entries.map(async ([key, cfg]) => {
-        if (GLB_UNITS[key]) return;
-        try {
-          const url = typeof cfg === 'string' ? cfg : cfg.file;
-          const r = await fetch('assets/models/' + url);
-          if (!r.ok) return;
-          const buf = await r.arrayBuffer();
-          await applyCustomGLB(key, buf, typeof cfg === 'object' ? cfg : {});
-        } catch (e) {}
-      }));
+      const unitEntries = Object.entries(man.units || {});
+      const bldgEntries = Object.entries(man.buildings || {});
+      await Promise.all([
+        ...unitEntries.map(async ([key, cfg]) => {
+          if (GLB_UNITS[key]) return;
+          try {
+            const url = typeof cfg === 'string' ? cfg : cfg.file;
+            const r = await fetch('assets/models/' + url);
+            if (!r.ok) return;
+            const buf = await r.arrayBuffer();
+            await applyCustomGLB(key, buf, typeof cfg === 'object' ? cfg : {});
+          } catch (e) {}
+        }),
+        ...bldgEntries.map(async ([key, cfg]) => {
+          if (GLB_BUILDINGS[key]) return;
+          try {
+            const url = typeof cfg === 'string' ? cfg : cfg.file;
+            const r = await fetch('assets/models/' + url);
+            if (!r.ok) return;
+            const buf = await r.arrayBuffer();
+            await applyCustomBuildingGLB(key, buf, typeof cfg === 'object' ? cfg : {});
+          } catch (e) {}
+        }),
+      ]);
     } catch (e) {}
   })();
   return _manifestPromise;
@@ -4563,16 +4636,22 @@ function initPortraits() {
   }
 
   // 1. Render all structures for all 3 factions!
+  function renderStructurePortrait(fac, bType) {
+    const { group } = buildStructureModel(fac, bType);
+    snap(fac + ':' + bType, group, fac, 0.58);
+    group.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
+  }
   for (const fac of ['gdi', 'nod', 'scrin']) {
-    for (const bType of BUILD_ORDER) {
-      const { group } = buildStructureModel(fac, bType);
-      snap(fac + ':' + bType, group, fac, 0.58);
-      group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-    }
+    for (const bType of BUILD_ORDER) renderStructurePortrait(fac, bType);
   }
 
   // 2. Render all units (uses full PBR GLB_UNITS when loaded, else procedural KIT!)
   function renderUnitPortrait(k) {
+    if (k.indexOf(':') >= 0) {
+      const sp = k.split(':');
+      renderStructurePortrait(sp[0], sp[1]);
+      return;
+    }
     const d = UDEF[k];
     if (!d || d.tab < 0) return;
     let g = null;
@@ -5137,7 +5216,7 @@ function destroyBuilding(b, sold = false) {
   b.dead = true;
   G.M.markBuilding(b.x, b.z, b.rad, false);
   R.scene.remove(b.group);
-  b.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  b.group.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
   const team = G.teams[b.team];
   if (team && (b.type === 'barracks' || b.type === 'factory') && team.primaryBldg[b.type] === b.id) {
     const next = G.buildings.find(x => !x.dead && x.team === b.team && x.type === b.type);
@@ -5410,7 +5489,7 @@ function damageEntity(target, rawDmg, wpn, attackerTeam, attackerId = 0, hitFrom
       target.dead = true;
       G.M.markBuilding(target.x, target.z, target.rad, false);
       R.scene.remove(target.group);
-      target.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+      target.group.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
       fxExplosion(target.x, target.y + 0.6, target.z, 1.2);
       sfx('boomBig', target.x, target.z, 0.9);
     }
@@ -6836,7 +6915,7 @@ function drawDynamicModels() {
 // Skirmish Lifecycle, 2v2 Mode, Epic Clash & Diorama Crumble / Rise
 // =========================================================================
 function clearMatchEntities() {
-  for (const b of G.buildings) if (!b.dead) { R.scene.remove(b.group); b.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  for (const b of G.buildings) if (!b.dead) { R.scene.remove(b.group); b.group.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); }); }
   for (const sp of G.spikes) { R.scene.remove(sp.group); sp.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   for (const g of G.garrisons) if (!g.dead) { R.scene.remove(g.group); g.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   G.buildings.length = 0; G.units.length = 0; G.projs.length = 0; G.strikes.length = 0; G.spikes.length = 0;

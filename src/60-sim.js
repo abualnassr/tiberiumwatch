@@ -519,7 +519,7 @@ function destroyBuilding(b, sold = false) {
   b.dead = true;
   G.M.markBuilding(b.x, b.z, b.rad, false);
   R.scene.remove(b.group);
-  b.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  b.group.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
   const team = G.teams[b.team];
   if (team && (b.type === 'barracks' || b.type === 'factory') && team.primaryBldg[b.type] === b.id) {
     const next = G.buildings.find(x => !x.dead && x.team === b.team && x.type === b.type);
@@ -792,7 +792,7 @@ function damageEntity(target, rawDmg, wpn, attackerTeam, attackerId = 0, hitFrom
       target.dead = true;
       G.M.markBuilding(target.x, target.z, target.rad, false);
       R.scene.remove(target.group);
-      target.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+      target.group.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
       fxExplosion(target.x, target.y + 0.6, target.z, 1.2);
       sfx('boomBig', target.x, target.z, 0.9);
     }
@@ -2218,7 +2218,7 @@ function drawDynamicModels() {
 // Skirmish Lifecycle, 2v2 Mode, Epic Clash & Diorama Crumble / Rise
 // =========================================================================
 function clearMatchEntities() {
-  for (const b of G.buildings) if (!b.dead) { R.scene.remove(b.group); b.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  for (const b of G.buildings) if (!b.dead) { R.scene.remove(b.group); b.group.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); }); }
   for (const sp of G.spikes) { R.scene.remove(sp.group); sp.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   for (const g of G.garrisons) if (!g.dead) { R.scene.remove(g.group); g.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   G.buildings.length = 0; G.units.length = 0; G.projs.length = 0; G.strikes.length = 0; G.spikes.length = 0;

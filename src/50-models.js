@@ -708,6 +708,10 @@ function initKits() {
 
 // Procedural Building Models (Returns { group, turret, dish })
 function buildStructureModel(faction, type) {
+  const bKey = faction + ':' + type;
+  if (typeof GLB_BUILDINGS !== 'undefined' && GLB_BUILDINGS[bKey] && typeof makeBuildingGLBGroup === 'function') {
+    return { group: makeBuildingGLBGroup(bKey), turret: null, dish: null };
+  }
   const gdi = faction === 'gdi', scrin = faction === 'scrin';
   const main = gdi ? COL.gdiA : scrin ? COL.scrinA : COL.nodA;
   const dark = gdi ? COL.gdiB : scrin ? COL.scrinB : COL.nodB;

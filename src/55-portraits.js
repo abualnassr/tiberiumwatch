@@ -98,16 +98,22 @@ function initPortraits() {
   }
 
   // 1. Render all structures for all 3 factions!
+  function renderStructurePortrait(fac, bType) {
+    const { group } = buildStructureModel(fac, bType);
+    snap(fac + ':' + bType, group, fac, 0.58);
+    group.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
+  }
   for (const fac of ['gdi', 'nod', 'scrin']) {
-    for (const bType of BUILD_ORDER) {
-      const { group } = buildStructureModel(fac, bType);
-      snap(fac + ':' + bType, group, fac, 0.58);
-      group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-    }
+    for (const bType of BUILD_ORDER) renderStructurePortrait(fac, bType);
   }
 
   // 2. Render all units (uses full PBR GLB_UNITS when loaded, else procedural KIT!)
   function renderUnitPortrait(k) {
+    if (k.indexOf(':') >= 0) {
+      const sp = k.split(':');
+      renderStructurePortrait(sp[0], sp[1]);
+      return;
+    }
     const d = UDEF[k];
     if (!d || d.tab < 0) return;
     let g = null;

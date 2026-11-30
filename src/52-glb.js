@@ -287,6 +287,62 @@ async function applyCustomGLB(key, arrayBuffer, opts = {}) {
   return true;
 }
 
+const GLB_BUILDINGS = {};
+
+function makeBuildingGLBGroup(key) {
+  const b = GLB_BUILDINGS[key];
+  const g = new THREE.Group();
+  if (!b) return g;
+  for (const p of b.parts) {
+    const m = new THREE.Mesh(p.geo, p.mat);
+    m.rotation.y = b.rotY;
+    m.position.y = b.yOff;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.sharedGeo = true;
+    g.add(m);
+  }
+  return g;
+}
+
+async function applyCustomBuildingGLB(key, arrayBuffer, opts = {}) {
+  const span = opts.scale || 5.2;
+  const rotY = opts.rotY || 0;
+  const yOff = opts.yOff || 0;
+  const parts = await parseGLBToPBRParts(arrayBuffer, span);
+  if (GLB_BUILDINGS[key]) {
+    for (const p of GLB_BUILDINGS[key].parts) {
+      if (p.geo) p.geo.dispose();
+      if (p.mat) {
+        for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+          if (p.mat[tk]) p.mat[tk].dispose();
+        }
+        p.mat.dispose();
+      }
+    }
+  }
+  GLB_BUILDINGS[key] = { parts, rotY, yOff };
+  // Seamlessly hot-swap any already-placed matching buildings in the live match!
+  if (typeof G !== 'undefined' && G.buildings && typeof R !== 'undefined' && R.scene) {
+    for (const b of G.buildings) {
+      if (b.dead || (b.faction + ':' + b.type) !== key) continue;
+      const oldG = b.group;
+      const ng = makeBuildingGLBGroup(key);
+      ng.position.copy(oldG.position);
+      ng.rotation.copy(oldG.rotation);
+      ng.scale.copy(oldG.scale);
+      ng.visible = oldG.visible;
+      if (oldG.parent) oldG.parent.add(ng);
+      else R.scene.add(ng);
+      if (oldG.parent) oldG.parent.remove(oldG);
+      oldG.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
+      b.group = ng; b.turret = null; b.dish = null;
+    }
+  }
+  if (typeof markPortraitDirty === 'function') markPortraitDirty(key);
+  return true;
+}
+
 let _manifestPromise = null;
 function loadModelManifest() {
   if (_manifestPromise) return _manifestPromise;
@@ -296,17 +352,30 @@ function loadModelManifest() {
       const res = await fetch('assets/models/manifest.json', { cache: 'no-cache' });
       if (!res.ok) return;
       const man = await res.json();
-      const entries = Object.entries(man.units || {});
-      await Promise.all(entries.map(async ([key, cfg]) => {
-        if (GLB_UNITS[key]) return;
-        try {
-          const url = typeof cfg === 'string' ? cfg : cfg.file;
-          const r = await fetch('assets/models/' + url);
-          if (!r.ok) return;
-          const buf = await r.arrayBuffer();
-          await applyCustomGLB(key, buf, typeof cfg === 'object' ? cfg : {});
-        } catch (e) {}
-      }));
+      const unitEntries = Object.entries(man.units || {});
+      const bldgEntries = Object.entries(man.buildings || {});
+      await Promise.all([
+        ...unitEntries.map(async ([key, cfg]) => {
+          if (GLB_UNITS[key]) return;
+          try {
+            const url = typeof cfg === 'string' ? cfg : cfg.file;
+            const r = await fetch('assets/models/' + url);
+            if (!r.ok) return;
+            const buf = await r.arrayBuffer();
+            await applyCustomGLB(key, buf, typeof cfg === 'object' ? cfg : {});
+          } catch (e) {}
+        }),
+        ...bldgEntries.map(async ([key, cfg]) => {
+          if (GLB_BUILDINGS[key]) return;
+          try {
+            const url = typeof cfg === 'string' ? cfg : cfg.file;
+            const r = await fetch('assets/models/' + url);
+            if (!r.ok) return;
+            const buf = await r.arrayBuffer();
+            await applyCustomBuildingGLB(key, buf, typeof cfg === 'object' ? cfg : {});
+          } catch (e) {}
+        }),
+      ]);
     } catch (e) {}
   })();
   return _manifestPromise;

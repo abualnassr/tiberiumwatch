@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "units": {
     "gdi_predator":     { "file": "gdi_predator.glb",     "scale": 2.50, "rotY": 1.5708 },
     "gdi_mammoth":      { "file": "gdi_mammoth.glb",      "scale": 3.35, "rotY": 1.5708 },
@@ -26,6 +26,8 @@
     "scrin_harv":       { "file": "scrin_harv.glb",       "scale": 2.65, "rotY": 0, "yOff": 0.22 },
     "scrin_seeker":     { "file": "scrin_seeker.glb",     "scale": 2.25, "rotY": 1.5708, "yOff": 0.22 },
     "scrin_devourer":   { "file": "scrin_devourer.glb",   "scale": 2.75, "rotY": 0, "yOff": 0.22 },
+    "scrin_explorer":   { "file": "scrin_explorer.glb",   "scale": 2.45, "rotY": 1.5708, "yOff": 0.25 },
+    "scrin_mcv":        { "file": "scrin_mcv.glb",        "scale": 4.10, "rotY": 1.5708, "yOff": 0.45 },
     "gdi_rifle":        { "file": "gdi_rifle.glb",        "scale": 0.98, "rotY": 0 },
     "gdi_missile":      { "file": "gdi_missile.glb",      "scale": 1.00, "rotY": 0 },
     "gdi_zone":         { "file": "gdi_zone.glb",         "scale": 1.18, "rotY": 0 },
@@ -41,5 +43,8 @@
     "scrin_shock":      { "file": "scrin_shock.glb",      "scale": 1.20, "rotY": 0 },
     "scrin_mastermind": { "file": "scrin_mastermind.glb", "scale": 1.45, "rotY": 0 },
     "scrin_eng":        { "file": "scrin_eng.glb",        "scale": 1.08, "rotY": 0 }
+  },
+  "buildings": {
+    "gdi:cyard": { "file": "bldg_gdi_cyard.glb", "scale": 5.50, "rotY": 0, "yOff": -0.02 }
   }
 }
