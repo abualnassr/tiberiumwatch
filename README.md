@@ -1,24 +1,136 @@
-# Tiberium Watch
+<div align="center">
 
-A miniature 3D isometric real-time strategy game inspired by *Command & Conquer 3: Tiberium Wars*, built with the single-file procedural diorama aesthetic of Cinderwatch.
+<a href="https://abualnassr.github.io/tiberiumwatch/">
+  <img src="assets/hero.png" alt="Tiberium Watch — 3D Browser Real-Time Strategy" width="100%" />
+</a>
 
-## Features
+# TIBERIUM WATCH
 
-- **Zero external asset files** — all textures, 3D structures, vehicles, mechs, infantry, Tiberium crystals, lighting, post-processing, and Web Audio SFX/faction-adaptive synth music are generated in code and bundled into a single standalone `index.html`.
-- **Miniature Diorama Post-Processing** — half-res texel-snapped orthographic rendering with depth-reconstructed SSAO, 14-light volumetric low-lying mist, tilt-shift bokeh depth of field, dual-scale HDR bloom, ACES filmic tone mapping, Bayer 8×8 ordered dithering, and 3D terrain-hugging Fog of War.
-- **Three Playable Factions (GDI, Nod & Scrin)** — asymmetric structures, defenses, units, tech upgrades, commander support powers, and superweapons:
-  - **GDI**: Construction Yard (packable MCV), Power Plant, Refinery (+ Harvester), Barracks, War Factory (with visible Repair Drones), Command Post, Watchtower, Guardian Cannon, Sonic Emitter, Ion Cannon Control; Rifle, Missile, **Zone Troopers** (Jumpjets!), **Engineer**; Pitbull (stealth detector), Predator Tank, **Juggernaut** artillery walker, Mammoth Tank, Orca Gunship, **Surveyor** expansion outpost; **Railguns** & **Composite Armor** upgrades; **Radar Scan** & **Zone Drop Pods** powers.
-  - **Nod**: Construction Yard (packable MCV), Power Plant, Refinery (+ Harvester), Hand of Nod, War Factory, Operations Center, Shredder Turret, Laser Turret, Obelisk of Light, Temple of Nod (Nuclear Missile); Militant, Rocket, **Black Hand**, **Saboteur**; Attack Bike, Scorpion Tank, **Stealth Tank** (cloaked!), Flame Tank, **Avatar Mech**, Venom Craft, **Emissary** expansion outpost; **Laser Capacitors** & **Tiberium Core Missiles** upgrades; **Cloaking Field** & **Catalyst Strike** powers.
-  - **Scrin**: Drone Platform (packable Drone Ship), Reactor, Extractor (+ Harvester), Portal, Warp Sphere, Nerve Center, Buzzer Hive, Photon Cannon, **Storm Column** (lightning!), **Rift Generator** (gravity vortex!); **Buzzers**, **Disintegrators**, **Shock Troopers**, **Assimilator**; **Seeker Tank**, **Devourer Tank**, **Annihilator Tripod**, **Stormrider**, **Explorer** expansion outpost; **Plasma Discs** & **Forcefields** upgrades; **Ion Storm** & **Phase Field** powers.
-- **Auto-Parallel Production & Tactical Depth** — Multiple War Factories and Barracks train and deploy simultaneously to their individual rally points (`PRIMARY` toggle), directional rear-armor flanking bonus (+35%), **Reverse Move** (`V`), **Garrisonable buildings** (cleared by Flame/Black Hand/Buzzers), Engineer building capture, and toggleable **Fog of War** (`F`).
-- **Three Handcrafted Map Layouts & 5 AI Personalities** — *Tournament Dustbowl* (Yellow Zone), *Small Town USA* (Blue Zone), and *Redzone Rampage* (Red Zone) with Balanced, Rusher, Turtle, Steamroller, and Guerrilla AI + active base defense reactions.
-- **1v1, 2v2 Allied Skirmish & Direct P2P Multiplayer** — Zero-server WebRTC invite codes for **1v1 VS Brother** and **2v2 Co-op vs AI**, plus post-match battle timeline debrief.
-- **Desktop & Touch Controls** — drag-box selection, right-click move/attack/harvest/rally/garrison, control groups (`1`–`5`), `WASD`/scroll/`Q`/`E` camera, `V` reverse move, `J` jumpjets, `F` fog toggle, plus touch pan, pinch-zoom, box-select toggle, and floating deploy confirm/cancel.
+**A fast, full-featured 3D isometric real-time strategy game built for the browser — inspired by *Command & Conquer 3: Tiberium Wars*.**
 
-## Build & Run
+<p>
+  <a href="https://abualnassr.github.io/tiberiumwatch/">
+    <img src="https://img.shields.io/badge/▶_PLAY_LIVE_DEMO-FFD400?style=for-the-badge&logo=googlechrome&logoColor=141619" alt="Play Live Demo" />
+  </a>
+  <img src="https://img.shields.io/badge/WebGL_2_%2B_GLSL-141619?style=for-the-badge&logo=webgl&logoColor=FFD400" alt="WebGL 2 + GLSL" />
+  <img src="https://img.shields.io/badge/42%2F42_PBR_Units-141619?style=for-the-badge&logo=threedotjs&logoColor=FFD400" alt="42 PBR Units" />
+  <img src="https://img.shields.io/badge/WebRTC_P2P-141619?style=for-the-badge&logo=webrtc&logoColor=FFD400" alt="WebRTC P2P" />
+  <img src="https://img.shields.io/badge/EN_%2F_العربية_RTL-141619?style=for-the-badge&logoColor=FFD400" alt="English and Arabic RTL" />
+</p>
 
-Open `index.html` directly in any WebGL 2 browser (the original v1 build is also preserved at `v1/index.html`), or rebuild from `src/`:
+**[🎮 Play Now](https://abualnassr.github.io/tiberiumwatch/)** · **[📦 Original v1 Archive](https://abualnassr.github.io/tiberiumwatch/v1/)** · **[🏛️ Stage 1 HD v2 Archive](https://abualnassr.github.io/tiberiumwatch/v2/)**
+
+</div>
+
+---
+
+## ✨ Highlights
+
+- 🎮 **Zero-Install Instant Play** — Boots playable in under a second (`~326 KB` gzipped core) right in any WebGL 2 desktop or mobile browser.
+- 🛡️ **3 Asymmetric Factions · 42 PBR 3D Units + Hero & Epic Units** — Full **GDI**, **Nod**, and **Scrin** rosters with custom PBR `.glb` models, live-rendered 3D unit portraits, distinct tech trees, upgrades, commander powers, and superweapons.
+- 🎨 **Custom GLSL Shader & Diorama Post-Processing Pipeline** — World-space dunes/mudcracks/strata, refractive Tiberium crystals, underwater sunlight caustics, volumetric mist, SSAO, tilt-shift DoF, HDR bloom, ACES filmic tone mapping, and 3D terrain-hugging Fog of War.
+- 🌐 **Serverless WebRTC P2P Multiplayer** — Direct invite-code **1v1 VS** and **2v2 Co-op vs AI** with zero backend servers required.
+- 🌍 **Full Bilingual Interface (English & العربية RTL)** — Instant live language toggle across HUD, briefings, menus, unit cards, and tooltips.
+- 🔊 **Procedural Web Audio Engine** — Dynamic faction-adaptive synth soundtrack, positional weapon/explosion SFX, and tactical EVA voice callouts.
+
+---
+
+## ⚔️ Three Playable Factions
+
+| | 🟡 **GDI** *(Global Defense Initiative)* | 🔴 **Nod** *(Brotherhood of Nod)* | 🟣 **Scrin** *(Alien Harvesters)* |
+|---|---|---|---|
+| **Base & Tech** | Construction Yard (MCV), Power Plant, Refinery, Barracks, War Factory *(Repair Drones)*, Command Post | Construction Yard (MCV), Power Plant, Refinery, Hand of Nod, War Factory, Operations Center | Drone Platform (Drone Ship), Reactor, Extractor, Portal, Warp Sphere, Nerve Center |
+| **Defenses** | Watchtower, Guardian Cannon, **Sonic Emitter** | Shredder Turret, Laser Turret, **Obelisk of Light** | Buzzer Hive, Photon Cannon, **Storm Column** *(Chain Lightning)* |
+| **Infantry** | Rifle Squad, Missile Squad, **Zone Troopers** *(Jumpjets)*, **Engineer** | Militant Squad, Rocket Squad, **Black Hand** *(Flamethrowers)*, **Saboteur** | **Buzzers**, **Disintegrators**, **Shock Troopers**, **Assimilator** |
+| **Hero Unit** | **GDI Commando** *(Jumpjets + C4)* | **Nod Commando** *(Stealth + C4)* | **Mastermind** *(Permanent Mind Control)* |
+| **Vehicles & Air** | Harvester, Pitbull *(Detector)*, Predator Tank, **Juggernaut** *(Artillery)*, **Mammoth Tank**, Orca Gunship, Surveyor *(Outpost)* | Harvester, Attack Bike *(Detector)*, Scorpion Tank, **Stealth Tank** *(Cloaked)*, Flame Tank, **Avatar Mech**, Venom Craft, Emissary *(Outpost)* | Harvester, Seeker Tank *(Detector)*, Devourer Tank, **Annihilator Tripod**, Stormrider, Explorer *(Outpost)* |
+| **Epic Unit** | **GDI MARV** *(Mobile Harvester-Tank)* | **Nod Redeemer** *(Rage Generator)* | **Eradicator Hexapod** *(Phase Blink)* |
+| **Upgrades** | Railguns · Composite Armor | Laser Capacitors · Tiberium Core Missiles | Plasma Discs · Forcefields |
+| **Support Powers** | Radar Scan · Zone Drop Pods | Cloaking Field · Catalyst Strike | Ion Storm · Phase Field |
+| **Superweapon** | **Ion Cannon Control** | **Temple of Nod** *(Nuclear Missile)* | **Rift Generator** *(Gravity Vortex)* |
+
+---
+
+## 🎨 Visual & Shader Pipeline
+
+- **100% PBR `.glb` Unit Roster (`42/42` units + GDI Construction Yard HQ)** — Full albedo, normal, and roughness/metalness maps with faction team tinting and lazy on-demand 3D sidebar portrait rendering.
+- **Custom GLSL Materials & VFX** — World-space wind-sculpted desert dunes, desiccation mudcracks, layered rock strata, refractive faceted Tiberium crystals, underwater sunlight caustics, soot-capped volumetric fireballs, self-shadowed smoke plumes, scalloped impact craters, and GPU-instanced thin-film optical Scrin forcefields & Nod stealth shimmer.
+- **Miniature Diorama Post-Processing** — Texel-snapped orthographic lighting, depth-reconstructed SSAO, 14-light low-lying volumetric mist, tilt-shift bokeh depth of field, dual-scale HDR bloom, ACES filmic tone mapping, and Bayer 8×8 dithering.
+
+---
+
+## 🚀 Zero-Quality-Loss Optimization Stack
+
+Built to load fast and stay silky smooth during massive late-game clashes without compromising visual fidelity:
+
+| Optimization | Impact |
+|---|---|
+| **Lossless Geometry Quantization + WebP PBR** (`tools/quant_glb.py`) | Packs all 43 `.glb` models with `INT16` positions, `INT8` normals, `UINT16` UVs/indices & WebP PBR maps — **1.96× smaller** (`17.46 MB` → **`8.91 MB`** raw / **`7.17 MB`** gzip). |
+| **True Indexed GPU `BufferGeometry`** | Decodes quantized accessors directly into indexed vertex buffers — **~40–60% less vertex VRAM** and faster parse times. |
+| **Faction-First Priority Wave Streaming** | Streams active match factions first (HQ + starter units in Wave 1), cutting 1v1 first-visit transfer to **`~5.24 MB`** gzipped while lazy-loading the 3rd faction on demand. |
+| **Persistent Browser `Cache API`** | Versioned `tw-models-v6` cache with automatic stale-version pruning — **`0 MB` model network transfer** on repeat visits. |
+| **GPU-Instanced Energy Beam Batch** | Renders up to 256 simultaneous laser, railgun, obelisk, harvester, and lightning segments in **1 single GPU draw call** with zero per-shot allocations. |
+
+---
+
+## 🗺️ Battlefields, Modes & Tactical Depth
+
+- **5 Handcrafted Battlefields** — *Tournament Dustbowl* (Yellow Zone), *Small Town USA* (Blue Zone), *Redzone Rampage* (Red Zone), *Pipeline Problems* (Industrial Zone), and *Barstow Badlands* (Canyon Zone).
+- **Skirmish & Presets** — **1v1**, **1v1v1 FFA**, **2v2 Allied Skirmish**, plus **Classic** and **Epic Clash** starting presets against **5 AI Personalities** (*Balanced, Rusher, Turtle, Steamroller, Guerrilla*) with active base defense.
+- **Classic C&C Tactical Mechanics**:
+  - **Auto-Parallel Production** across multiple Barracks & War Factories with individual rally points (`PRIMARY` toggle).
+  - **Directional Flanking (`+35%` Rear Armor Damage)** + **Reverse Move (`V`)** to back tanks out of danger without exposing rear armor.
+  - **Garrisonable Civilian Structures** (cleared by Flame Tanks, Black Hand, and Buzzers).
+  - **Engineer / Saboteur / Assimilator** — Capture enemy buildings, instantly repair friendly structures to 100% HP, or **instantly capture Tiberium Spikes** (`+$18/sec`).
+  - **Expandable Economy** — Packable MCVs and deployable Outpost vehicles (*Surveyor, Emissary, Explorer*) + capturable neutral Tiberium Spikes.
+
+---
+
+## 🎮 Controls
+
+| Action | Desktop | Touch / Mobile |
+|---|---|---|
+| **Select / Box Select** | Left-click / Left-drag | Tap / Box-select toggle |
+| **Move / Attack / Harvest / Capture / Garrison** | Right-click | Tap target |
+| **Camera Pan & Orbit** | `WASD` / Arrow keys · `Q` / `E` orbit | Drag pan |
+| **Zoom** | Mouse wheel | Pinch to zoom |
+| **Control Groups** | `Ctrl + 1–5` assign · `1–5` select | Quick army bar |
+| **Tactical Hotkeys** | `V` Reverse Move · `J` Jumpjets · `F` Fog of War | On-screen HUD buttons |
+
+---
+
+## 🛠️ Build & Local Development
+
+Open `index.html` over a local HTTP server in any WebGL 2 browser (or play live at **[abualnassr.github.io/tiberiumwatch](https://abualnassr.github.io/tiberiumwatch/)**):
 
 ```bash
+# Rebuild standalone index.html from modular src/ files
 python3 tools/build.py
+
+# Serve locally (needed for streaming assets/models/*.glb)
+python3 -m http.server 8000
 ```
+
+### Project Layout
+
+```text
+tiberiumwatch/
+├── index.html          # Built standalone playable game bundle
+├── src/                # Modular game source (i18n, render, shaders, map, FX, GLB, sim, UI, net)
+├── assets/
+│   ├── hero.png        # README hero banner
+│   ├── social-preview.png  # 1280×640 (2:1) GitHub Social Preview banner
+│   └── models/         # 43 quantized WebP PBR .glb models + manifest.json
+├── tools/
+│   ├── build.py        # Bundles src/ + vendor/ into index.html
+│   └── quant_glb.py    # Lossless INT16/INT8/UINT16 geometry + WebP PBR optimizer
+├── v1/                 # Preserved original procedural single-file release
+└── v2/                 # Preserved Stage 1 HD release
+```
+
+---
+
+## 🙏 Acknowledgements
+
+- Built with **Three.js** and pure browser WebGL 2 / Web Audio / WebRTC APIs.
+- Procedural GLSL terrain, crystal refraction, caustics, smoke/fireball, and thin-film interference shader techniques adapted from the MIT-licensed [`gokayfem/glsl-studies`](https://github.com/gokayfem/glsl-studies) collection.
