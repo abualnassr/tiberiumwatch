@@ -9,13 +9,11 @@
 **A fast, full-featured 3D isometric real-time strategy game built for the browser — inspired by *Command & Conquer 3: Tiberium Wars*.**
 
 <p>
-  <a href="https://abualnassr.github.io/tiberiumwatch/">
-    <img src="https://img.shields.io/badge/▶_PLAY_LIVE_DEMO-FFD400?style=for-the-badge&logo=googlechrome&logoColor=141619" alt="Play Live Demo" />
-  </a>
-  <img src="https://img.shields.io/badge/WebGL_2_%2B_GLSL-141619?style=for-the-badge&logo=webgl&logoColor=FFD400" alt="WebGL 2 + GLSL" />
-  <img src="https://img.shields.io/badge/42%2F42_PBR_Units-141619?style=for-the-badge&logo=threedotjs&logoColor=FFD400" alt="42 PBR Units" />
-  <img src="https://img.shields.io/badge/WebRTC_P2P-141619?style=for-the-badge&logo=webrtc&logoColor=FFD400" alt="WebRTC P2P" />
-  <img src="https://img.shields.io/badge/EN_%2F_العربية_RTL-141619?style=for-the-badge&logoColor=FFD400" alt="English and Arabic RTL" />
+  <a href="https://abualnassr.github.io/tiberiumwatch/"><img src="https://img.shields.io/badge/▶_PLAY_LIVE_DEMO-FFD400?style=for-the-badge&logo=googlechrome&logoColor=141619" alt="Play Live Demo" /></a>
+  <a href="#shaders"><img src="https://img.shields.io/badge/WebGL_2_%2B_GLSL-141619?style=for-the-badge&logo=webgl&logoColor=FFD400" alt="WebGL 2 + GLSL" /></a>
+  <a href="#factions"><img src="https://img.shields.io/badge/42%2F42_PBR_Units-141619?style=for-the-badge&logo=threedotjs&logoColor=FFD400" alt="42 PBR Units" /></a>
+  <a href="#highlights"><img src="https://img.shields.io/badge/WebRTC_P2P-141619?style=for-the-badge&logo=webrtc&logoColor=FFD400" alt="WebRTC P2P" /></a>
+  <a href="#screenshots"><img src="https://img.shields.io/badge/EN_%2F_AR_RTL-141619?style=for-the-badge&logoColor=FFD400" alt="English and Arabic RTL" /></a>
 </p>
 
 **[🎮 Play Now](https://abualnassr.github.io/tiberiumwatch/)** · **[📦 Original v1 Archive](https://abualnassr.github.io/tiberiumwatch/v1/)** · **[🏛️ Stage 1 HD v2 Archive](https://abualnassr.github.io/tiberiumwatch/v2/)**
@@ -23,6 +21,8 @@
 </div>
 
 ---
+
+<a id="highlights"></a>
 
 ## ✨ Highlights
 
@@ -34,6 +34,8 @@
 - 🔊 **Procedural Web Audio Engine** — Dynamic faction-adaptive synth soundtrack, positional weapon/explosion SFX, and tactical EVA voice callouts.
 
 ---
+
+<a id="screenshots"></a>
 
 ## 📸 Screenshots
 
@@ -48,6 +50,8 @@
 | *Annihilator Tripod, Eradicator Hexapod, optical forcefields & underwater caustics* | *Full right-to-left Arabic interface, Tiberium pipelines & blue/green crystal fields* |
 
 ---
+
+<a id="factions"></a>
 
 ## ⚔️ Three Playable Factions
 
@@ -64,6 +68,8 @@
 | **Superweapon** | **Ion Cannon Control** | **Temple of Nod** *(Nuclear Missile)* | **Rift Generator** *(Gravity Vortex)* |
 
 ---
+
+<a id="shaders"></a>
 
 ## 🎨 Visual & Shader Pipeline
 
