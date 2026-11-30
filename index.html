@@ -619,40 +619,38 @@ function makeDetailTextures() {
       const h = 0.34 + 0.52 * n + micro * 0.6;
       put(L_ROCK, x, y, m, m, m * 1.03, h);
     }
-    // 2: Poured reinforced military concrete slabs with chamfered expansion joints & tie-down bolts
+    // 2: Weathered poured military concrete slabs with subtle expansion joints & worn aggregate
     {
       const ps = 64, bx = Math.floor(x / ps), by = Math.floor(y / ps), lx = x % ps, ly = y % ps;
-      const id = h2(bx, by, 31), n = pfbm(u / 8, v / 8, 8, 33, 3) - 0.5, grain = (h2(x, y, 37) - 0.5) * 0.06;
-      let m = 0.90 + 0.13 * id + n * 0.18 + grain, h = 0.62 + n * 0.16 + grain;
-      if (lx <= 2 || ly <= 2) { m = 0.44; h = 0.12; }
-      else if (lx === 3 || ly === 3 || lx === 4 || ly === 4) { m += 0.11; h += 0.14; }
-      else if (lx >= ps - 2 || ly >= ps - 2) { m -= 0.10; h -= 0.08; }
-      if ((lx >= 10 && lx <= 13 || lx >= ps - 14 && lx <= ps - 11) && (ly >= 10 && ly <= 13 || ly >= ps - 14 && ly <= ps - 11)) { m *= 0.72; h = 0.28; }
-      put(L_CONC, x, y, m, m, m * 1.02, h);
+      const id = h2(bx, by, 31), n = pfbm(u / 8, v / 8, 8, 33, 3) - 0.5, grain = (h2(x, y, 37) - 0.5) * 0.09;
+      let m = 0.88 + 0.10 * id + n * 0.22 + grain, h = 0.58 + n * 0.20 + grain;
+      if (lx === 0 || ly === 0) { m *= 0.72; h = 0.30; }
+      else if (lx === 1 || ly === 1) { m *= 0.86; h = 0.44; }
+      else if (lx === 2 || ly === 2) { m *= 1.05; h = 0.66; }
+      put(L_CONC, x, y, m * 1.01, m, m * 0.98, h);
     }
-    // 3: Realistic highway asphalt aggregate with tar cracks & subtle tire polish
+    // 3: Realistic weathered military asphalt tarmac with fine stone aggregate & tire wear
     {
       const n = pfbm(u / 4, v / 4, 16, 41, 3), n2 = pfbm(u / 16, v / 16, 4, 43, 3);
-      const sp = h2(x, y, 45), crack = Math.abs(n2 - 0.5) < 0.013 ? 1 : 0;
-      const grit = (h2(x >> 1, y >> 1, 47) - 0.5) * 0.12;
-      let m = 0.76 + 0.24 * n + grit + (sp - 0.5) * 0.10 - crack * 0.38;
-      let h = 0.44 + 0.24 * n + grit + (sp - 0.5) * 0.14 - crack * 0.40;
-      put(L_ASPHALT, x, y, m, m, m * 1.05, h);
+      const sp = h2(x, y, 45);
+      const grit = (h2(x >> 1, y >> 1, 47) - 0.5) * 0.14;
+      let m = 0.72 + 0.22 * n + (n2 - 0.5) * 0.14 + grit + (sp - 0.5) * 0.12;
+      let h = 0.42 + 0.26 * n + grit + (sp - 0.5) * 0.18;
+      put(L_ASPHALT, x, y, m, m, m * 1.04, h);
     }
-    // 4: Brushed riveted military armor steel (beveled panel seams, bolt rows, directional brush & edge wear!)
+    // 4: Brushed riveted military armor steel (crisp panel bevels, bolts, directional metallic brush & edge wear!)
     {
       const ps = 64, lx = x % ps, ly = y % ps;
       const st = pnoise2(u / 3, v * 1.8, 21, 115, 61) - 0.5, wear = pfbm(u / 16, v / 16, 4, 63, 3);
       const subSeam = (lx === 32 && ly > 8 && ly < 56) || (ly === 32 && lx > 8 && lx < 56);
-      let m = 0.96 + st * 0.18, r = m, g = m, b = m * 1.04, h = 0.56 + st * 0.12;
-      if (lx <= 1 || ly <= 1) { r *= 0.48; g *= 0.48; b *= 0.52; h = 0.14; }
-      else if (lx === 2 || ly === 2 || lx === 3 || ly === 3) { r *= 1.18; g *= 1.18; b *= 1.22; h = 0.80; }
-      else if (lx >= ps - 2 || ly >= ps - 2) { r *= 0.78; g *= 0.78; b *= 0.82; h = 0.34; }
-      else if (subSeam) { r *= 0.72; g *= 0.72; b *= 0.76; h = 0.32; }
-      if (wear > 0.63) { const k = smooth(0.63, 0.80, wear); r = lerp(r, m * 1.10, k); g = lerp(g, m * 0.92, k); b = lerp(b, m * 0.78, k); }
-      // Crisp corner rivets + panel edge bolts
+      let m = 0.94 + st * 0.22, r = m, g = m, b = m * 1.05, h = 0.56 + st * 0.16;
+      if (lx <= 1 || ly <= 1) { r *= 0.36; g *= 0.36; b *= 0.42; h = 0.10; }
+      else if (lx === 2 || ly === 2 || lx === 3 || ly === 3) { r *= 1.24; g *= 1.24; b *= 1.28; h = 0.84; }
+      else if (lx >= ps - 2 || ly >= ps - 2) { r *= 0.72; g *= 0.72; b *= 0.78; h = 0.30; }
+      else if (subSeam) { r *= 0.64; g *= 0.64; b *= 0.70; h = 0.26; }
+      if (wear > 0.60) { const k = smooth(0.60, 0.78, wear); r = lerp(r, m * 1.12, k); g = lerp(g, m * 0.90, k); b = lerp(b, m * 0.74, k); }
       const rivet = ((lx >= 7 && lx <= 9) || (lx >= ps - 10 && lx <= ps - 8)) && ((ly >= 7 && ly <= 9) || (ly >= ps - 10 && ly <= ps - 8));
-      if (rivet) { r *= 1.30; g *= 1.30; b *= 1.35; h = 0.96; }
+      if (rivet) { r *= 1.35; g *= 1.35; b *= 1.40; h = 0.98; }
       put(L_STEEL, x, y, r, g, b, h);
     }
     // 5: Crisp weathered industrial hazard chevrons with worn metallic paint chips
@@ -855,28 +853,32 @@ diffuseColor.rgb = mix(uWatA, uWatB, clamp(wPulse * max(0.34, uWat.w) + wCaust *
 `vec4 twT = texture(uTexA, vec3(vTuv, twL));
 diffuseColor.rgb *= twT.rgb * 2.0;
 ${world ? `{
-  // World-space procedural terrain & cliff geology (adapted from dune_sea, mudcrack & strata!)
+  // World-space procedural terrain, cliff geology & grounded building weathering (adapted from dune_sea, mudcrack & strata!)
   if (twL < 0.5) {
     vec2 wp = vWpos.xz;
-    float macro = twFbm(wp * 0.085 + 3.1);
-    float microN = twFbm(wp * 0.38 + 11.4);
-    float isDesert = (uZone < 0.5 || uZone > 3.5) ? 1.0 : (uZone > 1.5 && uZone < 2.5 ? 0.22 : 0.20);
-    // Asymmetric aeolian wind ripples & ochre/gold mineral sorting (terrain/02_dune_sea.glsl)
-    float rPhase = 3.2 * (wp.y + 0.38 * wp.x) + 1.5 * sin(wp.x * 0.42 + wp.y * 0.16) + 2.6 * twN(wp * 0.45);
+    float macro = twFbm(wp * 0.075 + 3.1);
+    float microN = twFbm(wp * 0.34 + 11.4);
+    float grit = twN(wp * 2.4) * 0.65 + twN(wp * 6.0 + 4.1) * 0.35;
+    float isDesert = (uZone < 0.5 || uZone > 3.5) ? 1.0 : (uZone > 1.5 && uZone < 2.5 ? 0.25 : 0.20);
+    // Two-scale asymmetric aeolian desert dunes + silky wind ripples (terrain/02_dune_sea.glsl)
+    float megaPhase = 0.58 * (wp.y + 0.42 * wp.x) + 1.8 * twFbm(wp * 0.068);
+    float sMega = fract(megaPhase * 0.159155);
+    float megaH = mix(pow(clamp(sMega / 0.72, 0.0, 1.0), 1.3), pow(clamp((1.0 - sMega) / 0.28, 0.0, 1.0), 1.6), smoothstep(0.66, 0.78, sMega));
+    float rPhase = 2.2 * (wp.y + 0.38 * wp.x) + 1.2 * sin(wp.x * 0.34 + wp.y * 0.18) + 2.2 * twN(wp * 0.36);
     float sRip = fract(rPhase * 0.159155);
     float stoss = pow(clamp(sRip / 0.74, 0.0, 1.0), 1.35);
     float lee = clamp((1.0 - sRip) / 0.26, 0.0, 1.0);
-    float ripH = mix(stoss, lee * lee * (1.8 - 0.8 * lee), smoothstep(0.71, 0.77, sRip));
-    float ripMask = isDesert * smoothstep(-0.30, 0.06, vWpos.y) * (0.48 + 0.52 * smoothstep(0.28, 0.72, macro));
-    // Warm apricot-ochre troughs -> sunlit golden-buff crests
-    vec3 warmTone = mix(vec3(0.87, 0.76, 0.65), vec3(1.12, 1.05, 0.92), ripH);
-    diffuseColor.rgb *= mix(vec3(1.0), warmTone, ripMask * 0.58);
-    diffuseColor.rgb *= 0.87 + 0.26 * macro;
-    twProcH += ripH * ripMask * 0.52;
+    float ripH = mix(stoss, lee * lee * (1.8 - 0.8 * lee), smoothstep(0.68, 0.80, sRip));
+    float ripMask = isDesert * smoothstep(-0.35, 0.05, vWpos.y);
+    // Warm ochre troughs -> sunlit golden-sand dune crests
+    vec3 warmTone = mix(vec3(0.76, 0.62, 0.48), vec3(1.18, 1.09, 0.94), clamp(megaH * 0.68 + ripH * 0.38, 0.0, 1.0));
+    diffuseColor.rgb *= mix(vec3(1.0), warmTone, ripMask * 0.78);
+    diffuseColor.rgb *= (0.82 + 0.32 * macro) * (0.94 + 0.12 * grit);
+    twProcH += (megaH * 0.85 + ripH * 0.34 + (grit - 0.5) * 0.12) * (0.30 + 0.70 * ripMask);
     // Organic domain-warped mudcracks & scorched fissures (sculpt/04_mudcrack.glsl)
-    float mudZone = (uZone > 1.5 && uZone < 2.5) ? 0.62 : (uZone > 2.5 && uZone < 3.5 ? 0.28 : 0.08);
-    float basin = smoothstep(-0.08, -0.55, vWpos.y);
-    float mudMask = clamp(mudZone * smoothstep(0.36, 0.72, 1.0 - macro) * smoothstep(0.28, 0.68, microN) + basin * 0.48, 0.0, 0.75);
+    float mudZone = (uZone > 1.5 && uZone < 2.5) ? 0.72 : (uZone > 2.5 && uZone < 3.5 ? 0.34 : 0.10);
+    float basin = smoothstep(-0.06, -0.55, vWpos.y);
+    float mudMask = clamp(mudZone * smoothstep(0.34, 0.70, 1.0 - macro) * smoothstep(0.26, 0.66, microN) + basin * 0.52, 0.0, 0.82);
     if (mudMask > 0.03) {
       vec2 warp = vec2(twFbm(wp * 0.34 + 2.3) - 0.5, twFbm(wp * 0.34 + 9.7) - 0.5);
       vec2 mp = wp * 0.42 + warp * 1.35;
@@ -884,74 +886,87 @@ ${world ? `{
       float ve2 = twVorEdge(mp * 2.15 + warp * 0.85 + 5.1);
       float fissure = clamp((1.0 - smoothstep(0.008, 0.052, ve1)) + (1.0 - smoothstep(0.006, 0.038, ve2)) * 0.45, 0.0, 1.0);
       float curlRim = smoothstep(0.035, 0.11, ve1) * (1.0 - smoothstep(0.11, 0.24, ve1));
-      diffuseColor.rgb *= 1.0 - fissure * 0.32 * mudMask + curlRim * 0.06 * mudMask;
-      twProcH += (-fissure * 0.48 + curlRim * 0.12) * mudMask;
+      diffuseColor.rgb *= 1.0 - fissure * 0.38 * mudMask + curlRim * 0.08 * mudMask;
+      twProcH += (-fissure * 0.55 + curlRim * 0.14) * mudMask;
     }
   } else if (twL > 0.5 && twL < 1.5) {
-    // Sedimentary rock strata & canyon bedding (sculpt/09_strata.glsl + terrain/03_bedded_canyon.glsl)
-    float warp = twFbm(vWpos.xz * 0.22 + 5.7) * 1.45;
-    float sCoord = vWpos.y * 4.4 + warp;
+    // Bold sedimentary rock strata & canyon bedding (sculpt/09_strata.glsl + terrain/03_bedded_canyon.glsl)
+    float warp = twFbm(vWpos.xz * 0.22 + 5.7) * 1.55;
+    float sCoord = vWpos.y * 4.6 + warp;
     float band1 = sin(sCoord) * 0.5 + 0.5;
     float band2 = sin(sCoord * 2.7 + 1.3) * 0.5 + 0.5;
-    float ledge = smoothstep(0.32, 0.68, fract(sCoord * 0.3183));
-    vec3 rockTint = mix(vec3(0.76, 0.72, 0.70), vec3(1.16, 1.08, 0.96), band1 * 0.68 + band2 * 0.32);
+    float ledge = smoothstep(0.28, 0.72, fract(sCoord * 0.3183));
+    vec3 rockTint = mix(vec3(0.64, 0.58, 0.55), vec3(1.26, 1.15, 0.98), band1 * 0.68 + band2 * 0.32);
     diffuseColor.rgb *= rockTint;
-    twProcH += (ledge * 0.42 + band2 * 0.18);
+    twProcH += (ledge * 0.75 + band2 * 0.28);
+  } else if (twL > 1.5 && twL < 3.5) {
+    // Windblown desert dust & tire grime softly blending roads & base pads into terrain!
+    float dustW = twFbm(vWpos.xz * 0.28 + 4.2);
+    float roadGrit = twN(vWpos.xz * 3.2);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uCoverCol * 1.18, dustW * 0.36);
+    diffuseColor.rgb *= 0.88 + 0.18 * roadGrit;
+    twProcH += (roadGrit - 0.5) * 0.12;
+  } else if (twL > 3.5 && twL < 5.5) {
+    // Ground-contact weathering & subtle battle grime skirt on armored buildings!
+    float baseGrime = smoothstep(0.0, 0.85, max(0.0, vWpos.y));
+    float bWear = twFbm(vWpos.xz * 0.75 + vWpos.y * 0.9);
+    diffuseColor.rgb *= mix(0.66, 1.05, baseGrime) * (0.90 + 0.18 * bWear);
   }
 }` : ''}`}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 ${water ? 'metalnessFactor = 0.55;' : `
-float twMet = 0.06;
-if (twL > 3.5 && twL < 4.5) twMet = 0.78;
-else if (twL > 4.5 && twL < 5.5) twMet = 0.34;
-else if (twL > 5.5 && twL < 6.5) twMet = 0.24;
+float twMet = 0.05;
+if (twL > 3.5 && twL < 4.5) twMet = 0.84;
+else if (twL > 4.5 && twL < 5.5) twMet = 0.42;
+else if (twL > 5.5 && twL < 6.5) twMet = 0.32;
 metalnessFactor = twMet;`}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 ${water ? 'roughnessFactor = mix(0.05, 0.24, wPulse);' : `
 float twR = vSurf.y * (1.08 - 0.36 * twT.a);
-if (twL > 3.5 && twL < 4.5) twR *= 0.54;
-else if (twL > 5.5 && twL < 6.5) twR = 0.08;
-roughnessFactor = clamp(twR, 0.06, 0.98);`}`)
+if (twL > 3.5 && twL < 4.5) twR *= 0.44;
+else if (twL > 5.5 && twL < 6.5) twR = 0.06;
+roughnessFactor = clamp(twR, 0.05, 0.98);`}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${water ? `{
   float h0 = twRipple(vTuv, uTime * uWat.y);
-  normal = twBump(-vViewPosition, normal, dFdx(h0), dFdy(h0), 0.12 * uWat.z);
+  normal = twBump(-vViewPosition, normal, dFdx(h0), dFdy(h0), 0.14 * uWat.z);
 }` : `float twH0 = texture(uTexH, vec3(vTuv, twL)).a;
 {
   vec2 cdx = dFdx(vTuv), cdy = dFdy(vTuv);
   float hx = texture(uTexH, vec3(vTuv + cdx, twL)).a - twH0;
   float hy = texture(uTexH, vec3(vTuv + cdy, twL)).a - twH0;
-  normal = twBump(-vViewPosition, normal, hx, hy, uBump);
+  normal = twBump(-vViewPosition, normal, hx, hy, uBump * 1.15);
 }
 ${world ? `if (abs(twProcH) > 0.0001) {
-  normal = twBump(-vViewPosition, normal, dFdx(twProcH), dFdy(twProcH), 0.26);
+  normal = twBump(-vViewPosition, normal, dFdx(twProcH), dFdy(twProcH), 0.36);
 }
-if (uCover.x > 0.001) {
+// Apply atmospheric dust cover ONLY on rock ledges/props (never flatten L_DIRT dune ripples!)
+if (uCover.x > 0.001 && twL > 0.5 && twL < 2.5) {
   vec3 wn = inverseTransformDirection(normal, viewMatrix);
   float n1 = twN(vWpos.xz * 0.55 + 17.0), n2 = twN(vWpos.xz * 2.8 + vWpos.y * 1.1), nn = n1 * 0.6 + n2 * 0.4;
   float cv = smoothstep(uCover.y, uCover.y + 0.22, wn.y + (nn - 0.5) * uCover.z);
   cv *= uCover.x * (1.0 - clamp(vSurf.w * 30.0, 0.0, 1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, uCoverCol * (0.88 + 0.24 * n1), cv);
   roughnessFactor = mix(roughnessFactor, uCoverP.x, cv);
-  normal = normalize(mix(normal, nonPerturbedNormal, cv * uCoverP.y));
+  normal = normalize(mix(normal, nonPerturbedNormal, cv * uCoverP.y * 0.5));
 }` : ''}`}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (twL > 5.5 && twL < 6.5) {
-  // Refractive internally-glowing Tiberium crystal optics (adapted from quartz_cluster & opal!)
+  // Jewel-like refractive internally-glowing Tiberium crystals (sharp facets, zero bloom washout!)
   vec3 vC = normalize(vViewPosition);
   float ndv = clamp(abs(dot(vC, normal)), 0.0, 1.0);
-  vec3 refr = refract(-vC, normal, 0.68);
-  vec2 innerUv = vTuv * 2.2 + refr.xy * 0.42 + vec2(0.0, uTime * 0.08);
-  float coreVein = smoothstep(0.28, 0.85, twFbm(innerUv * 2.4 + vWpos.xz * 0.4));
-  float deepCore = pow(ndv, 1.45) * (0.65 + 0.95 * coreVein);
-  float rimSpark = pow(1.0 - ndv, 2.6);
-  float pulse = 0.84 + 0.22 * sin(uTime * 2.8 + vWpos.x * 0.9 + vWpos.z * 0.7);
-  // Subtle opalescent spectral shift along grazing crystal edges
-  vec3 opalEdge = diffuseColor.rgb.g > diffuseColor.rgb.b ? vec3(0.35, 1.35, 0.82) : vec3(0.55, 0.82, 1.55);
-  vec3 crystalRad = (diffuseColor.rgb * (0.95 + 1.35 * deepCore) + opalEdge * rimSpark * 1.15) * max(0.35, vSurf.w) * 4.4 * pulse;
+  vec3 refr = refract(-vC, normal, 0.66);
+  vec2 innerUv = vTuv * 2.6 + refr.xy * 0.55 + vec2(0.0, uTime * 0.09);
+  float coreVein = smoothstep(0.34, 0.86, twFbm(innerUv * 2.8 + vWpos.xz * 0.45));
+  float deepCore = pow(ndv, 1.65) * (0.45 + 1.25 * coreVein);
+  float rimSpark = pow(1.0 - ndv, 2.8);
+  float pulse = 0.86 + 0.18 * sin(uTime * 2.6 + vWpos.x * 0.9 + vWpos.z * 0.7);
+  vec3 opalEdge = diffuseColor.rgb.g > diffuseColor.rgb.b ? vec3(0.28, 1.45, 0.72) : vec3(0.48, 0.88, 1.65);
+  diffuseColor.rgb *= 0.58;
+  vec3 crystalRad = (diffuseColor.rgb * (0.72 + 1.85 * deepCore) + opalEdge * rimSpark * 1.45) * max(0.35, vSurf.w) * 2.25 * pulse;
   totalEmissiveRadiance += crystalRad;
 } else {
-  totalEmissiveRadiance += diffuseColor.rgb * vSurf.w * 5.8;
+  totalEmissiveRadiance += diffuseColor.rgb * vSurf.w * 4.6;
 }
 ${water ? 'totalEmissiveRadiance += uWatB * (wPulse * uWat.x * 0.62 + wCaust * min(0.55, max(0.18, uWat.x)) * 0.28);' : ''}
 ${inst ? 'totalEmissiveRadiance += vec3(1.0, 0.85, 0.65) * vFlash * 0.90;' : ''}`)
@@ -959,12 +974,12 @@ ${inst ? 'totalEmissiveRadiance += vec3(1.0, 0.85, 0.65) * vFlash * 0.90;' : ''}
   vec3 vDirW = normalize(vViewPosition);
   float fres = pow(1.0 - clamp(abs(dot(vDirW, normal)), 0.0, 1.0), 3.0);
   float glint = pow(clamp(dot(reflect(-vDirW, normal), normalize(vec3(0.45, 0.72, 0.52))), 0.0, 1.0), 56.0);
-  outgoingLight += uSky * (0.50 + 4.6 * fres) + vec3(1.15, 1.05, 0.92) * glint * 1.35 + uWatB * wCaust * (1.0 - fres) * 0.24;
+  outgoingLight += uSky * (0.50 + 4.6 * fres) + vec3(1.15, 1.05, 0.92) * glint * 1.35 + uWatB * wCaust * (1.0 - fres) * 0.26;
 }` : `{
   if (twL > 5.5 && twL < 6.5) {
     vec3 vCr = normalize(vViewPosition);
-    float spCr = pow(clamp(dot(reflect(-vCr, normal), normalize(vec3(0.48, 0.74, 0.46))), 0.0, 1.0), 42.0);
-    outgoingLight += vec3(1.15, 1.25, 1.18) * spCr * 0.95;
+    float spCr = pow(clamp(dot(reflect(-vCr, normal), normalize(vec3(0.58, 0.52, -0.52))), 0.0, 1.0), 54.0);
+    outgoingLight += vec3(1.35, 1.45, 1.38) * spCr * 1.45;
   }
   float clSh = twCloud(vWpos.xz, uTime);
   outgoingLight = mix(outgoingLight * clSh, outgoingLight, clamp(vSurf.w * 8.0, 0.0, 1.0));
@@ -1192,8 +1207,8 @@ function setVisualMode(hd) {
   if (R.mats.atmo) R.mats.atmo.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
   if (R.mats.comp) {
     R.mats.comp.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
-    R.mats.comp.uniforms.uGrade.value.z = R.hdMode ? 0.20 : 0.44;
-    R.mats.comp.uniforms.uBloom.value.set(R.hdMode ? 0.26 : 0.36, R.hdMode ? 0.36 : 0.52, 30);
+    R.mats.comp.uniforms.uGrade.value.z = R.hdMode ? 0.18 : 0.44;
+    R.mats.comp.uniforms.uBloom.value.set(R.hdMode ? 0.16 : 0.36, R.hdMode ? 0.22 : 0.52, 30);
   }
   if (R.mats.up) {
     R.mats.up.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
@@ -1325,7 +1340,7 @@ void main(){
   c *= 0.25; float l = max(c.r, max(c.g, c.b));
   c *= smoothstep(uThr.x, uThr.x + uThr.y, l);
   gl_FragColor = vec4(min(c, vec3(24.0)), 1.0);
-}`, { tColor: { value: null }, uPx: { value: new THREE.Vector2() }, uThr: { value: new THREE.Vector2(1.05, 1.35) } });
+}`, { tColor: { value: null }, uPx: { value: new THREE.Vector2() }, uThr: { value: new THREE.Vector2(1.28, 1.45) } });
 
   M.blur = fsMat(`
 precision highp float; varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uDir;
@@ -1526,62 +1541,62 @@ function renderFrame() {
 const ZONES = [
   {
     key: 'yellow', name: 'Yellow Zone · Dustbowl', mapName: 'Tournament Dustbowl',
-    earth: 0x7c6348, earthD: 0x4d3c2b, rock: 0x7d6e5e, rockD: 0x4a4138, road: 0x484b52,
-    strata: [0xa6855e, 0x52463c, 0x826348, 0x928978, 0x684b36, 0x56504b, 0xb49670, 0x46362a],
-    hemi: [0xb4cbe8, 0x4e3c28, 1.38], moon: [0xffe4b8, 2.55], fill: [0x6ca4c4, 0.58], moonPos: [26, 44, -26],
-    clear: [0.04, 0.045, 0.055], bgTop: [0.14, 0.17, 0.22], bgBot: [0.055, 0.044, 0.036],
-    mistAmb: [0.22, 0.19, 0.15], mist: [-0.2, 0.55, 0.45, 0.18],
-    sky: [0.09, 0.11, 0.14], lift: [0.014, 0.013, 0.012], sat: 1.06, expo: 1.18,
-    cover: [0.42, 0.65, 0.35, 0.28], coverCol: [0.44, 0.34, 0.24], coverP: [0.88, 0.42, 0.18, 0.0],
-    wat: [0.35, 0.85, 0.85, 0.55], watA: [0.028, 0.062, 0.048], watB: [0.12, 0.44, 0.22],
-    dustCol: [0.86, 0.74, 0.56], sporeCol: [0.35, 1.6, 0.55],
+    earth: 0x92704e, earthD: 0x523b26, rock: 0x866d56, rockD: 0x42352a, road: 0x3e4249,
+    strata: [0xb48c60, 0x4a3d33, 0x886446, 0x988b76, 0x644630, 0x4e4842, 0xc29e72, 0x3c2e22],
+    hemi: [0x9ec0e8, 0x382618, 0.82], moon: [0xffdfa8, 3.45], fill: [0x5890b8, 0.36], moonPos: [38, 26, -34],
+    clear: [0.032, 0.036, 0.045], bgTop: [0.13, 0.17, 0.24], bgBot: [0.055, 0.042, 0.032],
+    mistAmb: [0.20, 0.16, 0.12], mist: [-0.2, 0.48, 0.38, 0.13],
+    sky: [0.08, 0.11, 0.16], lift: [0.004, 0.005, 0.007], sat: 1.16, expo: 1.24,
+    cover: [0.34, 0.66, 0.32, 0.24], coverCol: [0.48, 0.36, 0.24], coverP: [0.88, 0.35, 0.18, 0.0],
+    wat: [0.32, 0.90, 0.90, 0.52], watA: [0.018, 0.052, 0.058], watB: [0.12, 0.52, 0.44],
+    dustCol: [0.92, 0.76, 0.54], sporeCol: [0.32, 1.55, 0.52],
   },
   {
     key: 'blue', name: 'Blue Zone · Small Town', mapName: 'Small Town USA',
-    earth: 0x5a685c, earthD: 0x38423a, rock: 0x727c8c, rockD: 0x485262, road: 0x444c58,
-    strata: [0x8e9cb0, 0x465060, 0x6a7486, 0x9ea8b8, 0x505a6c, 0x748092, 0xb0bac8, 0x3e4652],
-    hemi: [0x9ec4f4, 0x36404e, 1.42], moon: [0xedf5ff, 2.50], fill: [0x6e9ed4, 0.62], moonPos: [20, 48, -30],
-    clear: [0.03, 0.05, 0.08], bgTop: [0.10, 0.16, 0.26], bgBot: [0.032, 0.048, 0.075],
-    mistAmb: [0.16, 0.20, 0.26], mist: [-0.2, 0.52, 0.42, 0.16],
-    sky: [0.08, 0.12, 0.18], lift: [0.011, 0.016, 0.024], sat: 1.04, expo: 1.16,
-    cover: [0.22, 0.7, 0.3, 0.18], coverCol: [0.24, 0.34, 0.26], coverP: [0.82, 0.38, 0.14, 0.0],
-    wat: [0.12, 1.1, 1.0, 0.35], watA: [0.022, 0.052, 0.088], watB: [0.22, 0.48, 0.66],
+    earth: 0x566a54, earthD: 0x2f3d30, rock: 0x6c7a8c, rockD: 0x3a4454, road: 0x38404c,
+    strata: [0x8e9cb0, 0x3e4858, 0x626e80, 0x9ea8b8, 0x485264, 0x6c788a, 0xb0bac8, 0x363e4a],
+    hemi: [0x8cb8f2, 0x26303c, 0.88], moon: [0xf4f8ff, 3.35], fill: [0x588cc8, 0.42], moonPos: [34, 28, -36],
+    clear: [0.022, 0.038, 0.068], bgTop: [0.09, 0.16, 0.28], bgBot: [0.028, 0.044, 0.072],
+    mistAmb: [0.14, 0.18, 0.26], mist: [-0.2, 0.46, 0.36, 0.12],
+    sky: [0.07, 0.12, 0.20], lift: [0.004, 0.007, 0.012], sat: 1.14, expo: 1.22,
+    cover: [0.22, 0.7, 0.3, 0.18], coverCol: [0.22, 0.34, 0.24], coverP: [0.82, 0.35, 0.14, 0.0],
+    wat: [0.14, 1.1, 1.0, 0.35], watA: [0.016, 0.045, 0.088], watB: [0.18, 0.50, 0.74],
     dustCol: [0.74, 0.84, 0.96], sporeCol: [0.3, 1.35, 1.05],
   },
   {
     key: 'red', name: 'Red Zone · Rampage', mapName: 'Redzone Rampage',
-    earth: 0x484244, earthD: 0x2c282b, rock: 0x5a5660, rockD: 0x36323c, road: 0x3a3b42,
-    strata: [0x54525c, 0x2a362e, 0x664e44, 0x385c40, 0x6c463a, 0x32323a, 0x488250, 0x28262e],
-    hemi: [0x7ebaa2, 0x342c28, 1.45], moon: [0xd6ffe4, 2.35], fill: [0x42e07c, 0.72], moonPos: [22, 42, -28],
-    clear: [0.02, 0.042, 0.03], bgTop: [0.065, 0.14, 0.095], bgBot: [0.024, 0.036, 0.030],
-    mistAmb: [0.10, 0.22, 0.14], mist: [-0.1, 0.62, 0.72, 0.18],
-    sky: [0.05, 0.12, 0.08], lift: [0.010, 0.020, 0.014], sat: 1.08, expo: 1.20,
-    cover: [0.48, 0.62, 0.42, 0.42], coverCol: [0.14, 0.28, 0.16], coverP: [0.72, 0.4, 0.28, 0.0],
-    wat: [0.95, 0.65, 1.1, 0.85], watA: [0.022, 0.075, 0.032], watB: [0.22, 1.10, 0.40],
-    dustCol: [0.56, 0.62, 0.56], sporeCol: [0.4, 2.0, 0.65],
+    earth: 0x444044, earthD: 0x242026, rock: 0x565260, rockD: 0x2c2834, road: 0x30323a,
+    strata: [0x54525c, 0x24322a, 0x664e44, 0x32583c, 0x6c463a, 0x2c2c34, 0x447e4e, 0x222028],
+    hemi: [0x6cb096, 0x241e1c, 0.90], moon: [0xcaffdf, 3.15], fill: [0x38d874, 0.48], moonPos: [34, 26, -34],
+    clear: [0.014, 0.032, 0.022], bgTop: [0.055, 0.13, 0.085], bgBot: [0.018, 0.030, 0.024],
+    mistAmb: [0.08, 0.20, 0.12], mist: [-0.1, 0.56, 0.64, 0.14],
+    sky: [0.04, 0.12, 0.08], lift: [0.004, 0.010, 0.006], sat: 1.18, expo: 1.25,
+    cover: [0.38, 0.62, 0.40, 0.35], coverCol: [0.12, 0.26, 0.15], coverP: [0.74, 0.35, 0.24, 0.0],
+    wat: [0.72, 0.65, 1.1, 0.78], watA: [0.016, 0.068, 0.028], watB: [0.18, 0.95, 0.38],
+    dustCol: [0.56, 0.62, 0.56], sporeCol: [0.4, 1.9, 0.62],
   },
   {
     key: 'pipeline', name: 'Industrial Zone · Pipeline', mapName: 'Pipeline Problems',
-    earth: 0x6b5c4d, earthD: 0x42382f, rock: 0x565e66, rockD: 0x353b42, road: 0x3e454e,
-    strata: [0x826c54, 0x464e56, 0x6c5442, 0x5c6670, 0x765038, 0x3c424a, 0x947a5c, 0x34302c],
-    hemi: [0xb4cce0, 0x4c3c30, 1.40], moon: [0xffd092, 2.58], fill: [0x54b4c6, 0.64], moonPos: [28, 40, -24],
-    clear: [0.036, 0.044, 0.052], bgTop: [0.15, 0.16, 0.20], bgBot: [0.052, 0.042, 0.036],
-    mistAmb: [0.20, 0.18, 0.15], mist: [-0.2, 0.54, 0.46, 0.18],
-    sky: [0.09, 0.10, 0.13], lift: [0.013, 0.013, 0.014], sat: 1.08, expo: 1.19,
-    cover: [0.34, 0.64, 0.36, 0.26], coverCol: [0.34, 0.32, 0.28], coverP: [0.86, 0.40, 0.16, 0.0],
-    wat: [0.55, 0.78, 0.92, 0.65], watA: [0.022, 0.068, 0.046], watB: [0.16, 0.78, 0.34],
-    dustCol: [0.84, 0.72, 0.56], sporeCol: [0.38, 1.85, 0.58],
+    earth: 0x725e4a, earthD: 0x3c3026, rock: 0x545e68, rockD: 0x2e353d, road: 0x353c46,
+    strata: [0x826c54, 0x424a52, 0x6c5442, 0x58626c, 0x765038, 0x363c44, 0x947a5c, 0x2c2824],
+    hemi: [0x9ebcd8, 0x3a2c20, 0.85], moon: [0xffcc88, 3.45], fill: [0x48a4be, 0.40], moonPos: [38, 25, -30],
+    clear: [0.028, 0.036, 0.046], bgTop: [0.14, 0.16, 0.22], bgBot: [0.045, 0.036, 0.030],
+    mistAmb: [0.18, 0.16, 0.13], mist: [-0.2, 0.48, 0.40, 0.14],
+    sky: [0.08, 0.10, 0.14], lift: [0.004, 0.005, 0.007], sat: 1.16, expo: 1.24,
+    cover: [0.30, 0.64, 0.36, 0.24], coverCol: [0.34, 0.30, 0.26], coverP: [0.86, 0.35, 0.16, 0.0],
+    wat: [0.48, 0.78, 0.92, 0.62], watA: [0.018, 0.062, 0.042], watB: [0.14, 0.74, 0.36],
+    dustCol: [0.84, 0.72, 0.56], sporeCol: [0.38, 1.75, 0.55],
   },
   {
     key: 'barstow', name: 'Canyon Zone · Barstow', mapName: 'Barstow Badlands',
-    earth: 0x9c6240, earthD: 0x663a24, rock: 0x8e523a, rockD: 0x563022, road: 0x4c4644,
-    strata: [0xb8744c, 0x6e3c28, 0x9c5636, 0xc88a5e, 0x5e3424, 0x864830, 0xd09a68, 0x4c2a1e],
-    hemi: [0xe6c8a8, 0x643822, 1.44], moon: [0xffe4b8, 2.68], fill: [0x82b4d8, 0.56], moonPos: [24, 46, -24],
-    clear: [0.055, 0.036, 0.028], bgTop: [0.21, 0.14, 0.10], bgBot: [0.072, 0.042, 0.030],
-    mistAmb: [0.28, 0.18, 0.13], mist: [-0.2, 0.50, 0.44, 0.17],
-    sky: [0.13, 0.09, 0.07], lift: [0.018, 0.012, 0.009], sat: 1.12, expo: 1.17,
-    cover: [0.46, 0.62, 0.34, 0.24], coverCol: [0.58, 0.34, 0.22], coverP: [0.88, 0.44, 0.16, 0.0],
-    wat: [0.24, 0.92, 0.88, 0.45], watA: [0.028, 0.068, 0.072], watB: [0.18, 0.56, 0.54],
+    earth: 0xa8643c, earthD: 0x5c301c, rock: 0x965034, rockD: 0x4c261a, road: 0x423d3c,
+    strata: [0xc4784c, 0x643422, 0xa25432, 0xd48e5e, 0x542c1e, 0x8a462c, 0xd89c68, 0x422218],
+    hemi: [0xdcb898, 0x4c2816, 0.86], moon: [0xffdda6, 3.55], fill: [0x6ca2cc, 0.38], moonPos: [36, 26, -32],
+    clear: [0.044, 0.028, 0.022], bgTop: [0.22, 0.14, 0.10], bgBot: [0.064, 0.036, 0.026],
+    mistAmb: [0.24, 0.15, 0.10], mist: [-0.2, 0.46, 0.38, 0.13],
+    sky: [0.12, 0.08, 0.06], lift: [0.005, 0.004, 0.004], sat: 1.20, expo: 1.22,
+    cover: [0.38, 0.62, 0.34, 0.22], coverCol: [0.58, 0.34, 0.22], coverP: [0.88, 0.35, 0.16, 0.0],
+    wat: [0.24, 0.92, 0.88, 0.45], watA: [0.020, 0.060, 0.068], watB: [0.16, 0.58, 0.56],
     dustCol: [0.96, 0.64, 0.42], sporeCol: [0.42, 1.65, 0.52],
   },
 ];
@@ -1789,7 +1804,7 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
     const x0 = -MAP_H + ci * STEP, z0 = -MAP_H + cj * STEP;
     const cx = x0 + STEP * 0.5, cz = z0 + STEP * 0.5;
     const S = new Soup();
-    const res = 14, du = STEP / res;
+    const res = 20, du = STEP / res;
     const H = [];
     for (let j = 0; j <= res; j++) {
       H[j] = [];
@@ -1804,13 +1819,15 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
       const hm = (h00 + h10 + h01 + h11) * 0.25;
       const rf = roadFactor(wx, wz), mh = mesaHeight(wx, wz);
       let onPad = 0;
-      for (const b of activeBases) onPad = Math.max(onPad, smooth(8.2, 6.2, Math.hypot(wx - b.x, wz - b.z)));
+      for (const b of activeBases) onPad = Math.max(onPad, smooth(8.6, 5.4, Math.hypot(wx - b.x, wz - b.z)));
       let col = mixC(cEarthD, cEarth, sat(0.45 + fbm(wx * 0.16, wz * 0.16, 17, 2) * 0.7));
       let layer = L_DIRT, rough = 0.94;
-      if (mh > 0.65) { col = mixC(cRockD, cRock, sat((mh - 0.5) * 0.5)); layer = L_ROCK; rough = 0.9; }
-      else if (rf > 0.45) { col = mixC(cRoad, cConcD, 0.2); layer = L_ASPHALT; rough = 0.82; }
-      else if (onPad > 0.5) { col = mixC(col, cConcD, onPad * 0.45); layer = L_CONC; rough = 0.88; }
-      if (hm < -0.4) { col = mulC(cEarthD, 0.75); rough = 0.6; }
+      if (mh > 0.62) { col = mixC(cRockD, cRock, sat((mh - 0.45) * 0.55)); layer = L_ROCK; rough = 0.90; }
+      else if (rf > 0.48) { col = mixC(col, mixC(cRoad, cConcD, 0.2), smooth(0.42, 0.72, rf)); layer = L_ASPHALT; rough = 0.84; }
+      else if (onPad > 0.52) { col = mixC(col, cConcD, smooth(0.45, 0.82, onPad) * 0.55); layer = L_CONC; rough = 0.88; }
+      else if (rf > 0.22) { col = mixC(col, cRoad, smooth(0.22, 0.52, rf) * 0.48); }
+      else if (onPad > 0.18) { col = mixC(col, cConcD, smooth(0.18, 0.58, onPad) * 0.26); }
+      if (hm < -0.4) { col = mulC(cEarthD, 0.72); rough = 0.58; }
       const p00 = [lx0, h00, lz0], p10 = [lx1, h10, lz0], p01 = [lx0, h01, lz1], p11 = [lx1, h11, lz1];
       S.tri(p00, p01, p10, col, layer, rough, { uvs: 0.28 });
       S.tri(p10, p01, p11, col, layer, rough, { uvs: 0.28 });
@@ -6965,10 +6982,10 @@ function setupSkirmish(zoneIdx, playerFaction, diff, preset = 'classic', phase =
   } else if (preset === 'epic') {
     if (forces[1] && forces[1].length) issueMove(forces[1].slice(0, 4), isFFA ? 2.5 : 2.5, isFFA ? 2.5 : -2.5, true);
     if (isFFA && forces[2] && forces[2].length) issueMove(forces[2].slice(0, 4), 0, -2.5, true);
-    CAM.x = CAM.tx = myBase.x + myBase.sx * 6.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 6.5; CAM.zoom = CAM.tzoom = 0.96;
+    CAM.x = CAM.tx = myBase.x + myBase.sx * 6.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 6.5; CAM.zoom = CAM.tzoom = 1.12;
     evaAlert(M.zone.mapName + (isFFA ? ' (1v1v1 FFA)' : '') + ' · EPIC CLASH ONLINE', '#ffd84a', 'eva', 'Battle control online.');
   } else {
-    CAM.x = CAM.tx = myBase.x + myBase.sx * 3.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 3.5; CAM.zoom = CAM.tzoom = 1.05;
+    CAM.x = CAM.tx = myBase.x + myBase.sx * 3.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 3.5; CAM.zoom = CAM.tzoom = 1.22;
     evaAlert(M.zone.mapName + (isFFA ? ' (1v1v1 FFA)' : is2v2 ? ' (2v2)' : '') + ' · Battle Control Online', '#56f088', 'eva', 'Battle control online.');
   }
   updateFog(1);

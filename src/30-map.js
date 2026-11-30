@@ -181,7 +181,7 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
     const x0 = -MAP_H + ci * STEP, z0 = -MAP_H + cj * STEP;
     const cx = x0 + STEP * 0.5, cz = z0 + STEP * 0.5;
     const S = new Soup();
-    const res = 14, du = STEP / res;
+    const res = 20, du = STEP / res;
     const H = [];
     for (let j = 0; j <= res; j++) {
       H[j] = [];
@@ -196,13 +196,15 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
       const hm = (h00 + h10 + h01 + h11) * 0.25;
       const rf = roadFactor(wx, wz), mh = mesaHeight(wx, wz);
       let onPad = 0;
-      for (const b of activeBases) onPad = Math.max(onPad, smooth(8.2, 6.2, Math.hypot(wx - b.x, wz - b.z)));
+      for (const b of activeBases) onPad = Math.max(onPad, smooth(8.6, 5.4, Math.hypot(wx - b.x, wz - b.z)));
       let col = mixC(cEarthD, cEarth, sat(0.45 + fbm(wx * 0.16, wz * 0.16, 17, 2) * 0.7));
       let layer = L_DIRT, rough = 0.94;
-      if (mh > 0.65) { col = mixC(cRockD, cRock, sat((mh - 0.5) * 0.5)); layer = L_ROCK; rough = 0.9; }
-      else if (rf > 0.45) { col = mixC(cRoad, cConcD, 0.2); layer = L_ASPHALT; rough = 0.82; }
-      else if (onPad > 0.5) { col = mixC(col, cConcD, onPad * 0.45); layer = L_CONC; rough = 0.88; }
-      if (hm < -0.4) { col = mulC(cEarthD, 0.75); rough = 0.6; }
+      if (mh > 0.62) { col = mixC(cRockD, cRock, sat((mh - 0.45) * 0.55)); layer = L_ROCK; rough = 0.90; }
+      else if (rf > 0.48) { col = mixC(col, mixC(cRoad, cConcD, 0.2), smooth(0.42, 0.72, rf)); layer = L_ASPHALT; rough = 0.84; }
+      else if (onPad > 0.52) { col = mixC(col, cConcD, smooth(0.45, 0.82, onPad) * 0.55); layer = L_CONC; rough = 0.88; }
+      else if (rf > 0.22) { col = mixC(col, cRoad, smooth(0.22, 0.52, rf) * 0.48); }
+      else if (onPad > 0.18) { col = mixC(col, cConcD, smooth(0.18, 0.58, onPad) * 0.26); }
+      if (hm < -0.4) { col = mulC(cEarthD, 0.72); rough = 0.58; }
       const p00 = [lx0, h00, lz0], p10 = [lx1, h10, lz0], p01 = [lx0, h01, lz1], p11 = [lx1, h11, lz1];
       S.tri(p00, p01, p10, col, layer, rough, { uvs: 0.28 });
       S.tri(p10, p01, p11, col, layer, rough, { uvs: 0.28 });

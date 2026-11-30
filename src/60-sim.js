@@ -2364,10 +2364,10 @@ function setupSkirmish(zoneIdx, playerFaction, diff, preset = 'classic', phase =
   } else if (preset === 'epic') {
     if (forces[1] && forces[1].length) issueMove(forces[1].slice(0, 4), isFFA ? 2.5 : 2.5, isFFA ? 2.5 : -2.5, true);
     if (isFFA && forces[2] && forces[2].length) issueMove(forces[2].slice(0, 4), 0, -2.5, true);
-    CAM.x = CAM.tx = myBase.x + myBase.sx * 6.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 6.5; CAM.zoom = CAM.tzoom = 0.96;
+    CAM.x = CAM.tx = myBase.x + myBase.sx * 6.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 6.5; CAM.zoom = CAM.tzoom = 1.12;
     evaAlert(M.zone.mapName + (isFFA ? ' (1v1v1 FFA)' : '') + ' · EPIC CLASH ONLINE', '#ffd84a', 'eva', 'Battle control online.');
   } else {
-    CAM.x = CAM.tx = myBase.x + myBase.sx * 3.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 3.5; CAM.zoom = CAM.tzoom = 1.05;
+    CAM.x = CAM.tx = myBase.x + myBase.sx * 3.5; CAM.z = CAM.tz = myBase.z - myBase.sz * 3.5; CAM.zoom = CAM.tzoom = 1.22;
     evaAlert(M.zone.mapName + (isFFA ? ' (1v1v1 FFA)' : is2v2 ? ' (2v2)' : '') + ' · Battle Control Online', '#56f088', 'eva', 'Battle control online.');
   }
   updateFog(1);

@@ -32,8 +32,8 @@ function setVisualMode(hd) {
   if (R.mats.atmo) R.mats.atmo.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
   if (R.mats.comp) {
     R.mats.comp.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
-    R.mats.comp.uniforms.uGrade.value.z = R.hdMode ? 0.20 : 0.44;
-    R.mats.comp.uniforms.uBloom.value.set(R.hdMode ? 0.26 : 0.36, R.hdMode ? 0.36 : 0.52, 30);
+    R.mats.comp.uniforms.uGrade.value.z = R.hdMode ? 0.18 : 0.44;
+    R.mats.comp.uniforms.uBloom.value.set(R.hdMode ? 0.16 : 0.36, R.hdMode ? 0.22 : 0.52, 30);
   }
   if (R.mats.up) {
     R.mats.up.uniforms.uHd.value = R.hdMode ? 1.0 : 0.0;
@@ -165,7 +165,7 @@ void main(){
   c *= 0.25; float l = max(c.r, max(c.g, c.b));
   c *= smoothstep(uThr.x, uThr.x + uThr.y, l);
   gl_FragColor = vec4(min(c, vec3(24.0)), 1.0);
-}`, { tColor: { value: null }, uPx: { value: new THREE.Vector2() }, uThr: { value: new THREE.Vector2(1.05, 1.35) } });
+}`, { tColor: { value: null }, uPx: { value: new THREE.Vector2() }, uThr: { value: new THREE.Vector2(1.28, 1.45) } });
 
   M.blur = fsMat(`
 precision highp float; varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uDir;
