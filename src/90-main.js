@@ -166,12 +166,12 @@ function boot() {
   document.addEventListener('visibilitychange', () => { AU.setPaused(document.hidden); if (!document.hidden) _last = performance.now(); });
 
   window.__tw = {
-    G, R, CAM, UI, NET, TUT, CAMP, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, GLB_UNITS, step, setupSkirmish, startSectorTransition,
+    G, R, CAM, UI, NET, TUT, CAMP, ZONES, BDEF, UDEF, UPGDEF, POWDEF, PORTRAITS, GLB_UNITS, GLB_BUILDINGS, step, setupSkirmish, startSectorTransition,
     createBuilding, spawnUnit, queueBuilding, placeReadyBuilding, queueUnit, queueUpgrade, useSupportPower,
     fireSuperweapon, issueMove, setPrimaryBuilding, deployUnit, packConstructionYard, jumpUnits,
     mindControlUnit, triggerRedeemerRage, blinkUnit, spawnTacticalPing, pushBattleChat,
     garrisonUnits, evacuateGarrison, triggerShockwave, fxLightning, fxPopup, createSpike,
-    setVisualMode, registerCustomModel, applyCustomGLB, loadModelManifest, initPortraits, setLang, T,
+    setVisualMode, registerCustomModel, applyCustomGLB, loadModelManifest, ensureFactionModels, initPortraits, setLang, T,
   };
   const ld = document.getElementById('load'); if (ld) ld.remove();
   NET.checkUrlInvite();

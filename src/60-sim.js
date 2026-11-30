@@ -2307,6 +2307,7 @@ function setupSkirmish(zoneIdx, playerFaction, diff, preset = 'classic', phase =
     ];
   }
 
+  if (typeof ensureFactionModels === 'function') ensureFactionModels(G.teams.map(t => t.faction));
   G.t = 0; G.winner = null; G.phase = phase; G.phaseT = 0; G._lastAtkAlert = -20;
 
   // Neutral Spikes & Garrisonable Buildings from map layout

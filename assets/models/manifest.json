@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "units": {
     "gdi_predator":     { "file": "gdi_predator.glb",     "scale": 2.50, "rotY": 1.5708 },
     "gdi_mammoth":      { "file": "gdi_mammoth.glb",      "scale": 3.35, "rotY": 1.5708 },

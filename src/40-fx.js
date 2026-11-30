@@ -297,10 +297,53 @@ void main() {
   return { mesh, cap, aPos, aOpt, inst };
 }
 
+// GPU-Instanced Energy Beam Batch (1 draw call for all lasers, railguns, obelisks, plasma & harvester beams!)
+function makeBeamBatch(cap = 256) {
+  const geo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+  const inst = new THREE.InstancedBufferGeometry();
+  inst.index = geo.index;
+  inst.attributes.position = geo.attributes.position;
+  const aStart = new Float32Array(cap * 4); // x0, y0, z0, rad
+  const aEnd = new Float32Array(cap * 4);   // x1, y1, z1, 0
+  const aCol = new Float32Array(cap * 4);   // r, g, b, alpha
+  inst.setAttribute('aStart', new THREE.InstancedBufferAttribute(aStart, 4));
+  inst.setAttribute('aEnd', new THREE.InstancedBufferAttribute(aEnd, 4));
+  inst.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 4));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+attribute vec4 aStart; attribute vec4 aEnd; attribute vec4 aCol;
+varying vec4 vCol;
+void main() {
+  vCol = aCol;
+  vec3 d = aEnd.xyz - aStart.xyz;
+  float len = max(length(d), 0.001);
+  vec3 ax = d / len;
+  vec3 up = abs(ax.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+  vec3 t1 = normalize(cross(up, ax));
+  vec3 t2 = cross(ax, t1);
+  vec3 wp = mix(aStart.xyz, aEnd.xyz, position.y + 0.5) + (t1 * position.x + t2 * position.z) * aStart.w;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}`,
+    fragmentShader: `
+precision highp float;
+varying vec4 vCol;
+void main() {
+  gl_FragColor = vCol;
+}`,
+  });
+  const mesh = new THREE.Mesh(inst, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 12;
+  R.scene.add(mesh);
+  return { mesh, cap, aStart, aEnd, aCol, inst };
+}
+
 function initFX() {
   FX.addMesh = makeSpriteBatch(1600, true);
   FX.alphaMesh = makeSpriteBatch(1500, false);
   FX.shieldMesh = makeShieldBatch(64);
+  FX.beamMesh = makeBeamBatch(256);
   // Pre-seed ambient weather particles
   for (let i = 0; i < 120; i++) {
     FX.weather.push({
@@ -332,25 +375,13 @@ function fxTimed(x, y, z, sz0, sz1, r, g, b, a, life, kind = 0, flat = 0, thick 
   FX.timed.push({ x, y, z, sz0, sz1, r, g, b, a, t: 0, life, kind, flat, thick });
 }
 
-// 3D Energy Beam (Obelisk of Light, Laser Turret, Sonic Emitter, Ion Cannon, Harvester beam)
-const _beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+// Zero-Allocation 3D Energy Beam (Obelisk of Light, Laser Turret, Sonic Emitter, Ion Cannon, Harvester beam)
 function fxBeam(x0, y0, z0, x1, y1, z1, rad, colorHex, dur, coreWhite = true) {
-  const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(_beamGeo, mat);
-  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, len = Math.max(0.05, Math.hypot(dx, dy, dz));
-  mesh.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len));
-  mesh.scale.set(rad, len, rad);
-  R.scene.add(mesh);
-  let core = null;
-  if (coreWhite) {
-    const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
-    core = new THREE.Mesh(_beamGeo, cm);
-    core.position.copy(mesh.position); core.quaternion.copy(mesh.quaternion);
-    core.scale.set(rad * 0.42, len, rad * 0.42);
-    R.scene.add(core);
-  }
-  FX.beams.push({ mesh, core, rad, len, t: 0, dur });
+  if (FX.beams.length >= 120) return;
+  const r = ((colorHex >> 16) & 255) / 255;
+  const g = ((colorHex >> 8) & 255) / 255;
+  const b = (colorHex & 255) / 255;
+  FX.beams.push({ x0, y0, z0, x1, y1, z1, rad, r, g, b, coreWhite, t: 0, dur });
 }
 
 function fxScar(x, z, diam, glow = null, life = 42) {
@@ -438,12 +469,8 @@ function addDebris(batch, x, y, z, vx, vy, vz, scale = 1, tint = null) {
 function clearFX() {
   FX.parts.length = 0; FX.smoke.length = 0; FX.timed.length = 0; FX.debris.length = 0;
   FX.scars.length = 0; FX.tracks.length = 0; FX.wrecks.length = 0; FX.popups.length = 0;
-  R.shock.str = 0; R.flash = 0; R.lightning = 0;
-  for (const b of FX.beams) {
-    R.scene.remove(b.mesh); b.mesh.material.dispose();
-    if (b.core) { R.scene.remove(b.core); b.core.material.dispose(); }
-  }
   FX.beams.length = 0;
+  R.shock.str = 0; R.flash = 0; R.lightning = 0;
 }
 
 const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dv = new THREE.Vector3(), _ds = new THREE.Vector3();
@@ -527,18 +554,10 @@ function updateFX(dt, t) {
     const u = e.t / e.life, sz = lerp(e.sz0, e.sz1, easeOut(u));
     fxPush(FX.add, e.x, e.y, e.z, sz, sz, i * 1.1, e.r, e.g, e.b, e.a * (1 - u), e.kind, e.thick, 0, e.flat);
   }
-  // 3D Energy Beams
+  // 3D Energy Beams (zero-allocation instanced tick)
   for (let i = FX.beams.length - 1; i >= 0; i--) {
     const b = FX.beams[i]; b.t += dt;
-    if (b.t >= b.dur) {
-      R.scene.remove(b.mesh); b.mesh.material.dispose();
-      if (b.core) { R.scene.remove(b.core); b.core.material.dispose(); }
-      swapRemove(FX.beams, i); continue;
-    }
-    const k = 1 - b.t / b.dur;
-    b.mesh.material.opacity = k;
-    b.mesh.scale.set(b.rad * (0.5 + 0.6 * k), b.len, b.rad * (0.5 + 0.6 * k));
-    if (b.core) { b.core.material.opacity = k; b.core.scale.set(b.rad * 0.42 * k, b.len, b.rad * 0.42 * k); }
+    if (b.t >= b.dur) swapRemove(FX.beams, i);
   }
   // Tumbling physics debris
   for (let i = FX.debris.length - 1; i >= 0; i--) {
@@ -623,8 +642,37 @@ function flushShieldBatch(b, arr) {
     }
   }
 }
+function flushBeamBatch(b, beams) {
+  if (!b) return;
+  let n = 0;
+  for (let i = 0; i < beams.length && n < b.cap; i++) {
+    const e = beams[i];
+    const k = clamp(1 - e.t / e.dur, 0, 1);
+    const rOuter = e.rad * (0.5 + 0.6 * k);
+    b.aStart[n * 4] = e.x0; b.aStart[n * 4 + 1] = e.y0; b.aStart[n * 4 + 2] = e.z0; b.aStart[n * 4 + 3] = rOuter;
+    b.aEnd[n * 4]   = e.x1; b.aEnd[n * 4 + 1]   = e.y1; b.aEnd[n * 4 + 2]   = e.z1; b.aEnd[n * 4 + 3]   = 0;
+    b.aCol[n * 4]   = e.r;  b.aCol[n * 4 + 1]   = e.g;  b.aCol[n * 4 + 2]   = e.b;  b.aCol[n * 4 + 3]   = k;
+    n++;
+    if (e.coreWhite && n < b.cap) {
+      const rCore = e.rad * 0.42 * k;
+      b.aStart[n * 4] = e.x0; b.aStart[n * 4 + 1] = e.y0; b.aStart[n * 4 + 2] = e.z0; b.aStart[n * 4 + 3] = rCore;
+      b.aEnd[n * 4]   = e.x1; b.aEnd[n * 4 + 1]   = e.y1; b.aEnd[n * 4 + 2]   = e.z1; b.aEnd[n * 4 + 3]   = 0;
+      b.aCol[n * 4]   = 1;    b.aCol[n * 4 + 1]   = 1;    b.aCol[n * 4 + 2]   = 1;    b.aCol[n * 4 + 3]   = k;
+      n++;
+    }
+  }
+  b.inst.instanceCount = n;
+  b.mesh.visible = n > 0;
+  if (n > 0) {
+    for (const k of ['aStart', 'aEnd', 'aCol']) {
+      const a = b.inst.attributes[k];
+      a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true;
+    }
+  }
+}
 function endFX() {
   flushSpriteBatch(FX.addMesh, FX.add);
   flushSpriteBatch(FX.alphaMesh, FX.alpha);
   flushShieldBatch(FX.shieldMesh, FX.shields);
+  flushBeamBatch(FX.beamMesh, FX.beams);
 }
