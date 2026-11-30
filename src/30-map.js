@@ -665,8 +665,52 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
     return true;
   }
 
+  function findFreeSpot(prefX, prefZ, maxRad = 8, avoidUnits = null, unitRad = 0.8) {
+    const px = clamp(prefX, -MAP_H + 1.5, MAP_H - 1.5);
+    const pz = clamp(prefZ, -MAP_H + 1.5, MAP_H - 1.5);
+    const crowded = (wx, wz) => {
+      if (!avoidUnits) return 0;
+      let pen = 0;
+      for (let i = 0; i < avoidUnits.length; i++) {
+        const o = avoidUnits[i];
+        if (o.dead || o.def.air) continue;
+        const minD = (o.rad || 0.7) + unitRad + 0.35;
+        const d2 = dist2(wx, wz, o.x, o.z);
+        if (d2 < minD * minD) pen += (minD - Math.sqrt(d2)) * 6.0 + 4.0;
+      }
+      return pen;
+    };
+    const [cx0, cz0] = toCell(px, pz);
+    if (!isBlocked(cx0, cz0) && crowded(px, pz) === 0) return [px, pz];
+    let bestX = px, bestZ = pz, bestScore = 1e9, foundAny = false;
+    for (let rad = 0; rad <= maxRad; rad++) {
+      for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+        if (rad > 0 && Math.abs(dx) !== rad && Math.abs(dz) !== rad) continue;
+        const gx = cx0 + dx, gz = cz0 + dz;
+        if (isBlocked(gx, gz)) continue;
+        const [wx, wz] = cellCenter(gx, gz);
+        if (Math.abs(wx) > MAP_H - 1.4 || Math.abs(wz) > MAP_H - 1.4) continue;
+        const sc = Math.hypot(wx - px, wz - pz) + crowded(wx, wz);
+        if (sc < bestScore) { bestScore = sc; bestX = wx; bestZ = wz; foundAny = true; }
+      }
+      if (foundAny && bestScore < rad + 1.4) break;
+    }
+    return [bestX, bestZ];
+  }
+
   function findPath(sx, sz, tx, tz) {
     let [gx0, gz0] = toCell(sx, sz), [gx1, gz1] = toCell(tx, tz);
+    let startSnapped = false;
+    if (isBlocked(gx0, gz0)) {
+      let found = false;
+      for (let rad = 1; rad <= 6 && !found; rad++) {
+        for (let dz = -rad; dz <= rad && !found; dz++) for (let dx = -rad; dx <= rad && !found; dx++) {
+          if (Math.abs(dx) !== rad && Math.abs(dz) !== rad) continue;
+          if (!isBlocked(gx0 + dx, gz0 + dz)) { gx0 += dx; gz0 += dz; found = true; startSnapped = true; }
+        }
+      }
+      if (!found) return [[tx, tz]];
+    }
     if (isBlocked(gx1, gz1)) {
       let found = false;
       for (let rad = 1; rad <= 6 && !found; rad++) {
@@ -677,8 +721,9 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
       }
       if (!found) return [[tx, tz]];
     }
-    if (gx0 === gx1 && gz0 === gz1) return [[tx, tz]];
-    if (lineClear(sx, sz, tx, tz)) return [[tx, tz]];
+    const [esx, esz] = startSnapped ? cellCenter(gx0, gz0) : [sx, sz];
+    if (gx0 === gx1 && gz0 === gz1) return startSnapped ? [[esx, esz], [tx, tz]] : [[tx, tz]];
+    if (lineClear(esx, esz, tx, tz)) return startSnapped ? [[esx, esz], [tx, tz]] : [[tx, tz]];
 
     _stamp = (_stamp + 1) & 65535; if (!_stamp) { _closed.fill(0); _stamp = 1; }
     const startIdx = gz0 * navW + gx0, goalIdx = gz1 * navW + gx1;
@@ -742,11 +787,11 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
       cur = _parent[cur];
     }
     raw.reverse();
-    if (!raw.length) return [[tx, tz]];
+    if (!raw.length) return startSnapped ? [[esx, esz], [tx, tz]] : [[tx, tz]];
     if (bestIdx === goalIdx) raw[raw.length - 1] = [tx, tz];
 
-    const out = [];
-    let ax = sx, az = sz, idx = 0;
+    const out = startSnapped ? [[esx, esz]] : [];
+    let ax = esx, az = esz, idx = 0;
     while (idx < raw.length) {
       let far = idx;
       for (let k = Math.min(raw.length - 1, idx + 8); k > idx; k--) {
@@ -763,7 +808,7 @@ function buildMap(seed, zoneIdx, matchMode = '1v1') {
     zone, zoneIdx: zIdx, seed, is2v2, isFFA, matchMode: mode, group, pieces, horizonMesh, pBase, eBase, bases,
     garrisonSpots, spikeSpots, fogMesh, fogTex, fogData,
     heightAt, roadFactor, riverFactor, tib, fissures, envLights,
-    navW, navH, staticBlock, dynBlock, isBlocked, markBuilding, canPlace, findPath, toCell,
+    navW, navH, staticBlock, dynBlock, isBlocked, markBuilding, canPlace, findPath, findFreeSpot, toCell,
   };
 }
 

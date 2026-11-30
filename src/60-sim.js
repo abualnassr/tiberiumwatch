@@ -274,8 +274,10 @@ function createBuilding(teamId, type, x, z, instant = false) {
   if (!instant) group.scale.set(1, 0.05, 1);
   R.scene.add(group);
   G.M.markBuilding(x, z, def.rad, true);
-  const rx = clamp(x + (x < 0 ? 3.2 : -3.2), -MAP_H + 2, MAP_H - 2);
-  const rz = clamp(z + (z > 0 ? -3.2 : 3.2), -MAP_H + 2, MAP_H - 2);
+  const rOff = type === 'factory' ? 4.6 : 3.6;
+  const rawRx = clamp(x + (x < 0 ? rOff : -rOff), -MAP_H + 2, MAP_H - 2);
+  const rawRz = clamp(z + (z > 0 ? -rOff : rOff), -MAP_H + 2, MAP_H - 2);
+  const [rx, rz] = G.M.findFreeSpot ? G.M.findFreeSpot(rawRx, rawRz, 7) : [rawRx, rawRz];
   const b = {
     id: G.nextId++, isBldg: true, team: teamId, faction: team.faction, type, name: fdef.name,
     x, y, z, rad: def.rad, hp: def.hp, maxHp: def.hp, armor: 'bldg',
@@ -296,8 +298,9 @@ function createBuilding(teamId, type, x, z, instant = false) {
   }
   if (type === 'refinery') {
     const hType = team.faction + '_harv';
-    const hx = clamp(x + (x < 0 ? 2.6 : -2.6), -MAP_H + 2, MAP_H - 2);
-    const hz = clamp(z + (z > 0 ? -2.6 : 2.6), -MAP_H + 2, MAP_H - 2);
+    const rawHx = clamp(x + (x < 0 ? 3.2 : -3.2), -MAP_H + 2, MAP_H - 2);
+    const rawHz = clamp(z + (z > 0 ? -3.2 : 3.2), -MAP_H + 2, MAP_H - 2);
+    const [hx, hz] = G.M.findFreeSpot ? G.M.findFreeSpot(rawHx, rawHz, 6, G.units, 0.85) : [rawHx, rawHz];
     const harv = spawnUnit(teamId, hType, hx, hz);
     if (harv) harv.harvState = 'seek';
   }
@@ -332,6 +335,9 @@ function createGarrison(x, z, urban = false) {
 
 function spawnUnit(teamId, type, x, z) {
   const team = G.teams[teamId], def = UDEF[type]; if (!def) return null;
+  if (!def.air && G.M && G.M.isBlocked(...G.M.toCell(x, z)) && G.M.findFreeSpot) {
+    [x, z] = G.M.findFreeSpot(x, z, 7, G.units, def.rad);
+  }
   const y = def.air ? G.M.heightAt(x, z) + 3.2 : G.M.heightAt(x, z);
   let maxHp = def.hp;
   // Apply already-researched armor/shield upgrades!
@@ -1249,12 +1255,20 @@ function updateProduction(team, dt) {
         item.prog = sat(item.prog + stepProg);
         if (item.prog >= 1) {
           q.splice(i, 1);
+          const dU = UDEF[item.type];
+          const uRad = dU ? dU.rad : 0.8;
           const dirX = prod.rallyX - prod.x, dirZ = prod.rallyZ - prod.z;
           const dl = Math.hypot(dirX, dirZ) || 1;
-          const sx = clamp(prod.x + (dirX / dl) * (prod.rad + 1.1) + rr(-0.5, 0.5), -MAP_H + 2, MAP_H - 2);
-          const sz = clamp(prod.z + (dirZ / dl) * (prod.rad + 1.1) + rr(-0.5, 0.5), -MAP_H + 2, MAP_H - 2);
+          const exitDist = prod.rad + Math.max(1.35, uRad + 0.65);
+          const prefX = clamp(prod.x + (dirX / dl) * exitDist, -MAP_H + 2, MAP_H - 2);
+          const prefZ = clamp(prod.z + (dirZ / dl) * exitDist, -MAP_H + 2, MAP_H - 2);
+          const [sx, sz] = (!dU || !dU.air) && G.M.findFreeSpot ? G.M.findFreeSpot(prefX, prefZ, 8, G.units, uRad) : [prefX, prefZ];
           const u = spawnUnit(team.id, item.type, sx, sz);
-          if (u && !u.def.harv) issueMove([u], prod.rallyX + rr(-1.4, 1.4), prod.rallyZ + rr(-1.4, 1.4), true);
+          if (u && !u.def.harv) {
+            const rawRx = prod.rallyX + rr(-1.5, 1.5), rawRz = prod.rallyZ + rr(-1.5, 1.5);
+            const [gx, gz] = !u.def.air && G.M.findFreeSpot ? G.M.findFreeSpot(rawRx, rawRz, 6, G.units, uRad) : [rawRx, rawRz];
+            issueMove([u], gx, gz, true);
+          }
           if (team.id === G.myTeam) {
             const dU = UDEF[item.type];
             if (dU.epic) evaAlert(dU.name.toUpperCase() + ' EPIC UNIT ONLINE!', factionHex(team.faction), 'super', 'Epic unit deployed.');
@@ -1788,11 +1802,38 @@ function updateUnits(dt) {
       }
     }
 
+    const ox = u.x, oz = u.z;
     const nx = clamp(u.x + (mx + sx) * dt, -MAP_H + 1.2, MAP_H - 1.2);
     const nz = clamp(u.z + (mz + sz) * dt, -MAP_H + 1.2, MAP_H - 1.2);
-    if (u.def.air || !G.M.isBlocked(...G.M.toCell(nx, nz))) { u.x = nx; u.z = nz; }
-    else if (!G.M.isBlocked(...G.M.toCell(nx, u.z))) u.x = nx;
-    else if (!G.M.isBlocked(...G.M.toCell(u.x, nz))) u.z = nz;
+    if (u.def.air) { u.x = nx; u.z = nz; }
+    else {
+      const curBlocked = G.M.isBlocked(...G.M.toCell(u.x, u.z));
+      if (!G.M.isBlocked(...G.M.toCell(nx, nz))) { u.x = nx; u.z = nz; }
+      else if (!G.M.isBlocked(...G.M.toCell(nx, u.z))) u.x = nx;
+      else if (!G.M.isBlocked(...G.M.toCell(u.x, nz))) u.z = nz;
+      else if (curBlocked && G.M.findFreeSpot) {
+        const [fx, fz] = G.M.findFreeSpot(u.x, u.z, 6);
+        const ex = fx - u.x, ez = fz - u.z, ed = Math.hypot(ex, ez) || 1;
+        const step = Math.max(u.def.spd, 2.8) * dt;
+        u.x = clamp(u.x + (ex / ed) * Math.min(step, ed), -MAP_H + 1.2, MAP_H - 1.2);
+        u.z = clamp(u.z + (ez / ed) * Math.min(step, ed), -MAP_H + 1.2, MAP_H - 1.2);
+      }
+      if (isMoving && u.path.length) {
+        const moved = Math.hypot(u.x - ox, u.z - oz);
+        if (moved < u.def.spd * dt * 0.12) {
+          u.stuckT = (u.stuckT || 0) + dt;
+          if (u.stuckT > 0.55) {
+            u.stuckT = 0;
+            const end = u.path[u.path.length - 1];
+            u.path = G.M.findPath(u.x, u.z, end[0], end[1]);
+          }
+        } else {
+          u.stuckT = 0;
+        }
+      } else {
+        u.stuckT = 0;
+      }
+    }
     u.y = u.def.air ? (G.M.heightAt(u.x, u.z) + 3.2 + Math.sin(G.t * 3 + u.ph) * 0.18) : G.M.heightAt(u.x, u.z);
   }
   for (let i = G.units.length - 1; i >= 0; i--) if (G.units[i].dead) swapRemove(G.units, i);
