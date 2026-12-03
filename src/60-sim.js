@@ -1786,25 +1786,79 @@ function updateUnits(dt) {
       }
     }
 
-    // Local separation steering + heavy walker/tank infantry crushing!
-    let sx = 0, sz = 0;
+    // Recast/DetourCrowd-style Predictive RVO Crowd Avoidance + overlap separation + infantry crushing!
+    let sx = 0, sz = 0, rvoX = 0, rvoZ = 0, goalBlockedByAlly = false;
+    const effSpd = isMoving ? (u.def.spd * (u.reverse ? 0.68 : 1.0)) : 0;
+    const dirX = effSpd > 1e-4 ? mx / effSpd : 0;
+    const dirZ = effSpd > 1e-4 ? mz / effSpd : 0;
+    const finalWp = (isMoving && u.path.length === 1) ? u.path[0] : null;
     for (const o of G.units) {
       if (o === u || o.dead || o.def.air !== u.def.air || o.jumpT > 0) continue;
       const dx = u.x - o.x, dz = u.z - o.z, d2 = dx * dx + dz * dz;
       const minD = u.rad + o.rad + 0.16;
+      const lookR = minD * 2.85;
+      if (d2 >= lookR * lookR) continue;
       if (d2 < minD * minD && d2 > 1e-5) {
         if (u.def.crush && isEnemy(u.team, o.team) && o.def.armor === 'inf' && d2 < (u.rad * 1.1) * (u.rad * 1.1)) {
           damageEntity(o, 999, 'cannon', u.team, u.id);
           continue;
         }
-        const d = Math.sqrt(d2), push = (minD - d) * 3.8;
-        sx += (dx / d) * push; sz += (dz / d) * push;
+        const d = Math.sqrt(d2), invD = 1 / d;
+        const push = (minD - d) * 3.8;
+        sx += dx * invD * push; sz += dz * invD * push;
+        // Soft formation arrival: if a friendly idle unit already occupies our final goal cell, settle cleanly!
+        if (finalWp && o.team === u.team && o.order === 'idle' && dist2(o.x, o.z, finalWp[0], finalWp[1]) < (minD + 0.55) * (minD + 0.55)) {
+          goalBlockedByAlly = true;
+        }
+        continue;
       }
+      // Predictive RVO: compute time-to-closest-approach along relative velocity and steer smoothly around!
+      if (isMoving && effSpd > 0.2 && !u.def.air) {
+        const rx = o.x - u.x, rz = o.z - u.z; // vector u -> o
+        const oMoving = (o.vx * o.vx + o.vz * o.vz) > 0.08;
+        const rvx = mx - (o.vx || 0), rvz = mz - (o.vz || 0);
+        const rv2 = rvx * rvx + rvz * rvz;
+        if (rv2 > 0.04) {
+          const tca = clamp((rx * rvx + rz * rvz) / rv2, 0, 1.15);
+          if (tca > 0.001) {
+            const cx = rx - rvx * tca, cz = rz - rvz * tca;
+            const avoidR = minD * 1.14;
+            const cd2 = cx * cx + cz * cz;
+            if (cd2 < avoidR * avoidR) {
+              const cd = Math.sqrt(cd2);
+              // Consistent right-hand tangential passing bias (eliminates head-on deadlocks!)
+              const tx = -dirZ, tz = dirX; // right-hand perpendicular to u's desired velocity
+              const side = (cx * tx + cz * tz);
+              const sign = Math.abs(side) < 0.06 ? 1 : (side > 0 ? -1 : 1);
+              const urgency = (1 - tca / 1.15) * (1 - cd / avoidR);
+              const recip = oMoving ? 0.62 : 1.05; // reciprocal share vs full steer around stationary unit
+              const w = urgency * recip * effSpd * 1.35;
+              rvoX += tx * sign * w;
+              rvoZ += tz * sign * w;
+            }
+          }
+        }
+      }
+    }
+    // Clamp combined RVO + desired velocity so units glide smoothly without overspeeding
+    let vxCmd = mx + rvoX, vzCmd = mz + rvoZ;
+    if (isMoving && effSpd > 0.1) {
+      const vLen = Math.hypot(vxCmd, vzCmd);
+      if (vLen > effSpd * 1.08) { const s = (effSpd * 1.08) / vLen; vxCmd *= s; vzCmd *= s; }
+    }
+    if (goalBlockedByAlly && finalWp && dist2(u.x, u.z, finalWp[0], finalWp[1]) < (u.rad * 2.5 + 0.8) * (u.rad * 2.5 + 0.8)) {
+      u.settleT = (u.settleT || 0) + dt;
+      if (u.settleT > 0.32) {
+        u.path.length = 0; u.settleT = 0;
+        if (u.order === 'move' || u.order === 'attackMove') { u.order = 'idle'; u.reverse = false; }
+      }
+    } else {
+      u.settleT = 0;
     }
 
     const ox = u.x, oz = u.z;
-    const nx = clamp(u.x + (mx + sx) * dt, -MAP_H + 1.2, MAP_H - 1.2);
-    const nz = clamp(u.z + (mz + sz) * dt, -MAP_H + 1.2, MAP_H - 1.2);
+    const nx = clamp(u.x + (vxCmd + sx) * dt, -MAP_H + 1.2, MAP_H - 1.2);
+    const nz = clamp(u.z + (vzCmd + sz) * dt, -MAP_H + 1.2, MAP_H - 1.2);
     if (u.def.air) { u.x = nx; u.z = nz; }
     else {
       const curBlocked = G.M.isBlocked(...G.M.toCell(u.x, u.z));
@@ -1834,6 +1888,9 @@ function updateUnits(dt) {
         u.stuckT = 0;
       }
     }
+    const invDt = 1 / Math.max(dt, 0.005);
+    u.vx = (u.x - ox) * invDt;
+    u.vz = (u.z - oz) * invDt;
     u.y = u.def.air ? (G.M.heightAt(u.x, u.z) + 3.2 + Math.sin(G.t * 3 + u.ph) * 0.18) : G.M.heightAt(u.x, u.z);
   }
   for (let i = G.units.length - 1; i >= 0; i--) if (G.units[i].dead) swapRemove(G.units, i);

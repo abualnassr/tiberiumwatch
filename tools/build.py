@@ -28,6 +28,9 @@ def three_classic():
 
 def game():
     parts = []
+    meshopt = os.path.join(ROOT, 'vendor', 'meshopt_decoder.js')
+    if os.path.exists(meshopt):
+        parts.append('/* === vendor/meshopt_decoder.js (MIT, zeux/meshoptimizer) === */\n' + open(meshopt, encoding='utf-8').read())
     for path in sorted(glob.glob(os.path.join(ROOT, 'src', '*.js'))):
         parts.append('/* === ' + os.path.basename(path) + ' === */\n' + open(path, encoding='utf-8').read())
     code = "(function(){\n'use strict';\n" + '\n'.join(parts) + '\n})();'

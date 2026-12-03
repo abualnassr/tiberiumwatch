@@ -1,50 +1,229 @@
 {
-  "version": 6,
+  "version": 7,
   "units": {
-    "gdi_predator":     { "file": "gdi_predator.glb",     "scale": 2.50, "rotY": 1.5708 },
-    "gdi_mammoth":      { "file": "gdi_mammoth.glb",      "scale": 3.35, "rotY": 1.5708 },
-    "gdi_jugg":         { "file": "gdi_jugg.glb",         "scale": 3.15, "rotY": 0 },
-    "gdi_orca":         { "file": "gdi_orca.glb",         "scale": 2.60, "rotY": 1.5708 },
-    "gdi_marv":         { "file": "gdi_marv.glb",         "scale": 4.70, "rotY": 1.5708 },
-    "gdi_harv":         { "file": "gdi_harv.glb",         "scale": 2.65, "rotY": 1.5708 },
-    "gdi_pitbull":      { "file": "gdi_pitbull.glb",      "scale": 2.05, "rotY": 1.5708 },
-    "gdi_surveyor":     { "file": "gdi_surveyor.glb",     "scale": 2.35, "rotY": 1.5708 },
-    "gdi_mcv":          { "file": "gdi_mcv.glb",          "scale": 3.85, "rotY": 1.5708 },
-    "nod_scorpion":     { "file": "nod_scorpion.glb",     "scale": 2.35, "rotY": 1.5708 },
-    "nod_avatar":       { "file": "nod_avatar.glb",       "scale": 3.45, "rotY": 0 },
-    "nod_venom":        { "file": "nod_venom.glb",        "scale": 2.45, "rotY": 1.5708 },
-    "nod_redeemer":     { "file": "nod_redeemer.glb",     "scale": 4.65, "rotY": 0 },
-    "nod_harv":         { "file": "nod_harv.glb",         "scale": 2.65, "rotY": 1.5708 },
-    "nod_bike":         { "file": "nod_bike.glb",         "scale": 1.85, "rotY": 1.5708 },
-    "nod_stealth":      { "file": "nod_stealth.glb",      "scale": 2.45, "rotY": 1.5708 },
-    "nod_flame":        { "file": "nod_flame.glb",        "scale": 2.65, "rotY": 1.5708 },
-    "nod_emissary":     { "file": "nod_emissary.glb",     "scale": 2.35, "rotY": 1.5708 },
-    "nod_mcv":          { "file": "nod_mcv.glb",          "scale": 3.85, "rotY": 1.5708 },
-    "scrin_tripod":     { "file": "scrin_tripod.glb",     "scale": 3.50, "rotY": 0 },
-    "scrin_stormrider": { "file": "scrin_stormrider.glb", "scale": 2.65, "rotY": 1.5708 },
-    "scrin_hexapod":    { "file": "scrin_hexapod.glb",    "scale": 4.70, "rotY": 0 },
-    "scrin_harv":       { "file": "scrin_harv.glb",       "scale": 2.65, "rotY": 0, "yOff": 0.22 },
-    "scrin_seeker":     { "file": "scrin_seeker.glb",     "scale": 2.25, "rotY": 1.5708, "yOff": 0.22 },
-    "scrin_devourer":   { "file": "scrin_devourer.glb",   "scale": 2.75, "rotY": 0, "yOff": 0.22 },
-    "scrin_explorer":   { "file": "scrin_explorer.glb",   "scale": 2.45, "rotY": 1.5708, "yOff": 0.25 },
-    "scrin_mcv":        { "file": "scrin_mcv.glb",        "scale": 4.10, "rotY": 1.5708, "yOff": 0.45 },
-    "gdi_rifle":        { "file": "gdi_rifle.glb",        "scale": 0.98, "rotY": 0 },
-    "gdi_missile":      { "file": "gdi_missile.glb",      "scale": 1.00, "rotY": 0 },
-    "gdi_zone":         { "file": "gdi_zone.glb",         "scale": 1.18, "rotY": 0 },
-    "gdi_commando":     { "file": "gdi_commando.glb",     "scale": 1.38, "rotY": 0 },
-    "gdi_eng":          { "file": "gdi_eng.glb",          "scale": 1.08, "rotY": 0 },
-    "nod_militant":     { "file": "nod_militant.glb",     "scale": 0.98, "rotY": 0 },
-    "nod_rocket":       { "file": "nod_rocket.glb",       "scale": 1.00, "rotY": 0 },
-    "nod_blackhand":    { "file": "nod_blackhand.glb",    "scale": 1.20, "rotY": 0 },
-    "nod_commando":     { "file": "nod_commando.glb",     "scale": 1.38, "rotY": 0 },
-    "nod_eng":          { "file": "nod_eng.glb",          "scale": 1.08, "rotY": 0 },
-    "scrin_buzzer":     { "file": "scrin_buzzer.glb",     "scale": 0.88, "rotY": 0, "yOff": 0.22 },
-    "scrin_disint":     { "file": "scrin_disint.glb",     "scale": 0.98, "rotY": 0 },
-    "scrin_shock":      { "file": "scrin_shock.glb",      "scale": 1.20, "rotY": 0 },
-    "scrin_mastermind": { "file": "scrin_mastermind.glb", "scale": 1.45, "rotY": 0 },
-    "scrin_eng":        { "file": "scrin_eng.glb",        "scale": 1.08, "rotY": 0 }
+    "gdi_predator": {
+      "file": "gdi_predator.glb",
+      "scale": 2.5,
+      "rotY": 1.5708
+    },
+    "gdi_mammoth": {
+      "file": "gdi_mammoth.glb",
+      "scale": 3.35,
+      "rotY": 1.5708
+    },
+    "gdi_jugg": {
+      "file": "gdi_jugg.glb",
+      "scale": 3.15,
+      "rotY": 0
+    },
+    "gdi_orca": {
+      "file": "gdi_orca.glb",
+      "scale": 2.6,
+      "rotY": 1.5708
+    },
+    "gdi_marv": {
+      "file": "gdi_marv.glb",
+      "scale": 4.7,
+      "rotY": 1.5708
+    },
+    "gdi_harv": {
+      "file": "gdi_harv.glb",
+      "scale": 2.65,
+      "rotY": 1.5708
+    },
+    "gdi_pitbull": {
+      "file": "gdi_pitbull.glb",
+      "scale": 2.05,
+      "rotY": 1.5708
+    },
+    "gdi_surveyor": {
+      "file": "gdi_surveyor.glb",
+      "scale": 2.35,
+      "rotY": 1.5708
+    },
+    "gdi_mcv": {
+      "file": "gdi_mcv.glb",
+      "scale": 3.85,
+      "rotY": 1.5708
+    },
+    "nod_scorpion": {
+      "file": "nod_scorpion.glb",
+      "scale": 2.35,
+      "rotY": 1.5708
+    },
+    "nod_avatar": {
+      "file": "nod_avatar.glb",
+      "scale": 3.45,
+      "rotY": 0
+    },
+    "nod_venom": {
+      "file": "nod_venom.glb",
+      "scale": 2.45,
+      "rotY": 1.5708
+    },
+    "nod_redeemer": {
+      "file": "nod_redeemer.glb",
+      "scale": 4.65,
+      "rotY": 0
+    },
+    "nod_harv": {
+      "file": "nod_harv.glb",
+      "scale": 2.65,
+      "rotY": 1.5708
+    },
+    "nod_bike": {
+      "file": "nod_bike.glb",
+      "scale": 1.85,
+      "rotY": 1.5708
+    },
+    "nod_stealth": {
+      "file": "nod_stealth.glb",
+      "scale": 2.45,
+      "rotY": 1.5708
+    },
+    "nod_flame": {
+      "file": "nod_flame.glb",
+      "scale": 2.65,
+      "rotY": 1.5708
+    },
+    "nod_emissary": {
+      "file": "nod_emissary.glb",
+      "scale": 2.35,
+      "rotY": 1.5708
+    },
+    "nod_mcv": {
+      "file": "nod_mcv.glb",
+      "scale": 3.85,
+      "rotY": 1.5708
+    },
+    "scrin_tripod": {
+      "file": "scrin_tripod.glb",
+      "scale": 3.5,
+      "rotY": 0
+    },
+    "scrin_stormrider": {
+      "file": "scrin_stormrider.glb",
+      "scale": 2.65,
+      "rotY": 1.5708
+    },
+    "scrin_hexapod": {
+      "file": "scrin_hexapod.glb",
+      "scale": 4.7,
+      "rotY": 0
+    },
+    "scrin_harv": {
+      "file": "scrin_harv.glb",
+      "scale": 2.65,
+      "rotY": 0,
+      "yOff": 0.22
+    },
+    "scrin_seeker": {
+      "file": "scrin_seeker.glb",
+      "scale": 2.25,
+      "rotY": 1.5708,
+      "yOff": 0.22
+    },
+    "scrin_devourer": {
+      "file": "scrin_devourer.glb",
+      "scale": 2.75,
+      "rotY": 0,
+      "yOff": 0.22
+    },
+    "scrin_explorer": {
+      "file": "scrin_explorer.glb",
+      "scale": 2.45,
+      "rotY": 1.5708,
+      "yOff": 0.25
+    },
+    "scrin_mcv": {
+      "file": "scrin_mcv.glb",
+      "scale": 4.1,
+      "rotY": 1.5708,
+      "yOff": 0.45
+    },
+    "gdi_rifle": {
+      "file": "gdi_rifle.glb",
+      "scale": 0.98,
+      "rotY": 0
+    },
+    "gdi_missile": {
+      "file": "gdi_missile.glb",
+      "scale": 1.0,
+      "rotY": 0
+    },
+    "gdi_zone": {
+      "file": "gdi_zone.glb",
+      "scale": 1.18,
+      "rotY": 0
+    },
+    "gdi_commando": {
+      "file": "gdi_commando.glb",
+      "scale": 1.38,
+      "rotY": 0
+    },
+    "gdi_eng": {
+      "file": "gdi_eng.glb",
+      "scale": 1.08,
+      "rotY": 0
+    },
+    "nod_militant": {
+      "file": "nod_militant.glb",
+      "scale": 0.98,
+      "rotY": 0
+    },
+    "nod_rocket": {
+      "file": "nod_rocket.glb",
+      "scale": 1.0,
+      "rotY": 0
+    },
+    "nod_blackhand": {
+      "file": "nod_blackhand.glb",
+      "scale": 1.2,
+      "rotY": 0
+    },
+    "nod_commando": {
+      "file": "nod_commando.glb",
+      "scale": 1.38,
+      "rotY": 0
+    },
+    "nod_eng": {
+      "file": "nod_eng.glb",
+      "scale": 1.08,
+      "rotY": 0
+    },
+    "scrin_buzzer": {
+      "file": "scrin_buzzer.glb",
+      "scale": 0.88,
+      "rotY": 0,
+      "yOff": 0.22
+    },
+    "scrin_disint": {
+      "file": "scrin_disint.glb",
+      "scale": 0.98,
+      "rotY": 0
+    },
+    "scrin_shock": {
+      "file": "scrin_shock.glb",
+      "scale": 1.2,
+      "rotY": 0
+    },
+    "scrin_mastermind": {
+      "file": "scrin_mastermind.glb",
+      "scale": 1.45,
+      "rotY": 0
+    },
+    "scrin_eng": {
+      "file": "scrin_eng.glb",
+      "scale": 1.08,
+      "rotY": 0
+    }
   },
   "buildings": {
-    "gdi:cyard": { "file": "bldg_gdi_cyard.glb", "scale": 5.50, "rotY": 0, "yOff": -0.02 }
+    "gdi:cyard": {
+      "file": "bldg_gdi_cyard.glb",
+      "scale": 5.5,
+      "rotY": 0,
+      "yOff": -0.02
+    }
   }
 }

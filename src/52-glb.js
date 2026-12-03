@@ -128,11 +128,29 @@ async function parseGLBToPBRParts(buf, targetSpan = 2.4) {
 
   const compSize = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
   const typeCount = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+  const bvCache = {};
+  const hasMeshopt = (json.bufferViews || []).some(bv => bv.extensions && bv.extensions.EXT_meshopt_compression);
+  if (hasMeshopt && typeof MeshoptDecoder !== 'undefined' && MeshoptDecoder.ready) await MeshoptDecoder.ready;
+  const getBV = bvIdx => {
+    if (bvCache[bvIdx]) return bvCache[bvIdx];
+    const bv = json.bufferViews[bvIdx];
+    const ext = bv.extensions && bv.extensions.EXT_meshopt_compression;
+    if (ext) {
+      const src = new Uint8Array(bin.buffer, bin.byteOffset + (ext.byteOffset || 0), ext.byteLength);
+      const dst = new Uint8Array(ext.count * ext.byteStride);
+      MeshoptDecoder.decodeGltfBuffer(dst, ext.count, ext.byteStride, src, ext.mode, ext.filter || 'NONE');
+      bvCache[bvIdx] = { dv: new DataView(dst.buffer, dst.byteOffset, dst.byteLength), base: 0 };
+    } else {
+      bvCache[bvIdx] = { dv, base: bin.byteOffset + (bv.byteOffset || 0) };
+    }
+    return bvCache[bvIdx];
+  };
   const readAcc = idx => {
     const acc = json.accessors[idx], bv = json.bufferViews[acc.bufferView];
+    const { dv: bdv, base: bvBase } = getBV(acc.bufferView);
     const cnt = acc.count, nc = typeCount[acc.type] || 1, cs = compSize[acc.componentType] || 4;
     const stride = bv.byteStride || (nc * cs);
-    const base = bin.byteOffset + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+    const base = bvBase + (acc.byteOffset || 0);
     const ct = acc.componentType, norm = !!acc.normalized;
     const nScale = norm ? (ct === 5120 ? 1 / 127 : ct === 5121 ? 1 / 255 : ct === 5122 ? 1 / 32767 : 1 / 65535) : 1;
     const out = new Float32Array(cnt * nc);
@@ -141,12 +159,12 @@ async function parseGLBToPBRParts(buf, targetSpan = 2.4) {
       for (let j = 0; j < nc; j++) {
         const q = p + j * cs;
         let v = 0;
-        if (ct === 5126) v = dv.getFloat32(q, true);
-        else if (ct === 5123) v = dv.getUint16(q, true);
-        else if (ct === 5122) v = dv.getInt16(q, true);
-        else if (ct === 5120) v = dv.getInt8(q);
-        else if (ct === 5121) v = dv.getUint8(q);
-        else if (ct === 5125) v = dv.getUint32(q, true);
+        if (ct === 5126) v = bdv.getFloat32(q, true);
+        else if (ct === 5123) v = bdv.getUint16(q, true);
+        else if (ct === 5122) v = bdv.getInt16(q, true);
+        else if (ct === 5120) v = bdv.getInt8(q);
+        else if (ct === 5121) v = bdv.getUint8(q);
+        else if (ct === 5125) v = bdv.getUint32(q, true);
         if (norm) v = ct === 5120 || ct === 5122 ? Math.max(-1, v * nScale) : v * nScale;
         out[i * nc + j] = v;
       }
@@ -155,23 +173,34 @@ async function parseGLBToPBRParts(buf, targetSpan = 2.4) {
   };
   const readIdx = idx => {
     const acc = json.accessors[idx], bv = json.bufferViews[acc.bufferView];
+    const { dv: bdv, base: bvBase } = getBV(acc.bufferView);
     const cnt = acc.count, ct = acc.componentType, cs = compSize[ct] || 2;
     const stride = bv.byteStride || cs;
-    const base = bin.byteOffset + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+    const base = bvBase + (acc.byteOffset || 0);
     const out = new Uint32Array(cnt);
     for (let i = 0; i < cnt; i++) {
       const q = base + i * stride;
-      out[i] = ct === 5123 ? dv.getUint16(q, true) : ct === 5125 ? dv.getUint32(q, true) : dv.getUint8(q);
+      out[i] = ct === 5123 ? bdv.getUint16(q, true) : ct === 5125 ? bdv.getUint32(q, true) : bdv.getUint8(q);
     }
     return out;
   };
 
-  // Decode glTF PBR materials with embedded textures (WebP / JPEG / PNG)
+  // Decode glTF PBR materials with embedded textures (WebP / JPEG / PNG + KHR_texture_transform)
   const texCache = {};
-  const getTex = async (idx, srgb) => {
-    if (idx === undefined) return null;
-    const ck = idx + '_' + (srgb ? 's' : 'l');
-    if (texCache[ck] === undefined) texCache[ck] = await decodeGLBTexture(bin, json, idx, srgb);
+  const getTex = async (texInfo, srgb) => {
+    if (!texInfo || texInfo.index === undefined) return null;
+    const idx = texInfo.index;
+    const tt = texInfo.extensions && texInfo.extensions.KHR_texture_transform;
+    const ck = idx + '_' + (srgb ? 's' : 'l') + (tt ? ('_' + JSON.stringify(tt)) : '');
+    if (texCache[ck] === undefined) {
+      const tex = await decodeGLBTexture(bin, json, idx, srgb);
+      if (tex && tt) {
+        if (tt.offset) tex.offset.set(tt.offset[0], tt.offset[1]);
+        if (tt.scale) tex.repeat.set(tt.scale[0], tt.scale[1]);
+        if (tt.rotation) tex.rotation = -tt.rotation;
+      }
+      texCache[ck] = tex;
+    }
     return texCache[ck];
   };
   const matCache = {};
@@ -181,10 +210,10 @@ async function parseGLBToPBRParts(buf, targetSpan = 2.4) {
     const mt = (mi !== undefined && json.materials) ? json.materials[mi] : null;
     const pbr = (mt && mt.pbrMetallicRoughness) || {};
     const bc = pbr.baseColorFactor || [1, 1, 1, 1];
-    const map = pbr.baseColorTexture ? await getTex(pbr.baseColorTexture.index, true) : null;
-    const mrTex = pbr.metallicRoughnessTexture ? await getTex(pbr.metallicRoughnessTexture.index, false) : null;
-    const nrmTex = mt && mt.normalTexture ? await getTex(mt.normalTexture.index, false) : null;
-    const emTex = mt && mt.emissiveTexture ? await getTex(mt.emissiveTexture.index, true) : null;
+    const map = pbr.baseColorTexture ? await getTex(pbr.baseColorTexture, true) : null;
+    const mrTex = pbr.metallicRoughnessTexture ? await getTex(pbr.metallicRoughnessTexture, false) : null;
+    const nrmTex = mt && mt.normalTexture ? await getTex(mt.normalTexture, false) : null;
+    const emTex = mt && mt.emissiveTexture ? await getTex(mt.emissiveTexture, true) : null;
     const ef = (mt && mt.emissiveFactor) || (emTex ? [1, 1, 1] : [0, 0, 0]);
     const mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(bc[0], bc[1], bc[2]),

@@ -85,11 +85,11 @@ Built to load fast and stay silky smooth during massive late-game clashes withou
 
 | Optimization | Impact |
 |---|---|
-| **Lossless Geometry Quantization + WebP PBR** (`tools/quant_glb.py`) | Packs all 43 `.glb` models with `INT16` positions, `INT8` normals, `UINT16` UVs/indices & WebP PBR maps — **1.96× smaller** (`17.46 MB` → **`8.91 MB`** raw / **`7.17 MB`** gzip). |
-| **True Indexed GPU `BufferGeometry`** | Decodes quantized accessors directly into indexed vertex buffers — **~40–60% less vertex VRAM** and faster parse times. |
-| **Faction-First Priority Wave Streaming** | Streams active match factions first (HQ + starter units in Wave 1), cutting 1v1 first-visit transfer to **`~5.24 MB`** gzipped while lazy-loading the 3rd faction on demand. |
-| **Persistent Browser `Cache API`** | Versioned `tw-models-v6` cache with automatic stale-version pruning — **`0 MB` model network transfer** on repeat visits. |
-| **GPU-Instanced Energy Beam Batch** | Renders up to 256 simultaneous laser, railgun, obelisk, harvester, and lightning segments in **1 single GPU draw call** with zero per-shot allocations. |
+| **`meshoptimizer` (`EXT_meshopt_compression`) + WebP PBR** | Packs all 43 `.glb` models with vertex-cache/overdraw/fetch reordering, octahedral normals, `EXT_meshopt_compression`, and WebP PBR maps — **2.6× smaller** (`17.46 MB` → **`6.73 MB`** raw / **`6.38 MB`** gzip) + faster mobile GPU shading. |
+| **True Indexed GPU `BufferGeometry`** | Decodes meshopt-compressed quantized accessors directly into indexed vertex buffers with `KHR_texture_transform` — **~40–60% less vertex VRAM**. |
+| **Faction-First Priority Wave Streaming** | Streams active match factions first (HQ + starter units in Wave 1), cutting 1v1 first-visit transfer to **`~4.7 MB`** gzipped while lazy-loading the 3rd faction on demand. |
+| **Persistent Browser `Cache API`** | Versioned `tw-models-v7` cache with automatic stale-version pruning — **`0 MB` model network transfer** on repeat visits. |
+| **GPU-Instanced Beam Batch & RVO Crowd Steering** | Renders up to 256 simultaneous energy/lightning beams in **1 GPU draw call**, while Recast-style predictive RVO steering keeps multi-tank armies flowing cleanly past each other. |
 
 ---
 
