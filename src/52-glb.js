@@ -409,6 +409,7 @@ let _manifestMetaPromise = null;
 let _modelCache = null;
 const _inflightGLB = {};
 const WAVE1_RE = /(cyard|harv|rifle|militant|buzzer|predator|scorpion|seeker|eng)$/;
+const WAVE1_BLDG_RE = /:(cyard|power|refinery|barracks|factory)$/;
 
 async function getManifestMeta() {
   if (_manifestMeta) return _manifestMeta;
@@ -481,7 +482,9 @@ async function ensureFactionModels(factions = null) {
   const active = new Set((factions && factions.length) ? factions : ['gdi', 'nod', 'scrin']);
   const wave1 = [], wave2 = [];
   for (const [k, cfg] of Object.entries(man.buildings || {})) {
-    if (active.has(entryFaction(k))) wave1.push(['bldg', k, cfg]);
+    if (!active.has(entryFaction(k))) continue;
+    if (WAVE1_BLDG_RE.test(k)) wave1.push(['bldg', k, cfg]);
+    else wave2.push(['bldg', k, cfg]);
   }
   for (const [k, cfg] of Object.entries(man.units || {})) {
     if (!active.has(entryFaction(k))) continue;

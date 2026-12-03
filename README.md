@@ -11,7 +11,7 @@
 <p>
   <a href="https://abualnassr.github.io/tiberiumwatch/"><img src="https://img.shields.io/badge/▶_PLAY_LIVE_DEMO-FFD400?style=for-the-badge&logo=googlechrome&logoColor=141619" alt="Play Live Demo" /></a>
   <a href="#shaders"><img src="https://img.shields.io/badge/WebGL_2_%2B_GLSL-141619?style=for-the-badge&logo=webgl&logoColor=FFD400" alt="WebGL 2 + GLSL" /></a>
-  <a href="#factions"><img src="https://img.shields.io/badge/42%2F42_PBR_Units-141619?style=for-the-badge&logo=threedotjs&logoColor=FFD400" alt="42 PBR Units" /></a>
+  <a href="#factions"><img src="https://img.shields.io/badge/75%2F75_PBR_Models-141619?style=for-the-badge&logo=threedotjs&logoColor=FFD400" alt="75 Full PBR Models" /></a>
   <a href="#highlights"><img src="https://img.shields.io/badge/WebRTC_P2P-141619?style=for-the-badge&logo=webrtc&logoColor=FFD400" alt="WebRTC P2P" /></a>
   <a href="#screenshots"><img src="https://img.shields.io/badge/EN_%2F_AR_RTL-141619?style=for-the-badge&logoColor=FFD400" alt="English and Arabic RTL" /></a>
 </p>
@@ -26,8 +26,8 @@
 
 ## ✨ Highlights
 
-- 🎮 **Zero-Install Instant Play** — Boots playable in under a second (`~326 KB` gzipped core) right in any WebGL 2 desktop or mobile browser.
-- 🛡️ **3 Asymmetric Factions · 42 PBR 3D Units + Hero & Epic Units** — Full **GDI**, **Nod**, and **Scrin** rosters with custom PBR `.glb` models, live-rendered 3D unit portraits, distinct tech trees, upgrades, commander powers, and superweapons.
+- 🎮 **Zero-Install Instant Play** — Boots playable in under a second (`~330 KB` gzipped core) right in any WebGL 2 desktop or mobile browser.
+- 🛡️ **100% PBR 3D Roster (`42/42` Units + `33/33` Buildings)** — Full **GDI**, **Nod**, and **Scrin** bases, defenses, superweapons, infantry, vehicles, aircraft, Hero & Epic units with custom PBR `.glb` models and live-rendered 3D sidebar portraits.
 - 🎨 **Custom GLSL Shader & Diorama Post-Processing Pipeline** — World-space dunes/mudcracks/strata, refractive Tiberium crystals, underwater sunlight caustics, volumetric mist, SSAO, tilt-shift DoF, HDR bloom, ACES filmic tone mapping, and 3D terrain-hugging Fog of War.
 - 🌐 **Serverless WebRTC P2P Multiplayer** — Direct invite-code **1v1 VS** and **2v2 Co-op vs AI** with zero backend servers required.
 - 🌍 **Full Bilingual Interface (English & العربية RTL)** — Instant live language toggle across HUD, briefings, menus, unit cards, and tooltips.
@@ -73,7 +73,7 @@
 
 ## 🎨 Visual & Shader Pipeline
 
-- **100% PBR `.glb` Unit Roster (`42/42` units + GDI Construction Yard HQ)** — Full albedo, normal, and roughness/metalness maps with faction team tinting and lazy on-demand 3D sidebar portrait rendering.
+- **100% PBR `.glb` Roster (`42/42` units + `33/33` buildings = `75/75` models)** — Full albedo, normal, roughness/metalness & emissive maps across every faction base, defense, superweapon, infantry, vehicle, aircraft, Hero & Epic unit, with lazy on-demand 3D sidebar portrait rendering.
 - **Custom GLSL Materials & VFX** — World-space wind-sculpted desert dunes, desiccation mudcracks, layered rock strata, refractive faceted Tiberium crystals, underwater sunlight caustics, soot-capped volumetric fireballs, self-shadowed smoke plumes, scalloped impact craters, and GPU-instanced thin-film optical Scrin forcefields & Nod stealth shimmer.
 - **Miniature Diorama Post-Processing** — Texel-snapped orthographic lighting, depth-reconstructed SSAO, 14-light low-lying volumetric mist, tilt-shift bokeh depth of field, dual-scale HDR bloom, ACES filmic tone mapping, and Bayer 8×8 dithering.
 
@@ -85,10 +85,10 @@ Built to load fast and stay silky smooth during massive late-game clashes withou
 
 | Optimization | Impact |
 |---|---|
-| **`meshoptimizer` (`EXT_meshopt_compression`) + WebP PBR** | Packs all 43 `.glb` models with vertex-cache/overdraw/fetch reordering, octahedral normals, `EXT_meshopt_compression`, and WebP PBR maps — **2.6× smaller** (`17.46 MB` → **`6.73 MB`** raw / **`6.38 MB`** gzip) + faster mobile GPU shading. |
+| **`meshoptimizer` (`EXT_meshopt_compression`) + WebP PBR** | Packs all **75 `.glb` models** (`42` units + `33` buildings) with 512px WebP PBR maps, vertex-cache/overdraw/fetch reordering, octahedral normals & `EXT_meshopt_compression` — **`12.21 MB`** raw / **`11.62 MB`** gzip total (~`170 KB` per building!). |
 | **True Indexed GPU `BufferGeometry`** | Decodes meshopt-compressed quantized accessors directly into indexed vertex buffers with `KHR_texture_transform` — **~40–60% less vertex VRAM**. |
-| **Faction-First Priority Wave Streaming** | Streams active match factions first (HQ + starter units in Wave 1), cutting 1v1 first-visit transfer to **`~4.7 MB`** gzipped while lazy-loading the 3rd faction on demand. |
-| **Persistent Browser `Cache API`** | Versioned `tw-models-v7` cache with automatic stale-version pruning — **`0 MB` model network transfer** on repeat visits. |
+| **Faction-First Priority Wave Streaming** | Streams active match factions in 2 waves (core starter base + units first, tech/defenses/epics second), cutting 1v1 first-visit transfer to **`~7.64 MB`** gzipped while lazy-loading the 3rd faction on demand. |
+| **Persistent Browser `Cache API`** | Versioned `tw-models-v8` cache with automatic stale-version pruning — **`0 MB` model network transfer** on repeat visits. |
 | **GPU-Instanced Beam Batch & RVO Crowd Steering** | Renders up to 256 simultaneous energy/lightning beams in **1 GPU draw call**, while Recast-style predictive RVO steering keeps multi-tank armies flowing cleanly past each other. |
 
 ---

@@ -91,6 +91,8 @@ def quantize_glb(src_path, dst_path):
         bo = bv.get('byteOffset', 0)
         img_bytes = bin_data[bo:bo + bv['byteLength']]
         im = Image.open(io.BytesIO(img_bytes))
+        if max(im.size) > 512:
+            im.thumbnail((512, 512), Image.Resampling.LANCZOS)
         if im.mode not in ('RGB', 'RGBA'):
             im = im.convert('RGB')
         buf = io.BytesIO()

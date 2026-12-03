@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "units": {
     "gdi_predator": {
       "file": "gdi_predator.glb",
@@ -221,9 +221,201 @@
   "buildings": {
     "gdi:cyard": {
       "file": "bldg_gdi_cyard.glb",
-      "scale": 5.5,
+      "scale": 5.2,
       "rotY": 0,
-      "yOff": -0.02
+      "yOff": 0
+    },
+    "gdi:refinery": {
+      "file": "bldg_gdi_refinery.glb",
+      "scale": 5.1,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:factory": {
+      "file": "bldg_gdi_factory.glb",
+      "scale": 5.2,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:super": {
+      "file": "bldg_gdi_super.glb",
+      "scale": 5.3,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:tech": {
+      "file": "bldg_gdi_tech.glb",
+      "scale": 4.3,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:barracks": {
+      "file": "bldg_gdi_barracks.glb",
+      "scale": 4.1,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:power": {
+      "file": "bldg_gdi_power.glb",
+      "scale": 3.9,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:outpost": {
+      "file": "bldg_gdi_outpost.glb",
+      "scale": 3.4,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:obelisk": {
+      "file": "bldg_gdi_obelisk.glb",
+      "scale": 4.2,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:turret2": {
+      "file": "bldg_gdi_turret2.glb",
+      "scale": 2.9,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "gdi:turret1": {
+      "file": "bldg_gdi_turret1.glb",
+      "scale": 2.7,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:cyard": {
+      "file": "bldg_nod_cyard.glb",
+      "scale": 5.2,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:refinery": {
+      "file": "bldg_nod_refinery.glb",
+      "scale": 5.1,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:factory": {
+      "file": "bldg_nod_factory.glb",
+      "scale": 5.2,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:super": {
+      "file": "bldg_nod_super.glb",
+      "scale": 5.3,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:tech": {
+      "file": "bldg_nod_tech.glb",
+      "scale": 4.3,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:barracks": {
+      "file": "bldg_nod_barracks.glb",
+      "scale": 4.1,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:power": {
+      "file": "bldg_nod_power.glb",
+      "scale": 3.9,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:outpost": {
+      "file": "bldg_nod_outpost.glb",
+      "scale": 3.4,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:obelisk": {
+      "file": "bldg_nod_obelisk.glb",
+      "scale": 4.2,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:turret2": {
+      "file": "bldg_nod_turret2.glb",
+      "scale": 2.9,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "nod:turret1": {
+      "file": "bldg_nod_turret1.glb",
+      "scale": 2.7,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:cyard": {
+      "file": "bldg_scrin_cyard.glb",
+      "scale": 5.2,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:refinery": {
+      "file": "bldg_scrin_refinery.glb",
+      "scale": 5.1,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:factory": {
+      "file": "bldg_scrin_factory.glb",
+      "scale": 5.2,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:super": {
+      "file": "bldg_scrin_super.glb",
+      "scale": 5.3,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:tech": {
+      "file": "bldg_scrin_tech.glb",
+      "scale": 4.3,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:barracks": {
+      "file": "bldg_scrin_barracks.glb",
+      "scale": 4.1,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:power": {
+      "file": "bldg_scrin_power.glb",
+      "scale": 3.9,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:outpost": {
+      "file": "bldg_scrin_outpost.glb",
+      "scale": 3.4,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:obelisk": {
+      "file": "bldg_scrin_obelisk.glb",
+      "scale": 4.2,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:turret2": {
+      "file": "bldg_scrin_turret2.glb",
+      "scale": 2.9,
+      "rotY": 0,
+      "yOff": 0
+    },
+    "scrin:turret1": {
+      "file": "bldg_scrin_turret1.glb",
+      "scale": 2.7,
+      "rotY": 0,
+      "yOff": 0
     }
   }
 }
