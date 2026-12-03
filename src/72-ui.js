@@ -36,9 +36,11 @@ function worldToScreen(x, y, z) {
 }
 
 function pickEntityAt(wx, wz, maxDist = 2.0, sx = null, sy = null) {
-  let best = null, bd = maxDist * maxDist;
+  const tMul = UI.touch ? 1.35 : 1.0;
+  let best = null, bd = (maxDist * tMul) * (maxDist * tMul);
   if (sx !== null && sy !== null) {
-    let bestAir = null, bestAirD = (26 * R.dpr) * (26 * R.dpr);
+    const airR = (UI.touch ? 34 : 26) * R.dpr;
+    let bestAir = null, bestAirD = airR * airR;
     for (const u of G.units) {
       if (u.dead || !u.def.air || !isEntityVisibleToPlayer(u)) continue;
       const p = worldToScreen(u.x, u.y, u.z);
@@ -50,19 +52,31 @@ function pickEntityAt(wx, wz, maxDist = 2.0, sx = null, sy = null) {
   for (const u of G.units) {
     if (u.dead || !isEntityVisibleToPlayer(u)) continue;
     const d = dist2(wx, wz, u.x, u.z);
-    const r = Math.max(1.25, u.rad * 1.8);
+    const r = Math.max(UI.touch ? 1.55 : 1.25, u.rad * (UI.touch ? 2.1 : 1.8));
     if (d < r * r && d < bd) { bd = d; best = u; }
   }
   if (best) return best;
+  if (UI.touch && sx !== null && sy !== null) {
+    const scrR = 28 * R.dpr;
+    let bestScr = null, bestScrD = scrR * scrR;
+    for (const u of G.units) {
+      if (u.dead || !isEntityVisibleToPlayer(u)) continue;
+      const p = worldToScreen(u.x, u.y + 0.35, u.z);
+      const sd = dist2(sx, sy, p.x, p.y);
+      if (sd < bestScrD) { bestScrD = sd; bestScr = u; }
+    }
+    if (bestScr) return bestScr;
+  }
+  const bPad = UI.touch ? 0.85 : 0.55;
   for (const b of G.buildings) {
     if (b.dead || !isEntityVisibleToPlayer(b)) continue;
     const d = dist2(wx, wz, b.x, b.z);
-    if (d < (b.rad + 0.55) * (b.rad + 0.55)) return b;
+    if (d < (b.rad + bPad) * (b.rad + bPad)) return b;
   }
   for (const g of G.garrisons) {
     if (g.dead) continue;
     const d = dist2(wx, wz, g.x, g.z);
-    if (d < (g.rad + 0.55) * (g.rad + 0.55)) return g;
+    if (d < (g.rad + bPad) * (g.rad + bPad)) return g;
   }
   return null;
 }
@@ -324,7 +338,7 @@ function handleWorldClick(sx, sy, isRight = false) {
       G.sel = [ent.id];
     }
     UI.sellConfirmId = null;
-    if (R.dw < 760 * R.dpr && UI.sidebarOpen) UI.sidebarOpen = false;
+    if ((R.dw < 780 * R.dpr || (UI.touch && R.dh < 540 * R.dpr)) && UI.sidebarOpen) UI.sidebarOpen = false;
     UI.lastTapT = now; UI.lastTapId = ent.id;
     sfx('click', ent.x, ent.z, 0.55);
     if (ent.isUnit) AU.bark(team.faction, 'select');
@@ -334,7 +348,7 @@ function handleWorldClick(sx, sy, isRight = false) {
   if (ent && !ent.isGarrison && isEnemy(ent.team, G.myTeam) && selectedUnits().length) { commandSelectedAt(w.x, w.z, false, sx, sy); return; }
   if (ent && !ent.isGarrison && ent.team !== G.myTeam) {
     G.sel = [ent.id]; UI.sellConfirmId = null;
-    if (R.dw < 760 * R.dpr && UI.sidebarOpen) UI.sidebarOpen = false;
+    if ((R.dw < 780 * R.dpr || (UI.touch && R.dh < 540 * R.dpr)) && UI.sidebarOpen) UI.sidebarOpen = false;
     sfx('click', ent.x, ent.z, 0.45);
     return;
   }
@@ -356,12 +370,15 @@ function hitButton(sx, sy, isRight = false) {
 function initUI() {
   const hud = document.getElementById('hud');
   UI.ctx = hud.getContext('2d');
-  UI.touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-  if (UI.touch && window.innerWidth < 760) UI.sidebarOpen = false;
+  UI.touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+  if (UI.touch && (window.innerWidth < 780 || window.innerHeight < 540)) UI.sidebarOpen = false;
 
   const gl = R.canvas;
   gl.addEventListener('contextmenu', e => e.preventDefault());
-  const pt = e => [e.clientX * R.dpr, e.clientY * R.dpr];
+  const pt = e => {
+    const r = gl.getBoundingClientRect();
+    return [(e.clientX - r.left) * R.dpr, (e.clientY - r.top) * R.dpr];
+  };
 
   gl.addEventListener('mousedown', e => {
     AU.unlock();
@@ -436,9 +453,27 @@ function initUI() {
     camZoomAt(Math.exp(-e.deltaY * 0.0014), sx, sy);
   }, { passive: false });
 
+  // Sync UI.touches against the browser's authoritative e.touches list so iOS can NEVER leak a ghost touch!
+  const syncTouches = e => {
+    const r = gl.getBoundingClientRect();
+    const liveIds = new Set();
+    for (const t of e.touches) {
+      liveIds.add(t.identifier);
+      const x = (t.clientX - r.left) * R.dpr, y = (t.clientY - r.top) * R.dpr;
+      const cur = UI.touches.get(t.identifier);
+      if (cur) { cur.x = x; cur.y = y; }
+      else UI.touches.set(t.identifier, { x, y, x0: x, y0: y });
+    }
+    for (const id of [...UI.touches.keys()]) {
+      if (!liveIds.has(id)) UI.touches.delete(id);
+    }
+    return r;
+  };
+  const resetTouchState = () => { UI.touches.clear(); UI.drag = null; UI.pinchD = 0; };
+
   gl.addEventListener('touchstart', e => {
     e.preventDefault(); AU.unlock(); UI.touch = true; UI.mx = -999; UI.my = -999;
-    for (const t of e.changedTouches) UI.touches.set(t.identifier, { x: t.clientX * R.dpr, y: t.clientY * R.dpr, x0: t.clientX * R.dpr, y0: t.clientY * R.dpr });
+    syncTouches(e);
     if (UI.touches.size === 1) {
       const t = [...UI.touches.values()][0];
       if (UI.mapRect && t.x >= UI.mapRect.x && t.x <= UI.mapRect.x + UI.mapRect.w && t.y >= UI.mapRect.y && t.y <= UI.mapRect.y + UI.mapRect.h) {
@@ -448,7 +483,7 @@ function initUI() {
       }
       if (hitButton(t.x, t.y, false)) { UI.drag = null; return; }
       UI.drag = { mode: UI.boxMode ? 'box' : 'tpan', x0: t.x, y0: t.y, lx: t.x, ly: t.y, x1: t.x, y1: t.y, moved: false };
-    } else if (UI.touches.size === 2) {
+    } else if (UI.touches.size >= 2) {
       const [a, b] = [...UI.touches.values()];
       UI.pinchD = Math.hypot(a.x - b.x, a.y - b.y);
       UI.pinchA = Math.atan2(b.y - a.y, b.x - a.x);
@@ -458,11 +493,8 @@ function initUI() {
 
   gl.addEventListener('touchmove', e => {
     e.preventDefault();
-    for (const t of e.changedTouches) {
-      const o = UI.touches.get(t.identifier);
-      if (o) { o.x = t.clientX * R.dpr; o.y = t.clientY * R.dpr; }
-    }
-    if (UI.touches.size === 2) {
+    syncTouches(e);
+    if (UI.touches.size >= 2) {
       const [a, b] = [...UI.touches.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const ang = Math.atan2(b.y - a.y, b.x - a.x);
@@ -485,27 +517,41 @@ function initUI() {
 
   gl.addEventListener('touchend', e => {
     e.preventDefault();
+    const r = syncTouches(e);
     const last = e.changedTouches[0];
-    const sx = last.clientX * R.dpr, sy = last.clientY * R.dpr;
-    for (const t of e.changedTouches) UI.touches.delete(t.identifier);
-    if (UI.touches.size === 0 && UI.drag) {
-      const d = UI.drag; UI.drag = null;
-      if (d.mode === 'box' && d.moved) {
-        const minX = Math.min(d.x0, d.x1), maxX = Math.max(d.x0, d.x1);
-        const minY = Math.min(d.y0, d.y1), maxY = Math.max(d.y0, d.y1);
-        const picked = [];
-        for (const u of G.units) {
-          if (u.dead || u.team !== G.myTeam) continue;
-          const p = worldToScreen(u.x, u.y + 0.3, u.z);
-          if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) picked.push(u.id);
+    const sx = last ? (last.clientX - r.left) * R.dpr : 0;
+    const sy = last ? (last.clientY - r.top) * R.dpr : 0;
+    if (UI.touches.size === 0) {
+      UI.pinchD = 0;
+      if (UI.drag) {
+        const d = UI.drag; UI.drag = null;
+        if (d.mode === 'box' && d.moved) {
+          const minX = Math.min(d.x0, d.x1), maxX = Math.max(d.x0, d.x1);
+          const minY = Math.min(d.y0, d.y1), maxY = Math.max(d.y0, d.y1);
+          const picked = [];
+          for (const u of G.units) {
+            if (u.dead || u.team !== G.myTeam) continue;
+            const p = worldToScreen(u.x, u.y + 0.3, u.z);
+            if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) picked.push(u.id);
+          }
+          G.sel = picked; UI.boxMode = false;
+          if (picked.length) sfx('click', CAM.x, CAM.z, 0.6);
+        } else if (!d.moved && d.mode !== 'map' && last) {
+          handleWorldClick(sx, sy, false);
         }
-        G.sel = picked; UI.boxMode = false;
-        if (picked.length) sfx('click', CAM.x, CAM.z, 0.6);
-      } else if (!d.moved && d.mode !== 'map') {
-        handleWorldClick(sx, sy, false);
       }
     }
   }, { passive: false });
+
+  gl.addEventListener('touchcancel', e => {
+    e.preventDefault();
+    syncTouches(e);
+    UI.drag = null;
+    if (UI.touches.size < 2) UI.pinchD = 0;
+  }, { passive: false });
+
+  window.addEventListener('blur', resetTouchState);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouchState(); });
 
   // Keyboard Shortcuts (including V=Reverse, J=Jumpjet, F=Fog Toggle!)
   window.addEventListener('keydown', e => {
@@ -772,7 +818,8 @@ function drawUI() {
   const W = R.dw, H = R.dh;
   const cssW = W / R.dpr, cssH = H / R.dpr;
   // Responsive Multi-Platform UI Scale: bold & crystal-clear on PC/4K monitors, compact & thumb-friendly on phones!
-  const deskBoost = cssW >= 900 ? clamp(Math.min(cssW / 980, cssH / 590), 1.24, 1.58) : (cssW >= 620 ? 1.10 : 1.0);
+  const isPhoneLand = UI.touch && cssH < 540;
+  const deskBoost = (!isPhoneLand && cssW >= 900) ? clamp(Math.min(cssW / 980, cssH / 590), 1.24, 1.58) : ((!isPhoneLand && cssW >= 620) ? 1.10 : 1.0);
   const d = R.dpr * deskBoost;
   const [sL, sT, sR, sB] = R.safe;
   const team = G.teams[G.myTeam] || G.teams[0];
@@ -781,7 +828,7 @@ function drawUI() {
   const accentDim = isGdi ? 'rgba(240,184,68,0.26)' : isScrin ? 'rgba(168,108,255,0.28)' : 'rgba(255,58,68,0.26)';
   const panelBg = 'rgba(7,12,15,0.88)';
   const pad = 10 * d, topY = sT + pad, barH = 34 * d;
-  const compact = cssW < 780, narrow = cssW < 580;
+  const compact = cssW < 780 || isPhoneLand, narrow = cssW < 580;
 
   ctx.clearRect(0, 0, W, H);
   UI.btns.length = 0; UI.mapRect = null;
@@ -1265,7 +1312,7 @@ function drawUI() {
       { label: G.paused ? 'PLAY' : 'II', w: 30 * d, fn: () => { G.paused = !G.paused; sfx('click', CAM.x, CAM.z, 0.5); } },
       { label: AU.muted ? 'MUTE' : 'SFX', w: 34 * d, fn: () => { AU.setMuted(!AU.muted); } },
     ];
-    if (compact) qBtns.unshift({ label: UI.sidebarOpen ? 'CLOSE' : 'BUILD', w: 54 * d, hi: true, tut: tutNeedsBuild, fn: () => { UI.sidebarOpen = !UI.sidebarOpen; sfx('click', CAM.x, CAM.z, 0.5); } });
+    if (compact || UI.touch || !UI.sidebarOpen) qBtns.unshift({ label: UI.sidebarOpen ? 'CLOSE' : 'BUILD', w: 54 * d, hi: true, tut: tutNeedsBuild, fn: () => { UI.sidebarOpen = !UI.sidebarOpen; sfx('click', CAM.x, CAM.z, 0.5); } });
     let qx = ctrlRight;
     for (const qb of qBtns) {
       qx -= qb.w;
@@ -1322,7 +1369,13 @@ function drawUI() {
     ctx.fillStyle = accentDim; ctx.fillRect(sx + 2, sy + 2, sbW - 4, hdrH);
     drawFactionEmblem(ctx, sx + 15 * d, sy + hdrH * 0.5 + 2, 8 * d, fac, accent);
     const hdrName = isGdi ? 'GDI COMMAND' : isScrin ? 'SCRIN OVERLORD' : 'NOD BROTHERHOOD';
-    txt(hdrName, sx + sbW * 0.5 + 6 * d, sy + hdrH * 0.5 + 2, 10, accent, 'center');
+    txt(hdrName, sx + sbW * 0.5 - 2 * d, sy + hdrH * 0.5 + 2, 10, accent, 'center');
+    // Dedicated sidebar collapse button (always reachable on mobile portrait/landscape, tablet & desktop!)
+    const closeW = Math.max(24 * d, hdrH), closeX = sx + sbW - closeW - 2, closeY = sy + 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.34)'; ctx.fillRect(closeX, closeY, closeW, hdrH);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1 * d; ctx.strokeRect(closeX, closeY, closeW, hdrH);
+    txt('✕', closeX + closeW * 0.5, closeY + hdrH * 0.5 + 0.5 * d, 10.5, '#ffffff', 'center', false);
+    addBtn(closeX - 4 * d, closeY - 4 * d, closeW + 8 * d, hdrH + 8 * d, () => { UI.sidebarOpen = false; sfx('click', CAM.x, CAM.z, 0.5); });
 
     // Radar Minimap with Fog of War + Allies + 3-Way FFA Faction Colors + Garrisons + Spikes!
     const mapSize = Math.min(sbW - 22 * d, compact ? 94 * d : 122 * d);
