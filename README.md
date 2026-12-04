@@ -42,7 +42,7 @@
 | 🟡 **GDI · Tournament Dustbowl** *(Yellow Zone)* | 🔴 **Nod · Redzone Rampage** *(Red Zone)* |
 |---|---|
 | ![GDI Yellow Zone](assets/screenshots/gdi-yellow-zone.jpg) | ![Nod Redzone Rampage](assets/screenshots/nod-redzone.jpg) |
-| *PBR Construction Yard HQ, Mammoth Tank, GDI MARV, Orca Gunship & live 3D portraits* | *Obelisk of Light, Temple of Nod, Avatar Mech, Nod Redeemer & mudcrack terrain* |
+| *Full PBR GDI base (Ion Cannon, War Factory, Sonic Emitter), Mammoth Tank, MARV & 3D portraits* | *Full PBR Nod base (Temple of Nod, Hand of Nod, Obelisk of Light), Avatar Mech & Redeemer* |
 
 | 🟣 **Scrin · Small Town USA** *(Blue Zone)* | 🌍 **Arabic RTL · Pipeline Problems** *(Industrial Zone)* |
 |---|---|
@@ -141,12 +141,15 @@ tiberiumwatch/
 │   ├── hero.png            # README hero banner
 │   ├── social-preview.png  # 1280×640 (2:1) GitHub Social Preview banner
 │   ├── screenshots/        # In-game README gallery screenshots
-│   └── models/             # 43 quantized WebP PBR .glb models + manifest.json
+│   └── models/             # 75 meshopt-compressed WebP PBR .glb models (42 units + 33 buildings)
+├── vendor/
+│   ├── three.module.min.js # Three.js runtime
+│   └── meshopt_decoder.js  # MIT MeshoptDecoder (auto-SIMD WebAssembly)
 ├── tools/
-│   ├── build.py        # Bundles src/ + vendor/ into index.html
-│   └── quant_glb.py    # Lossless INT16/INT8/UINT16 geometry + WebP PBR optimizer
-├── v1/                 # Preserved original procedural single-file release
-└── v2/                 # Preserved Stage 1 HD release
+│   ├── build.py            # Bundles src/ + vendor/ into index.html
+│   └── quant_glb.py        # 512px WebP + INT16/INT8/UINT16 geometry quantizer
+├── v1/                     # Preserved original procedural single-file release
+└── v2/                     # Preserved Stage 1 HD release
 ```
 
 ---
@@ -155,3 +158,4 @@ tiberiumwatch/
 
 - Built with **Three.js** and pure browser WebGL 2 / Web Audio / WebRTC APIs.
 - Procedural GLSL terrain, crystal refraction, caustics, smoke/fireball, and thin-film interference shader techniques adapted from the MIT-licensed [`gokayfem/glsl-studies`](https://github.com/gokayfem/glsl-studies) collection.
+- Geometry compression, vertex-cache optimization, and SIMD WASM decoding powered by the MIT-licensed [`zeux/meshoptimizer`](https://github.com/zeux/meshoptimizer) (`gltfpack` + `MeshoptDecoder`).
